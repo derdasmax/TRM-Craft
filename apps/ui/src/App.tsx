@@ -14,6 +14,8 @@ import { Suspense } from 'react'
 import { lazyNamed } from './lib/lazy'
 const Wizard = lazyNamed(() => import('./components/Wizard'), 'Wizard')
 const CommandPalette = lazyNamed(() => import('./components/CommandPalette'), 'CommandPalette')
+import { captureFlickerReport } from './lib/flickerReport'
+import { invoke } from './lib/bridge'
 import { RenderDebugOverlay } from './lib/renderDebug'
 import { useStore } from './lib/store'
 
@@ -47,6 +49,13 @@ export default function App() {
     const on = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return
       const st = useStore.getState()
+      // Strg+Umschalt+F: Flacker-Bericht (10 s aufzeichnen und in die Zwischenablage kopieren), von jeder Seite aus.
+      if (e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        st.notify('Aufzeichnung läuft (10 s) …')
+        void captureFlickerReport().then((r) => navigator.clipboard.writeText(r)).then(() => useStore.getState().notify('Bericht in der Zwischenablage. Im Chat einfügen.')).catch(() => useStore.getState().notify('Der Bericht konnte nicht erstellt werden.'))
+        return
+      }
       if (e.key.toLowerCase() === 'k') { e.preventDefault(); st.setPalette(!st.paletteOpen) }
       else if (e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); st.setWizard(true) }
       else if (e.key === ',') { e.preventDefault(); st.setPage('settings') }
@@ -55,6 +64,12 @@ export default function App() {
     return () => window.removeEventListener('keydown', on)
   }, [])
   useTheme()
+  // Meldet dem Hauptprozess, dass die Oberfläche steht. Erst dann blendet er das Fenster ein (kein leerer Frame beim Start).
+  useEffect(() => {
+    if (!ready) return
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => void invoke('window.uiReady').catch(() => {})))
+    return () => cancelAnimationFrame(id)
+  }, [ready])
   if (!ready) return null
   return (
     // reducedMotion="user": Bewegung entfällt bei aktivierter Systemeinstellung

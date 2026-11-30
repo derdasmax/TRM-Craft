@@ -4,6 +4,7 @@ import type { Accent } from '@trm/core'
 import { Button, Row, Section, Segmented, Switch } from '../components/ui'
 import { RemoteSection } from '../components/RemoteSection'
 import { invoke } from '../lib/bridge'
+import { captureFlickerReport } from '../lib/flickerReport'
 import { useStore } from '../lib/store'
 import { useT, type Key } from '../lib/i18n'
 
@@ -42,6 +43,7 @@ export function Settings() {
   const info = useStore((x) => x.info)
   const update = useStore((x) => x.update)
   const u = useStore((x) => x.updater)
+  const [reporting, setReporting] = useState(false)
   const status = !u ? '' : u.phase === 'checking' ? t('upd.checking') : u.phase === 'available' ? t('upd.available', { v: u.version ?? '' }) : u.phase === 'downloading' ? `${t('upd.downloading', { v: u.version ?? '' })} ${Math.round(u.percent ?? 0)} %` : u.phase === 'ready' ? t('upd.ready', { v: u.version ?? '' }) : u.phase === 'error' ? t('upd.error', { e: u.error ?? '' }) : u.phase === 'uptodate' ? t('upd.uptodate') : ''
   return (
     <div className="mx-auto max-w-2xl p-8">
@@ -72,6 +74,12 @@ export function Settings() {
         </Row>
         <Row title={t('settings.calm')} hint={t('settings.calm.hint')}>
           <Switch label={t('settings.calm')} checked={s.calmMode} onChange={(calmMode) => update({ calmMode })} />
+        </Row>
+        <Row title={t('settings.report')} hint={t('settings.report.hint')}>
+          <Button variant="ghost" disabled={reporting} onClick={async () => {
+            setReporting(true)
+            try { await navigator.clipboard.writeText(await captureFlickerReport()); useStore.getState().notify(t('settings.report.done')) } catch { useStore.getState().notify(t('settings.report.fail')) } finally { setReporting(false) }
+          }}>{reporting ? t('settings.report.running') : t('settings.report.start')}</Button>
         </Row>
         <Row title={t('settings.gpu')} hint={t('settings.gpu.hint')}>
           <div className="flex items-center gap-3">

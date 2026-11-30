@@ -25,8 +25,10 @@ export interface AppInfo {
 export interface CommandMap {
   'app.info': { args: void; result: AppInfo }
   'app.relaunch': { args: void; result: void }
+  'debug.report': { args: void; result: Record<string, unknown> }
   'settings.get': { args: void; result: Settings }
   'settings.update': { args: DeepPartial<Settings>; result: Settings }
+  'window.uiReady': { args: void; result: void }
   'window.minimize': { args: void; result: void }
   'window.toggleMaximize': { args: void; result: boolean }
   'window.close': { args: void; result: void }
@@ -147,8 +149,10 @@ export type CommandResult<K extends CommandName> = CommandMap[K]['result']
 export const commandRoles: Record<CommandName, Role> = {
   'app.info': 'viewer',
   'app.relaunch': 'owner',
+  'debug.report': 'owner',
   'settings.get': 'viewer',
   'settings.update': 'admin',
+  'window.uiReady': 'owner',
   'window.minimize': 'owner',
   'window.toggleMaximize': 'owner',
   'window.close': 'owner',

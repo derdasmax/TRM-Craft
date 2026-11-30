@@ -21,6 +21,7 @@ import { SecretStore } from './secrets'
 
 const DEV_URL = process.env.TRM_DEV_URL
 let win: BrowserWindow | null = null
+let onUiReady: () => void = () => {}
 let splash: BrowserWindow | null = null
 let settings: SettingsStore
 let updater: UpdaterService
@@ -80,7 +81,10 @@ try {
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
 
+/** Zähler je Ereignisart für den Flacker-Bericht (Einstellungen → Darstellung). */
+const eventCounts = new Map<string, number>()
 function emit(event: string, payload: unknown) {
+  eventCounts.set(event, (eventCounts.get(event) ?? 0) + 1)
   win?.webContents.send(IPC_EVENT_CHANNEL, event, payload)
 }
 
@@ -99,6 +103,18 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     userName: userInfo().username,
   }),
   'app.relaunch': () => { app.relaunch(); app.quit() },
+  'window.uiReady': () => onUiReady(),
+  'debug.report': () => ({
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    platform: `${process.platform} ${process.arch} ${process.getSystemVersion?.() ?? ''}`.trim(),
+    gpu: app.getGPUFeatureStatus(),
+    hardwareAcceleration: settings.get().hardwareAcceleration,
+    events: Object.fromEntries(eventCounts),
+    processes: app.getAppMetrics().map((m) => ({ type: m.type, cpu: Math.round(m.cpu.percentCPUUsage * 10) / 10, memMb: Math.round(m.memory.workingSetSize / 1024) })),
+    servers: servers.list().map((v) => ({ name: v.name, status: v.status, players: v.players.length })),
+  }),
   'settings.get': () => settings.get(),
   'settings.update': (patch) => {
     const before = JSON.stringify(settings.get().remote)
@@ -304,7 +320,8 @@ function createSplash() {
     width: 420,
     height: 300,
     frame: false,
-    transparent: true,
+    // Opak statt durchsichtig: Transparente Fenster flackern unter Windows (Grafiktreiber), und der Schatten war nur Zierde.
+    backgroundColor: '#0B0E11',
     resizable: false,
     alwaysOnTop: true,
     show: false,
@@ -342,14 +359,25 @@ function createWindow() {
   })
   win.on('maximize', () => emit('window.maximized', true))
   win.on('unmaximize', () => emit('window.maximized', false))
-  win.once('ready-to-show', () => {
-    // Splash mindestens kurz zeigen, damit die Logo-Animation lesbar bleibt.
+  // Das Hauptfenster erscheint erst, wenn es gemalt hat UND die Oberfläche meldet, dass sie fertig gerendert ist.
+  // Danach liegt es kurz unter dem Startfenster. Erst dann verschwindet dieses: kein Durchblitzen des Desktops.
+  let painted = false
+  let uiReady = false
+  let shown = false
+  const startedAt = Date.now()
+  const reveal = () => {
+    if (shown || !painted || !uiReady) return
+    shown = true
+    // Das Startfenster mindestens kurz zeigen, damit die Logo-Animation lesbar bleibt.
     setTimeout(() => {
-      splash?.close()
-      splash = null
       win?.show()
-    }, 1400)
-  })
+      setTimeout(() => { splash?.close(); splash = null }, 180)
+    }, Math.max(0, 1100 - (Date.now() - startedAt)))
+  }
+  win.once('ready-to-show', () => { painted = true; reveal() })
+  onUiReady = () => { uiReady = true; reveal() }
+  // Sicherheitsnetz: Meldet die Oberfläche sich nicht, erscheint das Fenster trotzdem.
+  setTimeout(() => { uiReady = true; painted = true; reveal() }, 8000)
   win.on('close', (e) => {
     // Mit aktivem Hintergrundbetrieb nur ins Tray, damit Server weiterlaufen.
     if (!quitting && settings.get().runInBackground) {
