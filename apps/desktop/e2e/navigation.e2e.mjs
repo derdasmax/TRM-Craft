@@ -33,7 +33,7 @@ async function launch(withServers) {
   const dataRoot = process.platform === 'win32' ? home : home
   mkdirSync(join(dataRoot, 'TRM-Craft'), { recursive: true })
   if (withServers) writeFileSync(join(dataRoot, 'TRM-Craft', 'servers.json'), JSON.stringify({ servers: [rec('s-0001', 'Test Eins'), rec('s-0002', 'Test Zwei')] }))
-  const env = { ...process.env, TRM_TEST_WEAK_ENCRYPTION: '1', XDG_CONFIG_HOME: home, APPDATA: home }
+  const env = { ...process.env, TRM_TEST_WEAK_ENCRYPTION: '1', XDG_CONFIG_HOME: home, APPDATA: home, TRM_DATA_DIR: join(dataRoot, 'TRM-Craft') }
   const app = await _electron.launch({ executablePath: electronPath, args: process.platform === 'linux' ? ['--no-sandbox', appDir] : [appDir], env })
   let page
   for (let i = 0; i < 150 && !page; i++) {
