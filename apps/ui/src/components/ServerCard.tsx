@@ -72,7 +72,7 @@ export const ServerCard = memo(function ServerCard({ s, index, focused, onFocus 
       transition={{ delay: Math.min(index, 6) * 0.04, duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
       onClick={() => { onFocus?.(s.id); open(s.id) }}
       className={clsx(
-        'group flex cursor-pointer flex-col rounded-card border p-4 transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5',
+        'group flex cursor-pointer flex-col rounded-card border p-4 transition-[border-color,box-shadow] duration-200 ease-out hover:border-accent/40',
         up ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface',
         focused && 'ring-1 ring-accent/40',
       )}

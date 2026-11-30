@@ -89,3 +89,6 @@ body {
 .sweep { animation: sweep 1.6s ease-in-out infinite; }
 .aurora-a, .aurora-b, .orbit, .orbit-fast, .sweep { will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .aurora-a, .aurora-b, .orbit, .orbit-fast, .sweep { animation: none; } }
+
+/* Ruhige Darstellung (Einstellungen): keine Dauer-Animationen, keine Übergänge. */
+html[data-calm='1'] *, html[data-calm='1'] *::before, html[data-calm='1'] *::after { animation: none !important; transition: none !important; }

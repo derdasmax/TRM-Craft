@@ -118,7 +118,7 @@ export function ModsTab({ server }: { server: ServerView }) {
         {source === 'curseforge' && <p className="mb-2 text-[12px] text-muted">{t('mods.cfKey')}</p>}
         <motion.ul layout className="grid gap-3 md:grid-cols-2">
           {hits.map((h, i) => (
-            <motion.li key={`${h.source}:${h.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -2 }} transition={{ delay: Math.min(i, 8) * 0.025, duration: 0.22 }} className="hairline flex gap-3 rounded-card bg-surface p-3.5">
+            <motion.li key={`${h.source}:${h.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.025, duration: 0.22 }} className="hairline flex gap-3 rounded-card bg-surface p-3.5">
               {icon(h.iconUrl, h.title)}
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2"><span className="truncate font-display text-[14.5px] font-semibold">{h.title}</span></div>

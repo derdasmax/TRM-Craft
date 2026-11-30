@@ -12,6 +12,7 @@ import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
 import { userInfo } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { RemoteHost } from './remote-host'
 import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
@@ -70,6 +71,12 @@ let secrets: SecretStore
 let quitting = false
 const HEALTHY_AFTER_MS = 20_000
 
+// Grafikbeschleunigung muss vor `ready` abgeschaltet werden. Die Einstellung wird deshalb früh direkt aus der Datei gelesen.
+try {
+  const raw = JSON.parse(readFileSync(settingsFile(), 'utf8')) as { hardwareAcceleration?: boolean }
+  if (raw.hardwareAcceleration === false) app.disableHardwareAcceleration()
+} catch { /* keine Einstellungen vorhanden: Standard */ }
+
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
 
@@ -91,6 +98,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     isPackaged: app.isPackaged,
     userName: userInfo().username,
   }),
+  'app.relaunch': () => { app.relaunch(); app.quit() },
   'settings.get': () => settings.get(),
   'settings.update': (patch) => {
     const before = JSON.stringify(settings.get().remote)

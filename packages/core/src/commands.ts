@@ -24,6 +24,7 @@ export interface AppInfo {
 
 export interface CommandMap {
   'app.info': { args: void; result: AppInfo }
+  'app.relaunch': { args: void; result: void }
   'settings.get': { args: void; result: Settings }
   'settings.update': { args: DeepPartial<Settings>; result: Settings }
   'window.minimize': { args: void; result: void }
@@ -145,6 +146,7 @@ export type CommandResult<K extends CommandName> = CommandMap[K]['result']
 /** Mindestrolle pro Command (für die Remote-API). Lokale UI ist immer Owner. */
 export const commandRoles: Record<CommandName, Role> = {
   'app.info': 'viewer',
+  'app.relaunch': 'owner',
   'settings.get': 'viewer',
   'settings.update': 'admin',
   'window.minimize': 'owner',

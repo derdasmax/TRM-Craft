@@ -9,6 +9,10 @@ export const SettingsSchema = z.object({
   accent: AccentSchema.default('emerald'),
   onboardingDone: z.boolean().default(false),
   runInBackground: z.boolean().default(true),
+  /** Ruhige Darstellung: schaltet alle Dauer-Animationen und Übergänge aus (zum Eingrenzen von Flackern). */
+  calmMode: z.boolean().default(false),
+  /** Grafikbeschleunigung der App. Bei Darstellungsfehlern probeweise aus (Neustart nötig). */
+  hardwareAcceleration: z.boolean().default(true),
   updates: z
     .object({
       channel: z.enum(['stable', 'beta']).default('stable'),

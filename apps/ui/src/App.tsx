@@ -18,7 +18,7 @@ import { RenderDebugOverlay } from './lib/renderDebug'
 import { useStore } from './lib/store'
 
 function useTheme() {
-  const { theme, accent, language } = useStore((s) => s.settings)
+  const { theme, accent, language, calmMode } = useStore((s) => s.settings)
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
@@ -30,6 +30,7 @@ function useTheme() {
   }, [theme])
   useEffect(() => { document.documentElement.dataset.accent = accent }, [accent])
   useEffect(() => { document.documentElement.lang = language }, [language])
+  useEffect(() => { document.documentElement.dataset.calm = calmMode ? '1' : '0' }, [calmMode])
 }
 
 export default function App() {

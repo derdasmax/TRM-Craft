@@ -70,6 +70,15 @@ export function Settings() {
             ))}
           </div>
         </Row>
+        <Row title={t('settings.calm')} hint={t('settings.calm.hint')}>
+          <Switch label={t('settings.calm')} checked={s.calmMode} onChange={(calmMode) => update({ calmMode })} />
+        </Row>
+        <Row title={t('settings.gpu')} hint={t('settings.gpu.hint')}>
+          <div className="flex items-center gap-3">
+            <Switch label={t('settings.gpu')} checked={s.hardwareAcceleration} onChange={(hardwareAcceleration) => update({ hardwareAcceleration })} />
+            <Button variant="ghost" onClick={() => invoke('app.relaunch')}>{t('settings.restart')}</Button>
+          </div>
+        </Row>
       </Section>
 
       <Section title={t('settings.behavior')}>
