@@ -86,7 +86,8 @@ async function run(withServers) {
     ok(regions.header === 'drag' && regions.btn === 'no-drag' && regions.nav !== 'drag', `${label}: Titelleiste ist Drag-Bereich, Fensterknöpfe und Menü nicht`)
     // 5. Wichtige Knöpfe
     await page.keyboard.press('Control+K')
-    ok(await page.locator('[role="dialog"], input[placeholder]').first().isVisible().catch(() => false), `${label}: Strg+K öffnet die Befehlspalette`)
+    // Die Palette wird erst bei Bedarf geladen. Deshalb auf das Erscheinen warten.
+    ok(await page.getByRole('dialog').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), `${label}: Strg+K öffnet die Befehlspalette`)
     await page.keyboard.press('Escape')
     await page.waitForTimeout(300)
     await page.locator('nav [data-nav="updates"]').click()

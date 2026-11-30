@@ -81,7 +81,7 @@ export async function findSystemJava(major: number, platform: NodeJS.Platform = 
   const candidates = [env.JAVA_HOME ? join(env.JAVA_HOME, 'bin', exe) : '', 'java', ...(platform === 'win32' ? commonJavaFolders(env) : [])].filter(Boolean)
   for (const c of candidates) {
     if (c !== 'java' && !existsSync(c)) continue
-    const out = await new Promise<string>((ok) => execFile(c, ['-version'], { timeout: 8000, windowsHide: true }, (_e, so, se) => ok(`${se}${so}`)))
+    const out = await new Promise<string>((ok) => execFile(c, ['-version'], { timeout: 8000, windowsHide: true, env }, (_e, so, se) => ok(`${se}${so}`)))
     const v = parseJavaMajor(out)
     if (v !== null && v >= major) return { path: c, version: v }
   }
