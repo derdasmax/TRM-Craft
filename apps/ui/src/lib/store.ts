@@ -43,6 +43,8 @@ interface State {
   init: () => Promise<void>
 }
 
+let initStarted = false
+
 export const useStore = create<State>((set, get) => ({
   ready: false,
   settings: defaultSettings,
@@ -87,6 +89,9 @@ export const useStore = create<State>((set, get) => ({
     set({ settings: await invoke('settings.update', patch) })
   },
   init: async () => {
+    // Nur einmal: Ein zweiter Aufruf (z. B. React-StrictMode im Entwicklungsmodus) würde jeden Event-Listener doppelt anlegen.
+    if (initStarted) return
+    initStarted = true
     const [settings, info, updater, list] = await Promise.all([invoke('settings.get'), invoke('app.info'), invoke('updater.getState'), invoke('servers.list')])
     set({ settings, info, updater, servers: Object.fromEntries(list.map((s) => [s.id, s])), ready: true })
     onEvent('settings.changed', (s) => set({ settings: s }))

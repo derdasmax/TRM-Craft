@@ -14,6 +14,7 @@ import { Suspense } from 'react'
 import { lazyNamed } from './lib/lazy'
 const Wizard = lazyNamed(() => import('./components/Wizard'), 'Wizard')
 const CommandPalette = lazyNamed(() => import('./components/CommandPalette'), 'CommandPalette')
+import { RenderDebugOverlay } from './lib/renderDebug'
 import { useStore } from './lib/store'
 
 function useTheme() {
@@ -70,6 +71,7 @@ export default function App() {
           </main>
         </div>
         <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>
+        <RenderDebugOverlay />
         {onboardingDone && <UpdateDialog />}
         {onboardingDone && <WelcomeDialog />}
         <Suspense fallback={null}><ErrorBoundary onClose={() => useStore.getState().setWizard(false)}><AnimatePresence>{wizardOpen && <Wizard />}</AnimatePresence></ErrorBoundary>

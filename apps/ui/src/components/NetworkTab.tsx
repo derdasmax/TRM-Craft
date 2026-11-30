@@ -16,6 +16,24 @@ const Card = ({ icon: I, title, children, className }: { icon: typeof Globe; tit
   <section className={clsx('hairline rounded-card bg-surface p-5', className)}><h3 className="mb-3 flex items-center gap-2 font-display text-[15px] font-semibold"><I size={16} strokeWidth={1.75} className="text-accent" />{title}</h3>{children}</section>
 )
 
+function Addr({ label, address, port, note, copyLabel, udpLabel, portLabel, onCopy }: { label: string; address: string; port?: number; note?: string; copyLabel: string; udpLabel: string; portLabel: string; onCopy: (text: string) => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-ctl bg-raised/50 px-4 py-3">
+      <div className="min-w-0 flex-1"><div className="text-[12px] text-muted">{label}</div><div className="select-text truncate font-mono text-[15px]">{address}{port ? <span className="text-muted"> · {portLabel} {port} {udpLabel}</span> : null}</div>{note && <div className="text-[12px] text-muted">{note}</div>}</div>
+      <Button variant="ghost" aria-label={copyLabel} onClick={() => onCopy(port ? `${address}:${port}` : address)}><Copy size={14} />{copyLabel}</Button>
+    </div>
+  )
+}
+
+function Tile({ label, children, ok }: { label: string; children: React.ReactNode; ok?: boolean }) {
+  return (
+    <div className={clsx('rounded-card border p-4', ok ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface')}>
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className={clsx('mt-1.5 select-text truncate font-mono text-[19px] font-medium', ok && 'text-accent')}>{children}</div>
+    </div>
+  )
+}
+
 export function NetworkTab({ server }: { server: ServerView }) {
   const t = useT()
   const notify = useStore((s) => s.notify)
@@ -55,20 +73,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
   const qrText = join.java?.address ?? (join.bedrock ? `${join.bedrock.address}:${join.bedrock.port}` : '')
   const mine = upnp?.mapped.some((m) => m.port === server.port)
 
-  const Addr = ({ label, address, port, note }: { label: string; address: string; port?: number; note?: string }) => (
-    <div className="flex items-center gap-3 rounded-ctl bg-raised/50 px-4 py-3">
-      <div className="min-w-0 flex-1"><div className="text-[12px] text-muted">{label}</div><div className="select-text truncate font-mono text-[15px]">{address}{port ? <span className="text-muted"> · {t('net.join.port')} {port} {t('net.join.udp')}</span> : null}</div>{note && <div className="text-[12px] text-muted">{note}</div>}</div>
-      <Button variant="ghost" aria-label={t('net.copy')} onClick={() => copy(port ? `${address}:${port}` : address)}><Copy size={14} />{t('net.copy')}</Button>
-    </div>
-  )
-
   const reachOk = reach?.some((r) => r.online)
-  const Tile = ({ label, children, ok }: { label: string; children: React.ReactNode; ok?: boolean }) => (
-    <div className={clsx('rounded-card border p-4', ok ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface')}>
-      <div className="text-[12px] text-muted">{label}</div>
-      <div className={clsx('mt-1.5 select-text truncate font-mono text-[19px] font-medium', ok && 'text-accent')}>{children}</div>
-    </div>
-  )
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="grid gap-4 sm:grid-cols-3 lg:col-span-3">
@@ -80,8 +85,8 @@ export function NetworkTab({ server }: { server: ServerView }) {
         {!join.java && !join.bedrock ? <p className="text-[13px] text-muted">{t('net.join.none')}</p> : (
           <div className="flex flex-wrap items-start gap-4">
             <div className="min-w-[260px] flex-1 space-y-2.5">
-              {join.java && <Addr label={t('net.join.java')} address={join.java.address} note={join.java.note ?? (domain?.srv ? t('net.join.note.srv') : undefined)} />}
-              {join.bedrock && <Addr label={t('net.join.bedrock')} address={join.bedrock.address} port={join.bedrock.port} note={server.edition === 'java' ? t('net.join.note.bedrock') : undefined} />}
+              {join.java && <Addr label={t('net.join.java')} address={join.java.address} note={join.java.note ?? (domain?.srv ? t('net.join.note.srv') : undefined)} copyLabel={t('net.copy')} udpLabel={t('net.join.udp')} portLabel={t('net.join.port')} onCopy={copy} />}
+              {join.bedrock && <Addr label={t('net.join.bedrock')} address={join.bedrock.address} port={join.bedrock.port} note={server.edition === 'java' ? t('net.join.note.bedrock') : undefined} copyLabel={t('net.copy')} udpLabel={t('net.join.udp')} portLabel={t('net.join.port')} onCopy={copy} />}
             </div>
             {qrText && <QrCode text={qrText} />}
           </div>

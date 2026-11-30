@@ -16,6 +16,10 @@ function Head({ name }: { name: string }) {
   return <img src={`https://mc-heads.net/avatar/${name}/32`} alt="" width={32} height={32} loading="lazy" className="h-8 w-8 shrink-0 rounded-[6px] bg-raised [image-rendering:pixelated]" />
 }
 
+function ActionBtn({ icon: I, label, disabled, onClick }: { icon: typeof Ban; label: string; disabled: boolean; onClick: () => void }) {
+  return <Button variant="ghost" disabled={disabled} onClick={onClick}><I size={14} strokeWidth={1.75} />{label}</Button>
+}
+
 export function PlayersTab({ server }: { server: ServerView }) {
   const t = useT()
   const [list, setList] = useState<PlayerEntry[]>([])
@@ -35,10 +39,6 @@ export function PlayersTab({ server }: { server: ServerView }) {
   }, [server.id, server.players.length])
 
   const run = (action: PlayerAction, name: string, arg?: string) => act(() => invoke('players.action', { id: server.id, action, name, arg }))
-  const Btn = ({ a, icon: I, label, arg }: { a: PlayerAction; icon: typeof Ban; label: string; arg?: string }) => (
-    <Button variant="ghost" disabled={!live || !target.trim()} onClick={() => run(a, target.trim(), arg)}><I size={14} strokeWidth={1.75} />{label}</Button>
-  )
-
   return (
     <div className="space-y-8">
       <section className="glass rounded-card p-5">
@@ -50,16 +50,16 @@ export function PlayersTab({ server }: { server: ServerView }) {
         <div className="mt-3 flex flex-wrap gap-2">
           <Button variant="ghost" disabled={!live || !target.trim()} onClick={() => run('kick', target.trim(), reason || undefined)}><LogOut size={14} />{t('pl.kick')}</Button>
           <Button variant="ghost" disabled={!live || !target.trim()} onClick={() => run('ban', target.trim(), reason || undefined)}><Ban size={14} />{t('pl.ban')}</Button>
-          <Btn a="pardon" icon={ShieldOff} label={t('pl.pardon')} />
-          <Btn a="op" icon={ShieldCheck} label={t('pl.op')} />
-          <Btn a="deop" icon={ShieldOff} label={t('pl.deop')} />
-          <Btn a="whitelistAdd" icon={UserPlus} label={t('pl.whitelist')} />
-          <Btn a="whitelistRemove" icon={UserPlus} label={t('pl.unwhitelist')} />
+          <ActionBtn icon={ShieldOff} label={t('pl.pardon')} disabled={!live || !target.trim()} onClick={() => run('pardon', target.trim())} />
+          <ActionBtn icon={ShieldCheck} label={t('pl.op')} disabled={!live || !target.trim()} onClick={() => run('op', target.trim())} />
+          <ActionBtn icon={ShieldOff} label={t('pl.deop')} disabled={!live || !target.trim()} onClick={() => run('deop', target.trim())} />
+          <ActionBtn icon={UserPlus} label={t('pl.whitelist')} disabled={!live || !target.trim()} onClick={() => run('whitelistAdd', target.trim())} />
+          <ActionBtn icon={UserPlus} label={t('pl.unwhitelist')} disabled={!live || !target.trim()} onClick={() => run('whitelistRemove', target.trim())} />
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="block"><span className="mb-1.5 block text-[12.5px] text-muted">{t('pl.gamemode')}</span>
             <select value={mode} onChange={(e) => setMode(e.target.value)} className={clsx(field, 'w-36')}>{['survival', 'creative', 'adventure', 'spectator'].map((m) => <option key={m}>{m}</option>)}</select></label>
-          <Btn a="gamemode" icon={Gamepad2} label={t('pl.gamemode')} arg={mode} />
+          <ActionBtn icon={Gamepad2} label={t('pl.gamemode')} disabled={!live || !target.trim()} onClick={() => run('gamemode', target.trim(), mode)} />
           <label className="block"><span className="mb-1.5 block text-[12.5px] text-muted">{t('pl.target')}</span><input value={tpTo} onChange={(e) => setTpTo(e.target.value)} className={clsx(field, 'w-36')} /></label>
           <Button variant="ghost" disabled={!live || !target.trim() || !tpTo.trim()} onClick={() => run('tp', target.trim(), tpTo.trim())}>{t('pl.tp')}</Button>
         </div>

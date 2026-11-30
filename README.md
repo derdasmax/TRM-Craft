@@ -150,6 +150,12 @@ Die App stellt **keine** Zertifikate automatisch aus.
 - Der Fernzugriff ist **standardmäßig aus**.
 - Den Cloudflare-Token trägst du direkt im Fernzugriff-Bereich beim Tunnel-Assistenten ein (er wird verschlüsselt gespeichert).
 
+## Render-Debug (für Entwickler)
+
+Mit **Strg+Umschalt+R** erscheint unten links eine Anzeige, wie oft die wichtigsten Komponenten pro Sekunde neu rendern (rot ab 5/s).
+Sie hilft, Flackern früh zu finden. Ein Test (`apps/ui/src/lib/stability.test.tsx`) verhindert außerdem, dass Komponenten innerhalb anderer
+Komponenten definiert werden. Das war die Ursache des grünen Aufblinkens.
+
 ## Sicherheit
 
 - API-Keys, Tokens und Webhooks werden nie im Klartext gespeichert: Windows-DPAPI über Electron `safeStorage`.

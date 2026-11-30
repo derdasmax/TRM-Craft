@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { Copy, FolderInput, Package, Plus, QrCode as QrIcon, Search, Server } from 'lucide-react'
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { JoinInfo } from '@trm/core'
 import { lazyNamed } from '../lib/lazy'
 const ImportDialog = lazyNamed(() => import('../components/ImportDialog'), 'ImportDialog')
@@ -12,6 +12,7 @@ import { QrCode } from '../components/QrCode'
 import { ServerCard } from '../components/ServerCard'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { useRenderCount } from '../lib/renderDebug'
 import { useStore } from '../lib/store'
 
 const EASE = [0.23, 1, 0.32, 1] as const
@@ -54,10 +55,20 @@ function JoinCard({ id }: { id: string }) {
   )
 }
 
+/** Mittel der TPS laufender Server. Der Selektor liefert eine Zahl: Es rendert nur neu, wenn sich der Wert ändert. */
+function TpsKpi() {
+  useRenderCount('Dashboard.Tps')
+  const tps = useStore((s) => {
+    const list = Object.values(s.servers).filter((v) => v.status === 'running').map((v) => s.stats[v.id]?.at(-1)?.tps).filter((v): v is number => typeof v === 'number')
+    return list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10 : null
+  })
+  return tps === null ? <>–</> : <Counter value={tps} decimals={1} />
+}
+
 export function Dashboard() {
+  useRenderCount('Dashboard')
   const t = useT()
   const servers = Object.values(useStore((s) => s.servers)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const stats = useStore((s) => s.stats)
   const info = useStore((s) => s.info)
   const setWizard = useStore((s) => s.setWizard)
   const setPalette = useStore((s) => s.setPalette)
@@ -65,12 +76,11 @@ export function Dashboard() {
   const [importOpen, setImportOpen] = useState(false)
   const setPackOpen = useStore((s) => s.setPack)
   const [focus, setFocus] = useState<string | null>(null)
+  const onFocus = useCallback((id: string) => setFocus(id), [])
   const [lastBackup, setLastBackup] = useState<number | null>(null)
 
   const online = servers.filter((s) => s.status === 'running')
   const players = servers.reduce((n, s) => n + s.players.length, 0)
-  const tpsList = online.map((s) => stats[s.id]?.at(-1)?.tps).filter((v): v is number => typeof v === 'number')
-  const tps = tpsList.length ? tpsList.reduce((a, b) => a + b, 0) / tpsList.length : null
   const focused = servers.find((s) => s.id === focus) ?? online[0] ?? servers[0]
   const ids = servers.map((s) => s.id).join(',')
 
@@ -106,7 +116,7 @@ export function Dashboard() {
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label={t('dash.kpi.online')} delay={0}><Counter value={online.length} /> <span className="text-[18px] text-muted">/ {servers.length}</span></Kpi>
         <Kpi label={t('dash.kpi.players')} delay={0.04}><Counter value={players} /></Kpi>
-        <Kpi label="Ø TPS" tone="accent" delay={0.08}>{tps === null ? '–' : <Counter value={tps} decimals={1} />}</Kpi>
+        <Kpi label="Ø TPS" tone="accent" delay={0.08}><TpsKpi /></Kpi>
         <Kpi label={t('dash.kpi.backup')} delay={0.12}><span className="text-[26px]">{lastBackup ? ago(lastBackup, t) : t('dash.kpi.nobackup')}</span></Kpi>
       </div>
 
@@ -122,7 +132,7 @@ export function Dashboard() {
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {servers.map((s, i) => <ServerCard key={s.id} s={s} index={i} focused={focused?.id === s.id && servers.length > 1} onFocus={() => setFocus(s.id)} />)}
+            {servers.map((s, i) => <ServerCard key={s.id} s={s} index={i} focused={focused?.id === s.id && servers.length > 1} onFocus={onFocus} />)}
           </div>
           {focused && (
             <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">

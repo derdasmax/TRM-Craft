@@ -7,6 +7,7 @@ import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
 import { lineLevel, parseColored, type Level } from '../lib/mccolors'
+import { useRenderCount } from '../lib/renderDebug'
 import { loadLogs, useStore } from '../lib/store'
 
 const COMMANDS = ['advancement', 'ban', 'ban-ip', 'banlist', 'clear', 'difficulty', 'effect', 'enchant', 'execute', 'experience', 'fill', 'gamemode', 'gamerule', 'give', 'help', 'kick', 'kill', 'list', 'locate', 'msg', 'op', 'pardon', 'publish', 'reload', 'save-all', 'say', 'seed', 'setblock', 'spawnpoint', 'stop', 'summon', 'tag', 'teleport', 'tellraw', 'time', 'title', 'tp', 'weather', 'whitelist', 'worldborder']
@@ -26,6 +27,7 @@ const Line = memo(function Line({ text }: { text: string }) {
 })
 
 export function Console({ server }: { server: ServerView }) {
+  useRenderCount('Console')
   const t = useT()
   const lines = useStore((s) => s.logs[server.id]) ?? EMPTY
   const [query, setQuery] = useState('')

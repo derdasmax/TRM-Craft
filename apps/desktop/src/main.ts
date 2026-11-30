@@ -314,7 +314,7 @@ function createWindow() {
     minHeight: 600,
     frame: false,
     show: false,
-    backgroundColor: '#0b0d10',
+    backgroundColor: '#0B0E11',
     title: 'TRM-Craft',
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),

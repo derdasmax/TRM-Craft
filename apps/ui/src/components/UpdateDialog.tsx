@@ -32,12 +32,11 @@ export function groupChangelog(notes: string): Group[] {
 const GROUP_ICON = { new: Sparkles, fix: Wrench, other: Info } as const
 
 /** Weiche Farbflächen im Hintergrund. Stehen still, wenn der Nutzer weniger Bewegung wünscht. */
-export function Aurora({ still }: { still: boolean }) {
-  const drift = (x: number[], y: number[], d: number) => (still ? undefined : { x, y, transition: { duration: d, repeat: Infinity, repeatType: 'mirror' as const, ease: 'easeInOut' as const } })
+export function Aurora(_: { still?: boolean }) {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-card" aria-hidden>
-      <motion.div className="absolute -left-16 -top-20 h-64 w-64 rounded-full bg-accent/25 blur-[70px]" animate={drift([0, 40, 0], [0, 30, 0], 9)} />
-      <motion.div className="absolute -bottom-24 -right-10 h-60 w-60 rounded-full bg-accent/15 blur-[80px]" animate={drift([0, -30, 0], [0, -24, 0], 11)} />
+      <div className="aurora-a absolute -left-24 -top-28 h-80 w-80 rounded-full" />
+      <div className="aurora-b absolute -bottom-32 -right-20 h-80 w-80 rounded-full" />
       <div className="absolute inset-0 bg-[linear-gradient(rgb(var(--line)/0.035)_1px,transparent_1px),linear-gradient(90deg,rgb(var(--line)/0.035)_1px,transparent_1px)] bg-[size:28px_28px] [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)]" />
     </div>
   )
@@ -48,11 +47,7 @@ export function Emblem({ phase, still }: { phase: UpdaterState['phase']; still: 
   const busy = phase === 'downloading' || phase === 'installing'
   return (
     <div className="relative grid h-12 w-12 place-items-center">
-      <motion.span
-        className="absolute inset-0 rounded-full border border-dashed border-accent/50"
-        animate={still ? undefined : { rotate: 360 }}
-        transition={{ duration: busy ? 4 : 14, repeat: Infinity, ease: 'linear' }}
-      />
+      <span className={`absolute inset-0 rounded-full border border-dashed border-accent/50 ${busy ? 'orbit-fast' : 'orbit'}`} />
       <span className="absolute inset-[5px] rounded-full bg-accent/10" />
       <AnimatePresence mode="wait" initial={false}>
         <motion.span key={phase === 'ready' ? 'ok' : phase === 'installing' ? 'busy' : 'dl'} className="relative text-accent" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.2 }}>
@@ -69,7 +64,7 @@ export function VersionFlow({ from, to, still }: { from: string; to: string; sti
     <div className="mt-5 flex items-center justify-center gap-3 font-mono text-[13px]">
       <span className="hairline rounded-full bg-raised/60 px-3 py-1 text-muted">{from}</span>
       <span className="relative h-px w-14 overflow-hidden bg-line/15">
-        <motion.span className="absolute inset-y-0 w-6 bg-gradient-to-r from-transparent via-accent to-transparent" animate={still ? undefined : { x: [-24, 56] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }} />
+        <span className="sweep absolute inset-y-0 w-6 bg-gradient-to-r from-transparent via-accent to-transparent" />
       </span>
       <ArrowRight size={14} className="-ml-1 text-accent" />
       <span className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1 font-medium text-accent shadow-[0_0_18px_-4px_rgb(var(--accent)/0.6)]">{to}</span>
