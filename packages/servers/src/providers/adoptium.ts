@@ -10,8 +10,13 @@ export interface JreAsset {
 }
 
 /** Neueste Windows-x64-JRE (Temurin) für eine Java-Hauptversion. */
-export async function resolveJre(major: number, f?: FetchLike): Promise<JreAsset> {
-  const url = `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse`
+/** Für ARM-Windows gibt es Temurin erst ab Java 21 als aarch64. Davor läuft x64 unter Emulation. */
+export function adoptiumArch(arch: string = process.arch, major = 21): 'x64' | 'aarch64' {
+  return arch === 'arm64' && major >= 21 ? 'aarch64' : 'x64'
+}
+
+export async function resolveJre(major: number, f?: FetchLike, arch: string = process.arch): Promise<JreAsset> {
+  const url = `https://api.adoptium.net/v3/assets/latest/${major}/hotspot?architecture=${adoptiumArch(arch, major)}&image_type=jre&os=windows&vendor=eclipse`
   const assets = AssetsSchema.parse(await fetchJson(url, f))
   const p = assets[0]?.binary.package
   if (!p) throw new Error(`Keine Java-${major}-Laufzeit gefunden.`)

@@ -18,6 +18,8 @@ export interface AppInfo {
   platform: string
   dataDir: string
   isPackaged: boolean
+  /** Anmeldename des Windows-Kontos (für die Begrüßung). */
+  userName?: string
 }
 
 export interface CommandMap {
@@ -36,6 +38,8 @@ export interface CommandMap {
   'updater.skipCountdown': { args: void; result: void }
   'system.memory': { args: void; result: SystemMemory }
   'versions.list': { args: Loader; result: VersionInfo[] }
+  'java.list': { args: void; result: { major: number; path: string }[] }
+  'java.repair': { args: void; result: number }
   'servers.list': { args: void; result: ServerView[] }
   'servers.create': { args: { token: string; input: CreateServerInput }; result: ServerRecord }
   'servers.update': { args: { id: string; patch: Partial<Pick<ServerRecord, 'name' | 'ramMb' | 'jvmPreset' | 'autoRestart' | 'autostart' | 'port' | 'backup' | 'notify' | 'limits'>> }; result: ServerRecord }
@@ -153,6 +157,8 @@ export const commandRoles: Record<CommandName, Role> = {
   'updater.skipCountdown': 'owner',
   'system.memory': 'viewer',
   'versions.list': 'viewer',
+  'java.list': 'admin',
+  'java.repair': 'admin',
   'servers.list': 'viewer',
   'servers.create': 'admin',
   'servers.update': 'admin',

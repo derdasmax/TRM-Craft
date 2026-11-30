@@ -11,6 +11,7 @@ import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflar
 import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
+import { userInfo } from 'node:os'
 import { RemoteHost } from './remote-host'
 import { startUsageSampler } from './usage'
 import { join } from 'node:path'
@@ -87,6 +88,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     platform: process.platform,
     dataDir: dataDir(),
     isPackaged: app.isPackaged,
+    userName: userInfo().username,
   }),
   'settings.get': () => settings.get(),
   'settings.update': (patch) => {
@@ -113,6 +115,8 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'updater.skipCountdown': () => updater.skipCountdown(),
   'system.memory': () => servers.memory(),
   'versions.list': (loader) => servers.versions(loader),
+  'java.list': () => servers.javaInstalled(),
+  'java.repair': () => servers.javaRepair(),
   'servers.list': () => servers.list(),
   'servers.create': ({ token, input }) => servers.create(token, input),
   'servers.update': ({ id, patch }) => servers.update(id, patch),
@@ -377,6 +381,8 @@ app.whenReady().then(async () => {
   })
   servers = new ServerManager({
     dataDir: dataDir(),
+    // Java liegt lokal (nicht im Roaming-Ordner) und braucht keine Admin-Rechte.
+    runtimesDir: process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'TRM-Craft', 'runtimes') : undefined,
     emit: (e, p) => {
       emit(e, p)
       remote?.forward(e, p)

@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion'
-import { Cpu, HardDrive, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import type { ServerView } from '@trm/core'
 import { ServerActions } from './ServerActions'
 import { StatusPill } from './StatusPill'
+import { Counter } from './Counter'
 import { formatUptime } from '../lib/act'
 import { useT } from '../lib/i18n'
 import { Spark } from './Spark'
@@ -19,39 +20,64 @@ function useNow(active: boolean) {
   return now
 }
 
-export function ServerCard({ s, index }: { s: ServerView; index: number }) {
+/** Farbiges Symbol aus dem Servernamen, falls kein eigenes Icon gesetzt ist. */
+export function ServerIcon({ name, size = 44 }: { name: string; size?: number }) {
+  const hue = useMemo(() => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7), [name])
+  return (
+    <span className="grid shrink-0 place-items-center rounded-[10px] font-display text-[15px] font-semibold text-white/90" style={{ width: size, height: size, background: `linear-gradient(145deg, hsl(${hue} 45% 38%), hsl(${(hue + 30) % 360} 40% 24%))` }} aria-hidden>
+      {name.trim().slice(0, 1).toUpperCase() || 'S'}
+    </span>
+  )
+}
+
+export function ServerCard({ s, index, focused, onFocus }: { s: ServerView; index: number; focused?: boolean; onFocus?: () => void }) {
   const t = useT()
   const open = useStore((x) => x.openServer)
   const now = useNow(s.status === 'running')
   const samples = useStore((x) => x.stats[s.id])
-  const Stat = ({ icon: I, children }: { icon: typeof Users; children: React.ReactNode }) => (
-    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted"><I size={14} strokeWidth={1.75} />{children}</span>
+  const last = samples?.[samples.length - 1]
+  const up = s.status === 'running'
+  const Metric = ({ label, children }: { label: string; children: React.ReactNode }) => (
+    <span className="flex flex-col gap-0.5 text-[11.5px] text-muted">{label}<span className="font-mono text-[13px] tabular-nums text-fg">{children}</span></span>
   )
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 6) * 0.04, duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
-      onClick={() => open(s.id)}
-      className="glass group cursor-pointer rounded-card p-5 transition-[transform,border-color] duration-150 ease-out hover:border-accent/30 active:scale-[0.99]"
+      whileHover={{ y: -2 }}
+      transition={{ delay: Math.min(index, 6) * 0.04, duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+      onClick={() => { onFocus?.(); open(s.id) }}
+      className={clsx(
+        'group flex cursor-pointer flex-col rounded-card border p-4 transition-colors duration-150',
+        up ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface',
+        focused && 'ring-1 ring-accent/40',
+      )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate font-display text-[16px] font-semibold"><button className="no-drag truncate text-left" onClick={(e) => { e.stopPropagation(); open(s.id) }}>{s.name}</button></h3>
-          <p className="mt-0.5 font-mono text-[12px] text-muted">{s.loader} {s.mcVersion}{s.crossplay ? ' · Crossplay' : ''}</p>
+      <div className="flex items-start gap-3">
+        <ServerIcon name={s.name} />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-display text-[15.5px] font-semibold">{s.name}</h3>
+          <p className="truncate text-[12px] text-muted">{s.loader} {s.mcVersion}{s.crossplay ? ' · Java + Bedrock' : s.edition === 'bedrock' ? ' · Bedrock' : ' · Java'}</p>
         </div>
         <StatusPill status={s.status} />
       </div>
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
-        <Stat icon={Users}>{s.players.length} {t('srv.players')}</Stat>
-        {s.edition === 'java' && <Stat icon={HardDrive}>{(s.ramMb / 1024).toFixed(s.ramMb % 1024 ? 1 : 0)} GB</Stat>}
-        <Stat icon={Cpu}><span className="font-mono tabular-nums">:{s.port}{s.edition === 'bedrock' ? ' UDP' : ''}{s.bedrockPort ? ` · :${s.bedrockPort} UDP` : ''}</span></Stat>
-        {s.startedAt && <span className="font-mono text-[12.5px] tabular-nums text-muted">{formatUptime(now - s.startedAt)}</span>}
+
+      <div className="mt-3 h-14">
+        {up && samples && samples.length > 2 ? <Spark label="" unit="%" data={samples.map((x) => x.cpu)} /> : (
+          <div className="grid h-full place-items-center rounded-ctl border border-dashed border-line/10 text-[12px] text-muted">
+            {s.status === 'crashed' && s.lastCrash ? <span className="px-3 text-danger">{s.lastCrash.message}</span> : s.startedAt ? formatUptime(now - s.startedAt) : t('srv.status.stopped')}
+          </div>
+        )}
       </div>
-      {s.status === 'running' && samples && samples.length > 2 && <div className="mt-3 grid grid-cols-2 gap-3"><Spark label="CPU" unit="%" data={samples.map((x) => x.cpu)} /><Spark label="RAM" unit=" MB" data={samples.map((x) => x.ramMb)} /></div>}
-      {s.status === 'crashed' && s.lastCrash && <p className="mt-3 rounded-ctl bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{s.lastCrash.message}</p>}
-      <div className="mt-4"><ServerActions s={s} compact /></div>
+
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <Metric label={t('srv.players')}><Counter value={s.players.length} /></Metric>
+        <Metric label="RAM">{last ? <><Counter value={last.ramMb / 1024} decimals={1} /> GB</> : s.edition === 'java' ? `${(s.ramMb / 1024).toFixed(0)} GB` : '–'}</Metric>
+        <Metric label="CPU">{last && up ? <><Counter value={last.cpu} /> %</> : '–'}</Metric>
+      </div>
+
+      <div className="mt-4"><ServerActions s={s} compact wide /></div>
     </motion.div>
   )
 }

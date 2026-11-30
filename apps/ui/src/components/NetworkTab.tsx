@@ -12,8 +12,8 @@ import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
 const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
-const Card = ({ icon: I, title, children }: { icon: typeof Globe; title: string; children: React.ReactNode }) => (
-  <section className="glass rounded-card p-5"><h3 className="mb-3 flex items-center gap-2 font-display text-[15px] font-semibold"><I size={16} strokeWidth={1.75} className="text-accent" />{title}</h3>{children}</section>
+const Card = ({ icon: I, title, children, className }: { icon: typeof Globe; title: string; children: React.ReactNode; className?: string }) => (
+  <section className={clsx('hairline rounded-card bg-surface p-5', className)}><h3 className="mb-3 flex items-center gap-2 font-display text-[15px] font-semibold"><I size={16} strokeWidth={1.75} className="text-accent" />{title}</h3>{children}</section>
 )
 
 export function NetworkTab({ server }: { server: ServerView }) {
@@ -62,9 +62,21 @@ export function NetworkTab({ server }: { server: ServerView }) {
     </div>
   )
 
+  const reachOk = reach?.some((r) => r.online)
+  const Tile = ({ label, children, ok }: { label: string; children: React.ReactNode; ok?: boolean }) => (
+    <div className={clsx('rounded-card border p-4', ok ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface')}>
+      <div className="text-[12px] text-muted">{label}</div>
+      <div className={clsx('mt-1.5 select-text truncate font-mono text-[19px] font-medium', ok && 'text-accent')}>{children}</div>
+    </div>
+  )
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="lg:col-span-2"><Card icon={Globe} title={t('net.join')}>
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3 lg:col-span-3">
+        <Tile label={t('net.public')}>{info?.publicIp ?? t('net.unknown')}</Tile>
+        <Tile label={t('net.local')}>{info?.localIps[0] ?? t('net.unknown')}</Tile>
+        <Tile label={t('net.reach')} ok={!!reachOk}>{reach === null ? t('net.reach.unchecked') : reachOk ? t('net.reach.yes') : t('net.reach.no')}</Tile>
+      </div>
+      <div className="lg:col-span-3"><Card icon={Globe} title={t('net.join')}>
         {!join.java && !join.bedrock ? <p className="text-[13px] text-muted">{t('net.join.none')}</p> : (
           <div className="flex flex-wrap items-start gap-4">
             <div className="min-w-[260px] flex-1 space-y-2.5">
@@ -76,6 +88,23 @@ export function NetworkTab({ server }: { server: ServerView }) {
         )}
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[12px] text-muted"><span>{t('net.public')}: {info?.publicIp ?? t('net.unknown')}</span><span>{t('net.local')}: {info?.localIps[0] ?? t('net.unknown')}</span></div>
       </Card></div>
+
+      <Card icon={Network} title={t('net.dom')} className="lg:col-span-2 lg:row-span-2">
+        {!hasToken ? (
+          <div className="space-y-2"><p className="text-[12.5px] text-muted">{t('net.dom.token.hint')}</p>
+            <div className="flex gap-2"><input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} aria-label={t('net.dom.token')} placeholder={t('net.dom.token')} className={clsx(field, 'flex-1 font-mono')} />
+              <Button disabled={!token.trim()} onClick={async () => { if (await act(async () => { await invoke('secrets.set', { name: 'cloudflare', value: token }); return true })) { setToken(''); setHasToken(true) } }}>{t('int.save')}</Button></div></div>
+        ) : domain ? (
+          <div className="space-y-3"><p className="text-[13px]">{t('net.dom.active', { h: domain.host, ip: domain.lastIp ?? '?' })}</p><p className="text-[12px] text-muted">{t('net.dom.ddns')}</p><Button variant="ghost" disabled={!!busy} onClick={() => run('dr', () => invoke('net.domain.remove', server.id))}>{t('net.dom.remove')}</Button></div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-[1fr_auto] gap-2"><input value={dom.domain} onChange={(e) => setDom({ ...dom, domain: e.target.value })} placeholder="meinname.net" aria-label={t('net.dom.domain')} className={field} /><input value={dom.sub} onChange={(e) => setDom({ ...dom, sub: e.target.value })} placeholder="play" aria-label={t('net.dom.sub')} className={clsx(field, 'w-28')} /></div>
+            {server.edition === 'java' && <label className="flex items-center justify-between gap-3 text-[13px]">{t('net.dom.srv')}<Switch label={t('net.dom.srv')} checked={dom.srv} onChange={(srv) => setDom({ ...dom, srv })} /></label>}
+            <div className="flex gap-2"><Button disabled={!!busy || !dom.domain.trim()} onClick={() => run('ds', () => invoke('net.domain.set', { id: server.id, domain: dom.domain, sub: dom.sub, srv: server.edition === 'java' && dom.srv }), t('net.dom.done'))}>{t('net.dom.setup')}</Button>
+              <Button variant="ghost" onClick={async () => { const r = await invoke('net.cf.verify'); notify(r.ok ? t('net.dom.verified') : (r.message ?? '')) }}>{t('net.dom.verify')}</Button></div>
+          </div>
+        )}
+      </Card>
 
       <Card icon={Radar} title={t('net.reach')}>
         <div className="flex items-center gap-3"><Button disabled={busy === 'reach' || server.status !== 'running'} onClick={async () => { setBusy('reach'); const r = await act(() => invoke('net.reach', server.id)); setBusy(null); if (r) setReach(r) }}>{t('net.reach.check')}</Button></div>
@@ -100,24 +129,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
           <p className="mt-2 text-[12px] text-muted">{t('net.fw.admin')}</p></>}
       </Card>
 
-      <Card icon={Network} title={t('net.dom')}>
-        {!hasToken ? (
-          <div className="space-y-2"><p className="text-[12.5px] text-muted">{t('net.dom.token.hint')}</p>
-            <div className="flex gap-2"><input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} aria-label={t('net.dom.token')} placeholder={t('net.dom.token')} className={clsx(field, 'flex-1 font-mono')} />
-              <Button disabled={!token.trim()} onClick={async () => { if (await act(async () => { await invoke('secrets.set', { name: 'cloudflare', value: token }); return true })) { setToken(''); setHasToken(true) } }}>{t('int.save')}</Button></div></div>
-        ) : domain ? (
-          <div className="space-y-3"><p className="text-[13px]">{t('net.dom.active', { h: domain.host, ip: domain.lastIp ?? '?' })}</p><p className="text-[12px] text-muted">{t('net.dom.ddns')}</p><Button variant="ghost" disabled={!!busy} onClick={() => run('dr', () => invoke('net.domain.remove', server.id))}>{t('net.dom.remove')}</Button></div>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-[1fr_auto] gap-2"><input value={dom.domain} onChange={(e) => setDom({ ...dom, domain: e.target.value })} placeholder="meinname.net" aria-label={t('net.dom.domain')} className={field} /><input value={dom.sub} onChange={(e) => setDom({ ...dom, sub: e.target.value })} placeholder="play" aria-label={t('net.dom.sub')} className={clsx(field, 'w-28')} /></div>
-            {server.edition === 'java' && <label className="flex items-center justify-between gap-3 text-[13px]">{t('net.dom.srv')}<Switch label={t('net.dom.srv')} checked={dom.srv} onChange={(srv) => setDom({ ...dom, srv })} /></label>}
-            <div className="flex gap-2"><Button disabled={!!busy || !dom.domain.trim()} onClick={() => run('ds', () => invoke('net.domain.set', { id: server.id, domain: dom.domain, sub: dom.sub, srv: server.edition === 'java' && dom.srv }), t('net.dom.done'))}>{t('net.dom.setup')}</Button>
-              <Button variant="ghost" onClick={async () => { const r = await invoke('net.cf.verify'); notify(r.ok ? t('net.dom.verified') : (r.message ?? '')) }}>{t('net.dom.verify')}</Button></div>
-          </div>
-        )}
-      </Card>
-
-      <Card icon={Waypoints} title={t('net.tun')}>
+      <Card icon={Waypoints} title={t('net.tun')} className="lg:col-span-3">
         <p className="mb-3 text-[12.5px] text-muted">{t('net.tun.hint')}</p>
         <div className="flex flex-wrap items-center gap-2">
           {tunnel.status === 'stopped' || tunnel.status === 'error' ? <Button onClick={() => act(() => invoke('net.tunnel.start'))}>{t('net.tun.start')}</Button> : <Button variant="ghost" onClick={() => act(() => invoke('net.tunnel.stop'))}>{t('net.tun.stop')}</Button>}

@@ -116,3 +116,30 @@ describe('Vorhandenes Java', () => {
     expect(await findSystemJava(999, 'linux', { PATH: '' })).toBeNull()
   })
 })
+
+import { friendlyJavaError, listJavaRuntimes, removeJavaRuntimes } from './java'
+import { adoptiumArch } from './providers/adoptium'
+
+describe('Java-Verwaltung', () => {
+  it('listet und repariert Laufzeiten', () => {
+    const dir = mk(jn(td(), 'trm-rt-list-'))
+    md(jn(dir, 'java-21', 'jdk-21', 'bin'), { recursive: true })
+    wf(jn(dir, 'java-21', 'jdk-21', 'bin', 'java.exe'), 'x')
+    md(jn(dir, 'java-17.tmp'), { recursive: true })
+    wf(jn(dir, 'dl-1-x.zip'), 'z')
+    expect(listJavaRuntimes(dir).map((r) => r.major)).toEqual([21])
+    expect(removeJavaRuntimes(dir)).toBe(3)
+    expect(listJavaRuntimes(dir)).toEqual([])
+  })
+  it('übersetzt Fehler ins Deutsche', () => {
+    expect(friendlyJavaError(Object.assign(new Error('x'), { code: 'ENOSPC' }))).toMatch(/Speicherplatz/)
+    expect(friendlyJavaError(new Error('fetch failed'))).toMatch(/Internetverbindung/)
+    expect(friendlyJavaError(new Error('EPERM: rename'))).toMatch(/gesperrt/)
+    expect(friendlyJavaError(new Error('anderes'))).toBe('anderes')
+  })
+  it('wählt die Architektur', () => {
+    expect(adoptiumArch('x64', 21)).toBe('x64')
+    expect(adoptiumArch('arm64', 21)).toBe('aarch64')
+    expect(adoptiumArch('arm64', 17)).toBe('x64')
+  })
+})

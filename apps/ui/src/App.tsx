@@ -6,6 +6,7 @@ import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import { UpdateDialog } from './components/UpdateDialog'
 import { Dashboard } from './pages/Dashboard'
+import { UpdatesPage } from './pages/Updates'
 import { Settings } from './pages/Settings'
 import { ServerPage } from './pages/ServerPage'
 import { Suspense } from 'react'
@@ -62,7 +63,7 @@ export default function App() {
           <main className="min-w-0 flex-1 overflow-y-auto">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div key={page} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>
-                {page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : <Settings />}
+                {page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : <Settings />}
               </motion.div>
             </AnimatePresence>
           </main>

@@ -6,6 +6,8 @@ export default {
     extend: {
       colors: {
         bg: 'rgb(var(--bg) / <alpha-value>)',
+        side: 'rgb(var(--side) / <alpha-value>)',
+        dim: 'rgb(var(--dim) / <alpha-value>)',
         surface: 'rgb(var(--surface) / <alpha-value>)',
         raised: 'rgb(var(--raised) / <alpha-value>)',
         line: 'rgb(var(--line) / <alpha-value>)',
@@ -17,11 +19,11 @@ export default {
         warn: 'rgb(var(--warn) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', 'sans-serif'],
-        display: ['"Segoe UI Variable Display"', '"Segoe UI"', 'system-ui', 'sans-serif'],
-        mono: ['"Cascadia Mono"', 'Consolas', 'ui-monospace', 'monospace'],
+        sans: ['"Inter Variable"', '"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        display: ['"Space Grotesk Variable"', '"Segoe UI Variable Display"', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono Variable"', '"Cascadia Mono"', 'Consolas', 'ui-monospace', 'monospace'],
       },
-      borderRadius: { ctl: '10px', card: '16px' },
+      borderRadius: { ctl: '8px', card: '14px' },
       transitionTimingFunction: { out: 'cubic-bezier(0.23, 1, 0.32, 1)' },
     },
   },

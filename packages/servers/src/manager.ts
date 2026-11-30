@@ -1,6 +1,6 @@
 import { extractTrusted } from './unzip'
 import { randomBytes } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import {
@@ -9,7 +9,7 @@ import {
 } from '@trm/core'
 import { analyzeCrash } from './crash'
 import { downloadFile, type FetchLike } from './download'
-import { ensureJava } from './java'
+import { ensureJava, listJavaRuntimes, removeJavaRuntimes } from './java'
 import { jvmArgs } from './jvm'
 import { findFreePort, isPortFree, isUdpPortFree } from './ports'
 import { runInstaller, type InstallerRunner } from './installer'
@@ -27,6 +27,8 @@ export type EmitFn = <K extends 'servers.status' | 'servers.removed' | 'servers.
 
 export interface ManagerDeps {
   dataDir: string
+  /** Ordner für Java-Laufzeiten. Standard: <dataDir>/runtimes. Unter Windows %LOCALAPPDATA%\TRM-Craft\runtimes (kein Roaming, keine Admin-Rechte). */
+  runtimesDir?: string
   emit: EmitFn
   fetchImpl?: FetchLike
   platform?: NodeJS.Platform
@@ -91,7 +93,7 @@ export class ServerManager {
 
   constructor(private readonly d: ManagerDeps) {
     this.serversDir = join(d.dataDir, 'servers')
-    this.runtimesDir = join(d.dataDir, 'runtimes')
+    this.runtimesDir = d.runtimesDir ?? join(d.dataDir, 'runtimes')
     this.file = join(d.dataDir, 'servers.json')
     mkdirSync(this.serversDir, { recursive: true })
     this.load()
@@ -175,6 +177,26 @@ export class ServerManager {
     return { totalMb: Math.round(os.totalmem() / 1048576), freeMb: Math.round(os.freemem() / 1048576) }
   }
 
+  /** Protokoll der Java-Installation (logs/java.log), damit sich Fehler nachvollziehen lassen. */
+  private javaLog(msg: string) {
+    try {
+      const dir = join(this.d.dataDir, 'logs')
+      mkdirSync(dir, { recursive: true })
+      appendFileSync(join(dir, 'java.log'), `${new Date().toISOString()} ${msg}\n`)
+    } catch { /* Logging darf nie stören */ }
+  }
+
+  /** Installierte Java-Laufzeiten dieser App. */
+  javaInstalled(): { major: number; path: string }[] {
+    return listJavaRuntimes(this.runtimesDir)
+  }
+
+  /** Löscht die Laufzeiten, damit sie beim nächsten Start frisch geladen werden. Nur bei gestoppten Servern. */
+  javaRepair(): number {
+    if (this.activeCount() > 0) throw new Error('Stoppe zuerst alle Server, bevor du Java reparierst.')
+    return removeJavaRuntimes(this.runtimesDir)
+  }
+
   async versions(loader: Loader): Promise<VersionInfo[]> {
     return (this.d.loaderDefs ?? LOADER_DEFS)[loader].versions(this.d.fetchImpl)
   }
@@ -210,7 +232,7 @@ export class ServerManager {
       progress('Version wird gesucht …', null)
       const javaMajor = await defs[input.loader].javaMajor(input.mcVersion, this.d.fetchImpl)
       const java = info.java
-        ? await (this.d.ensureJavaImpl ?? ensureJava)({ runtimesDir: this.runtimesDir, major: javaMajor, platform: this.d.platform, fetchImpl: this.d.fetchImpl, onProgress: progress })
+        ? await (this.d.ensureJavaImpl ?? ensureJava)({ runtimesDir: this.runtimesDir, major: javaMajor, platform: this.d.platform, fetchImpl: this.d.fetchImpl, onProgress: progress, log: (m) => this.javaLog(m) })
         : ''
       const result = await defs[input.loader].install({
         dir, version: input.mcVersion, loaderVersion: input.loaderVersion, java, platform: this.d.platform ?? process.platform, fetchImpl: this.d.fetchImpl,
@@ -331,7 +353,7 @@ export class ServerManager {
     if (r.bedrockPort && !(await this.portFree(r.bedrockPort, true))) throw new Error(`Der Bedrock-Port ${r.bedrockPort} (UDP) ist belegt.`)
     const java = r.javaMajor
       ? await (this.d.ensureJavaImpl ?? ensureJava)({
-          runtimesDir: this.runtimesDir, major: r.javaMajor, platform: this.d.platform, fetchImpl: this.d.fetchImpl,
+          runtimesDir: this.runtimesDir, major: r.javaMajor, platform: this.d.platform, fetchImpl: this.d.fetchImpl, log: (m) => this.javaLog(m),
           onProgress: (label, percent) => this.d.emit('servers.progress', { token: `start-${id}`, label, percent }),
         })
       : ''

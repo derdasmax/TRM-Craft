@@ -4,19 +4,24 @@
 
 :root,
 [data-theme='dark'] {
-  --bg: 11 13 16;
-  --surface: 18 21 26;
-  --raised: 26 30 37;
+  /* Farben aus dem Redesign: Hintergrund #0B0E11, Karten #10151A, Text #E7ECEF, gedämpft #8A96A0 */
+  --bg: 11 14 17;
+  --side: 9 11 14;
+  --surface: 16 21 26;
+  --raised: 22 28 34;
   --line: 255 255 255;
-  --fg: 236 238 241;
-  --muted: 140 148 160;
-  --danger: 248 113 113;
-  --warn: 251 191 36;
-  --accent-fg: 6 20 14;
+  --fg: 231 236 239;
+  --muted: 138 150 160;
+  --dim: 180 190 198;
+  --danger: 242 167 174;
+  --warn: 232 198 106;
+  --accent-fg: 6 32 15;
   color-scheme: dark;
 }
 [data-theme='light'] {
   --bg: 244 245 247;
+  --side: 236 238 241;
+  --dim: 70 78 90;
   --surface: 255 255 255;
   --raised: 236 238 241;
   --line: 0 0 0;
@@ -28,7 +33,7 @@
   color-scheme: light;
 }
 /* Akzentfarben, ein Akzent pro App */
-[data-accent='emerald'] { --accent: 52 211 153; }
+[data-accent='emerald'] { --accent: 61 220 132; }
 [data-accent='amber'] { --accent: 245 158 11; }
 [data-accent='violet'] { --accent: 139 112 246; }
 [data-accent='sky'] { --accent: 56 189 248; }
@@ -52,9 +57,9 @@ body {
 }
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
-.hairline { border: 1px solid rgb(var(--line) / 0.08); }
+.hairline { border: 1px solid rgb(var(--line) / 0.075); }
 .glass {
-  background: rgb(var(--surface) / 0.72);
+  background: rgb(var(--surface) / 0.94);
   backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid rgb(var(--line) / 0.08);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 10px 30px rgb(0 0 0 / 0.22);

@@ -84,13 +84,24 @@ export function ServerPage() {
   const id = useStore((s) => s.selected)
   const s = useStore((x) => (id ? x.servers[id] : undefined))
   const setPage = useStore((x) => x.setPage)
+  const all = Object.values(useStore((x) => x.servers)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const tab = useStore((x) => x.serverTab)
   const setTab = useStore((x) => x.setServerTab)
   useEffect(() => { if (!s) setPage('dashboard') }, [s, setPage])
   if (!s) return null
   return (
     <div className="flex h-full flex-col p-8">
-      <button onClick={() => setPage('dashboard')} className="no-drag mb-4 inline-flex w-fit items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-fg"><ArrowLeft size={14} strokeWidth={1.75} />{t('srv.back')}</button>
+      <div className="mb-4 flex items-center gap-3">
+        <button onClick={() => setPage('dashboard')} className="no-drag inline-flex w-fit items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-fg"><ArrowLeft size={14} strokeWidth={1.75} />{t('srv.back')}</button>
+        {all.length > 1 && (
+          <label className="hairline ml-auto flex items-center gap-2 rounded-ctl bg-surface px-3 text-[12.5px] text-muted">
+            {t('srv.pick')}
+            <select value={s.id} onChange={(e) => useStore.setState({ selected: e.target.value })} className="no-drag h-9 max-w-[220px] cursor-pointer bg-transparent text-[13px] text-fg outline-none" aria-label={t('srv.pick')}>
+              {all.map((x) => <option key={x.id} value={x.id} className="bg-surface">{x.name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-[24px] font-semibold tracking-tight">{s.name}</h1>

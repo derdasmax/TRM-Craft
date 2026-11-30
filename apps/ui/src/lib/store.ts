@@ -4,7 +4,7 @@ import { invoke, onEvent } from './bridge'
 
 const LOG_CAP = 1500
 
-export type Page = 'dashboard' | 'settings' | 'server'
+export type Page = 'dashboard' | 'settings' | 'server' | 'updates'
 export type ServerTab = 'console' | 'players' | 'files' | 'worlds' | 'backups' | 'schedules' | 'perf' | 'network' | 'mods' | 'settings'
 
 interface State {
@@ -32,6 +32,8 @@ interface State {
   dismiss: (v: string) => void
   setPage: (p: Page) => void
   openServer: (id: string) => void
+  /** Öffnet einen Reiter des gewählten (oder ersten) Servers, wie ihn die Seitenleiste anbietet. */
+  navTab: (tab: ServerTab) => void
   setWizard: (open: boolean) => void
   setPack: (open: boolean) => void
   setPalette: (open: boolean) => void
@@ -66,6 +68,12 @@ export const useStore = create<State>((set, get) => ({
   dismiss: (v) => set({ dismissedVersion: v }),
   setPage: (page) => set({ page }),
   openServer: (id) => set({ page: 'server', selected: id, serverTab: 'console' }),
+  navTab: (tab) => {
+    const st = get()
+    const id = st.selected && st.servers[st.selected] ? st.selected : Object.values(st.servers).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]?.id
+    if (!id) return set({ page: 'dashboard' })
+    set({ page: 'server', selected: id, serverTab: tab })
+  },
   setWizard: (wizardOpen) => set({ wizardOpen }),
   setPack: (packOpen) => set({ packOpen }),
   setPalette: (paletteOpen) => set({ paletteOpen }),
