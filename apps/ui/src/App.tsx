@@ -39,6 +39,7 @@ export default function App() {
   const ready = useStore((s) => s.ready)
   const init = useStore((s) => s.init)
   const page = useStore((s) => s.page)
+  const tab = useStore((s) => s.serverTab)
   const wizardOpen = useStore((s) => s.wizardOpen)
   const toast = useStore((s) => s.toast)
   const onboardingDone = useStore((s) => s.settings.onboardingDone)
@@ -79,11 +80,12 @@ export default function App() {
         <div className="flex min-h-0 flex-1">
           <Sidebar />
           <main className="min-w-0 flex-1 overflow-y-auto">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={page} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>
+            {/* Nur Einblenden, kein Ausblenden: Eine Ausblende-Animation, die hängen bleibt, ließ die alte Seite stehen. */}
+            <motion.div key={page} data-page={page} data-tab={page === 'server' ? tab : undefined} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>
+              <ErrorBoundary variant="page" resetKey={`${page}:${tab}`}>
                 {page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : <Settings />}
-              </motion.div>
-            </AnimatePresence>
+              </ErrorBoundary>
+            </motion.div>
           </main>
         </div>
         <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>

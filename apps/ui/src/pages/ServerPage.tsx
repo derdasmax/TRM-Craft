@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { extensionKind, type ServerView } from '@trm/core'
 import { Console } from '../components/Console'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { IconRow, LimitsSection, NotifySection, PropertiesForm, SoftwareSection } from '../components/ServerExtras'
 import { LOADER_INFO } from '@trm/core'
 import { supportsMods } from '../lib/ext'
@@ -11,11 +12,13 @@ import { lazyNamed } from '../lib/lazy'
 const BackupsTab = lazyNamed(() => import('../components/BackupsTab'), 'BackupsTab')
 const FilesTab = lazyNamed(() => import('../components/FilesTab'), 'FilesTab')
 const NetworkTab = lazyNamed(() => import('../components/NetworkTab'), 'NetworkTab')
+const NetworkGlobal = lazyNamed(() => import('../components/NetworkGlobal'), 'NetworkGlobal')
 const PerfTab = lazyNamed(() => import('../components/PerfTab'), 'PerfTab')
 const PlayersTab = lazyNamed(() => import('../components/PlayersTab'), 'PlayersTab')
 const SchedulesTab = lazyNamed(() => import('../components/SchedulesTab'), 'SchedulesTab')
 const WorldsTab = lazyNamed(() => import('../components/WorldsTab'), 'WorldsTab')
 const ModsTab = lazyNamed(() => import('../components/ModsTab'), 'ModsTab')
+import { NoServer } from '../components/NoServer'
 import { ServerActions } from '../components/ServerActions'
 import { StatusPill } from '../components/StatusPill'
 import { Button, Row, Section, Segmented, Switch } from '../components/ui'
@@ -87,8 +90,8 @@ export function ServerPage() {
   const all = Object.values(useStore((x) => x.servers)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const tab = useStore((x) => x.serverTab)
   const setTab = useStore((x) => x.setServerTab)
-  useEffect(() => { if (!s) setPage('dashboard') }, [s, setPage])
-  if (!s) return null
+  // Ohne Server: schöner leerer Zustand statt stillem Rückfall auf das Dashboard.
+  if (!s) return <Suspense fallback={null}>{tab === 'network' ? <NetworkGlobal /> : <NoServer tab={tab} />}</Suspense>
   return (
     <div className="flex h-full flex-col p-8">
       <div className="mb-4 flex items-center gap-3">
@@ -129,7 +132,7 @@ export function ServerPage() {
           { value: 'settings' as const, label: t('srv.tab.settings') },
         ]} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto"><Suspense fallback={null}>{tab === 'console' ? <Console server={s} />
+      <div className="min-h-0 flex-1 overflow-y-auto"><ErrorBoundary variant="page" resetKey={`${s.id}:${tab}`}><Suspense fallback={null}>{tab === 'console' ? <Console server={s} />
           : tab === 'players' ? <PlayersTab key={s.id} server={s} />
           : tab === 'files' ? <FilesTab key={s.id} server={s} />
           : tab === 'worlds' ? <WorldsTab key={s.id} server={s} />
@@ -137,7 +140,7 @@ export function ServerPage() {
           : tab === 'schedules' ? <SchedulesTab key={s.id} server={s} />
           : tab === 'perf' ? <PerfTab key={s.id} server={s} />
           : tab === 'network' ? <NetworkTab key={s.id} server={s} />
-          : tab === 'mods' ? <ModsTab key={s.id} server={s} /> : <SettingsTab key={s.id} s={s} />}</Suspense></div>
+          : tab === 'mods' ? <ModsTab key={s.id} server={s} /> : <SettingsTab key={s.id} s={s} />}</Suspense></ErrorBoundary></div>
     </div>
   )
 }

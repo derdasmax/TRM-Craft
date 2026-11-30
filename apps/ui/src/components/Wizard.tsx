@@ -1,6 +1,7 @@
+import { usePresenceGuard } from '../lib/presence'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, FileArchive, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { LOADERS, LOADER_INFO, recommendRamMb, type CreateServerInput, type Loader, type SystemMemory, type VersionInfo } from '@trm/core'
 import { Button, Segmented, Switch } from './ui'
@@ -40,6 +41,7 @@ const TEMPLATES: { id: string; name: Key; desc: Key; patch: Partial<Draft> }[] =
 ]
 
 export function Wizard() {
+  const guard = usePresenceGuard()
   const t = useT()
   const close = useStore((s) => s.setWizard)
   const progress = useStore((s) => s.progress)
@@ -53,8 +55,15 @@ export function Wizard() {
   const [snaps, setSnaps] = useState(false)
   const [mem, setMem] = useState<SystemMemory | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const busyRef = useRef<string | null>(null)
+  busyRef.current = busy
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busyRef.current) close(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
   useEffect(() => { invoke('system.memory').then((m) => { setMem(m); setD((x) => ({ ...x, ramMb: recommendRamMb(m.totalMb) })) }) }, [])
   useEffect(() => {
     setVersions(null); setVError(false); setQuery('')
@@ -89,7 +98,7 @@ export function Wizard() {
 
   const gb = (mb: number) => (mb / 1024).toFixed(1)
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       <motion.div role="dialog" aria-modal="true" aria-labelledby="wiz-title" className="glass flex max-h-[88vh] w-full max-w-2xl flex-col rounded-card" initial={{ opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }}>
         <div className="flex items-center justify-between px-7 pt-6">
           <h2 id="wiz-title" className="font-display text-[19px] font-semibold">{t('wiz.title')}</h2>

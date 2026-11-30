@@ -2,7 +2,7 @@
   "name": "@trm/desktop",
   "version": "0.0.0",
   "private": true,
-  "description": "TRM-Craft \u2013 Minecraft-Server-Host",
+  "description": "TRM-Craft – Minecraft-Server-Host",
   "author": "TRM",
   "main": "dist/main.cjs",
   "type": "module",
@@ -10,7 +10,8 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "node e2e/navigation.e2e.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -25,6 +26,7 @@
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
+    "playwright-core": "1.63.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0",
     "ws": "^8.18.0"

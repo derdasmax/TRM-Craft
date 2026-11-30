@@ -1,3 +1,4 @@
+import { usePresenceGuard } from '../lib/presence'
 import { motion } from 'framer-motion'
 import { Segmented, Button } from './ui'
 import { accents } from '../pages/Settings'
@@ -6,11 +7,12 @@ import { useT, type Key } from '../lib/i18n'
 import clsx from 'clsx'
 
 export function Onboarding() {
+  const guard = usePresenceGuard()
   const t = useT()
   const s = useStore((x) => x.settings)
   const update = useStore((x) => x.update)
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
       <motion.div role="dialog" aria-modal="true" aria-labelledby="onb-title" className="glass w-full max-w-md rounded-card p-8" initial={{ opacity: 0, scale: 0.96, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
         <h2 id="onb-title" className="font-display text-[22px] font-semibold tracking-tight">{t('onb.title')}</h2>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{t('onb.body')}</p>

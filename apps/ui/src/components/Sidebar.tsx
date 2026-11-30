@@ -59,6 +59,7 @@ const NavButton = memo(function NavButton({ it, active, badge, onGo }: { it: Ite
     <button
       onClick={() => onGo(it)}
       aria-current={active ? 'page' : undefined}
+      data-nav={it.id}
       title={t(it.label)}
       className={clsx('group relative flex h-10 w-10 items-center gap-3 rounded-ctl px-[11px] text-[13.5px] transition-colors duration-150 lg:w-auto', active ? 'text-accent' : 'text-dim hover:text-fg')}
     >

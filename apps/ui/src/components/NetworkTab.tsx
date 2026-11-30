@@ -12,7 +12,7 @@ import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
 const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
-const Card = ({ icon: I, title, children, className }: { icon: typeof Globe; title: string; children: React.ReactNode; className?: string }) => (
+export const Card = ({ icon: I, title, children, className }: { icon: typeof Globe; title: string; children: React.ReactNode; className?: string }) => (
   <section className={clsx('hairline rounded-card bg-surface p-5', className)}><h3 className="mb-3 flex items-center gap-2 font-display text-[15px] font-semibold"><I size={16} strokeWidth={1.75} className="text-accent" />{title}</h3>{children}</section>
 )
 
@@ -25,7 +25,7 @@ function Addr({ label, address, port, note, copyLabel, udpLabel, portLabel, onCo
   )
 }
 
-function Tile({ label, children, ok }: { label: string; children: React.ReactNode; ok?: boolean }) {
+export function Tile({ label, children, ok }: { label: string; children: React.ReactNode; ok?: boolean }) {
   return (
     <div className={clsx('rounded-card border p-4', ok ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface')}>
       <div className="text-[12px] text-muted">{label}</div>
@@ -149,3 +149,4 @@ export function NetworkTab({ server }: { server: ServerView }) {
     </div>
   )
 }
+

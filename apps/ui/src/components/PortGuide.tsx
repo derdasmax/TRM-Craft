@@ -1,12 +1,14 @@
+import { usePresenceGuard } from '../lib/presence'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useT } from '../lib/i18n'
 
 /** Bebilderte Anleitung für die Portweiterleitung im Router. */
 export function PortGuide({ ports, localIp, onClose }: { ports: { port: number; protocol: string }[]; localIp: string; onClose: () => void }) {
+  const guard = usePresenceGuard()
   const t = useT()
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       <motion.div role="dialog" aria-modal="true" aria-labelledby="guide-title" className="glass max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-card p-7" initial={{ opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }}>
         <div className="mb-4 flex items-center justify-between">
           <h2 id="guide-title" className="font-display text-[19px] font-semibold">{t('net.guide.title')}</h2>

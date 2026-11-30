@@ -72,8 +72,8 @@ export const useStore = create<State>((set, get) => ({
   openServer: (id) => set({ page: 'server', selected: id, serverTab: 'console' }),
   navTab: (tab) => {
     const st = get()
-    const id = st.selected && st.servers[st.selected] ? st.selected : Object.values(st.servers).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]?.id
-    if (!id) return set({ page: 'dashboard' })
+    const id = st.selected && st.servers[st.selected] ? st.selected : (Object.values(st.servers).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]?.id ?? null)
+    // Auch ohne Server öffnet sich die Seite (mit leerem Zustand), statt dass der Klick still ins Leere geht.
     set({ page: 'server', selected: id, serverTab: tab })
   },
   setWizard: (wizardOpen) => set({ wizardOpen }),

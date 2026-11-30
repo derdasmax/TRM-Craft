@@ -1,3 +1,4 @@
+import { usePresenceGuard } from '../lib/presence'
 import { motion } from 'framer-motion'
 import { Check, FileArchive, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -12,6 +13,7 @@ import { useStore } from '../lib/store'
 const field = 'no-drag hairline h-10 w-full select-text rounded-ctl bg-raised/60 px-3.5 text-[13.5px] outline-none transition-colors placeholder:text-muted focus:border-accent/50'
 
 export function ModpackDialog({ onClose }: { onClose: () => void }) {
+  const guard = usePresenceGuard()
   const t = useT()
   const openServer = useStore((s) => s.openServer)
   const notify = useStore((s) => s.notify)
@@ -42,7 +44,7 @@ export function ModpackDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
       <motion.div role="dialog" aria-modal="true" aria-labelledby="pack-title" className="glass flex max-h-[88vh] w-full max-w-xl flex-col rounded-card p-7" initial={{ opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }}>
         <div className="mb-4 flex items-center justify-between">
           <h2 id="pack-title" className="font-display text-[19px] font-semibold">{t('pack.title')}</h2>
