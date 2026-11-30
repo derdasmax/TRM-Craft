@@ -111,8 +111,9 @@ describe('Firewall', () => {
     expect(addArgs(ruleName('s1', 'TCP', 25565), 'TCP', 25565)).toContain('localport=25565')
     expect(() => addArgs('x"; calc', 'TCP', 25565)).toThrow()
     expect(() => addArgs('ok', 'TCP', 80)).toThrow()
-    expect(deleteArgs('TRM-Craft s1 TCP 25565')).toEqual(['advfirewall', 'firewall', 'delete', 'rule', 'name=TRM-Craft s1 TCP 25565'])
+    expect(deleteArgs('TRM-Craft_s1_TCP_25565')).toEqual(['advfirewall', 'firewall', 'delete', 'rule', 'name=TRM-Craft_s1_TCP_25565'])
   })
+  it('Regelname enthält keine Leerzeichen (Start-Process würde sonst die Argumente trennen)', () => { expect(ruleName('s-0001', 'UDP', 19132)).not.toMatch(/\s/) })
   it('maskiert Anführungszeichen für die Administrator-Abfrage', () => {
     expect(elevatedPowerShell(['a', "b'c"])[3]).toContain("'b''c'")
   })
@@ -130,7 +131,7 @@ describe('Firewall', () => {
     expect(calls.filter((c) => c === 'powershell.exe')).toHaveLength(1)
     await fw.add('s1', [{ proto: 'TCP', port: 25565 }])
     expect(calls.filter((c) => c === 'powershell.exe')).toHaveLength(1)
-    await expect(new Firewall(async () => ({ code: 1 }), 'win32').add('s1', [{ proto: 'UDP', port: 19132 }])).rejects.toThrow(/abgelehnt/)
+    await expect(new Firewall(async () => ({ code: 1 }), 'win32').add('s1', [{ proto: 'UDP', port: 19132 }])).rejects.toThrow(/nicht angelegt werden/)
     await expect(new Firewall(exec, 'linux').add('s1', [])).rejects.toThrow(/Windows/)
   })
 })
@@ -214,11 +215,14 @@ describe('Tunnel (playit.gg)', () => {
   it('wählt die signierte Windows-Datei und liest die Prüfsumme', () => {
     const assets = [
       { name: 'playit-linux-amd64', browser_download_url: 'https://github.com/a/linux' },
+      { name: 'playitd-windows-x86_64.exe', browser_download_url: 'https://github.com/a/daemon' },
+      { name: 'playit-gui-windows-x86_64.exe', browser_download_url: 'https://github.com/a/gui' },
       { name: 'playit-windows-x86_64.exe', browser_download_url: 'https://github.com/a/win' },
       { name: 'playit-windows-x86_64-signed.exe', browser_download_url: 'https://github.com/a/signed', digest: `sha256:${'a'.repeat(64)}` },
     ]
     expect(pickPlayitAsset(assets)).toEqual({ name: 'playit-windows-x86_64-signed.exe', url: 'https://github.com/a/signed', sha256: 'a'.repeat(64) })
     expect(pickPlayitAsset([assets[0]!])).toBeNull()
+    expect(pickPlayitAsset(assets.filter((a) => !/signed/.test(a.name)))?.name).toBe('playit-windows-x86_64.exe')
   })
   it('akzeptiert nur Claim-Links auf playit.gg', () => {
     expect(parseClaimUrl('\x1b[32mVisit link: https://playit.gg/claim/abc123 to setup\x1b[0m')).toBe('https://playit.gg/claim/abc123')

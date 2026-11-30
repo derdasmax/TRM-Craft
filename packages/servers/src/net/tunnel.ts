@@ -9,7 +9,8 @@ const ReleaseSchema = z.object({ assets: z.array(z.object({ name: z.string(), br
 
 /** Wählt die Windows-x64-Datei des playit-Agenten (signierte Variante bevorzugt). */
 export function pickPlayitAsset(assets: { name: string; browser_download_url: string; digest?: string | null }[]) {
-  const win = assets.filter((a) => /windows.*(x86_64|amd64).*\.exe$/i.test(a.name) && !/\.sig$/i.test(a.name))
+  // playit 2.0 liefert mehrere Programme (playit-, playitd-, playitd-tray-, playit-gui-). Nur die Kommandozeile `playit-windows-x86_64[-signed].exe` startet auch ohne Dienst (portabel).
+  const win = assets.filter((a) => /^playit-windows-(x86_64|amd64)(-signed)?\.exe$/i.test(a.name))
   const a = win.find((x) => /signed/i.test(x.name)) ?? win[0]
   if (!a) return null
   const sha = /^sha256:([0-9a-f]{64})$/i.exec(a.digest ?? '')?.[1]
@@ -43,7 +44,7 @@ export class PlayitTunnel {
 
   async start(): Promise<void> {
     if (this.child) return
-    const exe = join(this.d.dir, 'playit.exe')
+    const exe = join(this.d.dir, 'playit-cli.exe')
     try {
       if (!existsSync(exe) && !this.d.command) {
         this.set({ status: 'downloading', lines: [], error: undefined, claimUrl: undefined })
@@ -55,7 +56,7 @@ export class PlayitTunnel {
         try { chmodSync(exe, 0o755) } catch { /* Windows */ }
       }
       this.set({ status: 'starting', lines: [], error: undefined, claimUrl: undefined })
-      const { cmd, args } = this.d.command?.(exe) ?? { cmd: exe, args: [] }
+      const { cmd, args } = this.d.command?.(exe) ?? { cmd: exe, args: ['-s'] }
       const child = spawn(cmd, args, { cwd: this.d.dir, windowsHide: true })
       this.child = child
       const feed = (b: Buffer) => {
@@ -63,9 +64,12 @@ export class PlayitTunnel {
           const line = raw.replace(ANSI, '').trim()
           if (!line) continue
           const claim = parseClaimUrl(line)
-          this.set({ lines: [...this.s.lines.slice(-49), line], claimUrl: claim ?? this.s.claimUrl, status: /tunnel running|connected|agent.*running/i.test(line) ? 'running' : this.s.status })
+          this.set({ lines: [...this.s.lines.slice(-49), line], claimUrl: claim ?? this.s.claimUrl, status: /tunnel running|control address|program approved|setup complete|agent.*(running|connected)|connected to/i.test(line) ? 'running' : this.s.status })
         }
       }
+      // playit 2.0 meldet "läuft" nicht ausdrücklich: Läuft der Agent 12 s ohne offenen Verbindungslink, gilt er als verbunden.
+      const ready = setTimeout(() => { if (this.child === child && this.s.status === 'starting' && !this.s.claimUrl) this.set({ status: 'running' }) }, 12_000)
+      child.once('close', () => clearTimeout(ready))
       child.stdout.on('data', feed)
       child.stderr.on('data', feed)
       child.once('error', (e) => { this.child = null; this.set({ status: 'error', error: e.message }) })

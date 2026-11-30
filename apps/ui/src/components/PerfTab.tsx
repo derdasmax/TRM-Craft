@@ -45,6 +45,22 @@ export function PerfTab({ server }: { server: ServerView }) {
   useEffect(() => { invoke('system.memory').then((m) => setRecGb((recommendRamMb(m.totalMb) / 1024).toFixed(0))) }, [])
   const report = useMemo(() => [...logs].reverse().map((l) => /https:\/\/spark\.lucko\.me\/\w+/.exec(l)?.[0]).find(Boolean), [logs])
   const live = server.status === 'running'
+  const [installed, setInstalled] = useState<boolean | null>(null)
+  const [restart, setRestart] = useState(false)
+  const [info, setInfo] = useState<string | null>(null)
+  const notify = useStore((x) => x.notify)
+  const refreshSpark = () => invoke('mods.installed', server.id).then((l) => setInstalled(l.some((m) => /spark/i.test(`${m.projectId ?? ''} ${m.title ?? ''} ${m.file}`)))).catch(() => setInstalled(null))
+  useEffect(() => { void refreshSpark() }, [server.id, server.status])
+  // Paper/Purpur bringen spark teils selbst mit: Fehlermeldung des Servers statt stiller Funktionslosigkeit zeigen.
+  const sparkMissing = useMemo(() => logs.slice(-40).some((l) => /unknown (or incomplete )?command|unbekannter befehl/i.test(l) && /spark/i.test(l)), [logs])
+  const run = async (action: 'start' | 'stop') => {
+    const ok = await act(async () => { await invoke('spark.profiler', { id: server.id, action }); return true })
+    if (ok) setInfo(action === 'start' ? 'Profiler läuft. Lass den Server einige Minuten normal laufen und klicke dann auf „Stoppen und Bericht erzeugen“.' : 'Bericht wird erzeugt. Der Link erscheint hier und in der Konsole.')
+  }
+  const install = async () => {
+    const ok = await act(async () => { await invoke('mods.install', { id: server.id, source: 'modrinth', projectId: 'spark' }); return true })
+    if (ok) { notify('spark wurde installiert.'); if (live) setRestart(true); void refreshSpark() }
+  }
   const hasTps = server.loader === 'paper' || server.loader === 'purpur'
   const cores = navigator.hardwareConcurrency || 4
 
@@ -64,10 +80,13 @@ export function PerfTab({ server }: { server: ServerView }) {
         <section className="glass rounded-card p-5">
           <h3 className="font-display text-[15px] font-semibold">{t('pf.spark')}</h3>
           <p className="mt-1 text-[12.5px] text-muted">{t('pf.spark.hint')}</p>
+          {(restart || sparkMissing) && <p className="mt-2 text-[12.5px] text-warn">{restart ? 'spark ist installiert. Starte den Server neu, damit der Profiler verfügbar wird.' : 'Der Server kennt den Befehl „spark“ nicht. Installiere spark und starte den Server neu.'}</p>}
+          {!live && <p className="mt-2 text-[12.5px] text-muted">Der Profiler funktioniert nur, solange der Server läuft.</p>}
+          {info && <p className="mt-2 text-[12.5px] text-accent">{info}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="ghost" onClick={() => void act(() => invoke('mods.install', { id: server.id, source: 'modrinth', projectId: 'spark' }))}>{t('pf.spark.install')}</Button>
-            <Button disabled={!live} onClick={() => act(() => invoke('spark.profiler', { id: server.id, action: 'start' }))}>{t('pf.spark.start')}</Button>
-            <Button variant="ghost" disabled={!live} onClick={() => act(() => invoke('spark.profiler', { id: server.id, action: 'stop' }))}>{t('pf.spark.stop')}</Button>
+            <Button variant="ghost" disabled={installed === true} onClick={() => void install()}>{installed === true ? 'spark ist installiert' : t('pf.spark.install')}</Button>
+            <Button disabled={!live || restart} onClick={() => void run('start')}>{t('pf.spark.start')}</Button>
+            <Button variant="ghost" disabled={!live || restart} onClick={() => void run('stop')}>{t('pf.spark.stop')}</Button>
             {report && <Button variant="ghost" onClick={() => invoke('shell.openExternal', report)}><ExternalLink size={14} />{t('pf.spark.report')}</Button>}
           </div>
         </section>

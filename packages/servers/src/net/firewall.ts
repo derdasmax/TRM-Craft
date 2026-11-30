@@ -3,7 +3,7 @@ import { execFile, type ExecFileException } from 'node:child_process'
 export type Proto = 'TCP' | 'UDP'
 const NAME = /^[A-Za-z0-9 _.-]{1,80}$/
 
-export const ruleName = (serverId: string, proto: Proto, port: number) => `TRM-Craft ${serverId} ${proto} ${port}`
+export const ruleName = (serverId: string, proto: Proto, port: number) => `TRM-Craft_${serverId}_${proto}_${port}`
 
 function check(name: string, port: number) {
   if (!NAME.test(name)) throw new Error('Ungültiger Regelname.')
@@ -42,7 +42,7 @@ export class Firewall {
       const name = ruleName(serverId, r.proto, r.port)
       if (await this.exists(name)) continue
       await this.exec('powershell.exe', elevatedPowerShell(addArgs(name, r.proto, r.port)))
-      if (!(await this.exists(name))) throw new Error('Die Firewall-Regel wurde nicht angelegt (Administrator-Abfrage abgelehnt?).')
+      if (!(await this.exists(name))) throw new Error('Die Firewall-Regel konnte nicht angelegt werden. Wurde die Windows-Abfrage bestätigt, liegt es an einer Gruppenrichtlinie oder einer anderen Firewall-Software; Port manuell freigeben: Windows-Sicherheit → Firewall → Eingehende Regeln.')
     }
   }
 
