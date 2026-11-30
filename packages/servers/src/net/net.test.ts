@@ -9,7 +9,7 @@ import { addArgs, deleteArgs, elevatedPowerShell, Firewall, ruleName } from './f
 import { isPrivateIPv4, localIps, publicIp } from './ip'
 import { buildJoinInfo } from './join'
 import { checkReachable } from './reach'
-import { PlayitTunnel, parseClaimUrl, pickPlayitAsset } from './tunnel'
+import { PlayitTunnel, parseClaimUrl, parseTunnelAddresses, pickPlayitAsset } from './tunnel'
 import { assertLan, parseDescription, soapEnvelope, UpnpClient } from './upnp'
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status })
@@ -212,6 +212,14 @@ describe('Cloudflare und DDNS', () => {
 })
 
 describe('Tunnel (playit.gg)', () => {
+  it('liest Beitrittsadressen aus der playit-Antwort', () => {
+    const j = { status: 'success', data: { tunnels: [
+      { assigned_domain: 'abc.joinmc.link', port: { from: 1234, to: 1234 }, proto: 'tcp', local_port: 25565, tunnel_type: 'minecraft-java' },
+      { assigned_domain: 'x.gl.at.ply.gg', custom_domain: null, port: { from: 4321, to: 4321 }, proto: 'udp', local_port: 19132, tunnel_type: null },
+    ] } }
+    expect(parseTunnelAddresses(j)).toEqual([{ address: 'abc.joinmc.link', localPort: 25565, proto: 'tcp' }, { address: 'x.gl.at.ply.gg:4321', localPort: 19132, proto: 'udp' }])
+    expect(parseTunnelAddresses({ nope: 1 })).toEqual([])
+  })
   it('wählt die signierte Windows-Datei und liest die Prüfsumme', () => {
     const assets = [
       { name: 'playit-linux-amd64', browser_download_url: 'https://github.com/a/linux' },
