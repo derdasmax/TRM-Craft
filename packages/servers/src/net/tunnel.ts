@@ -29,11 +29,9 @@ const RunData = z.object({
   status: z.string().optional(),
   data: z.object({
     tunnels: z.array(z.object({
-      assigned_domain: z.string(),
-      custom_domain: z.string().nullable().optional(),
-      port: z.object({ from: z.number(), to: z.number() }),
-      proto: z.string(),
-      local_port: z.number(),
+      name: z.string().nullable().optional(),
+      display_address: z.string(),
+      port_type: z.string().optional(),
       tunnel_type: z.string().nullable().optional(),
     })),
   }),
@@ -44,15 +42,11 @@ export function readPlayitSecret(file: string): string | undefined {
   try { return /secret_key\s*=\s*"([^"]+)"/.exec(readFileSync(file, 'utf8'))?.[1] } catch { return undefined }
 }
 
-/** Beitrittsadressen aus der Antwort von /v1/agents/rundata. Minecraft-Java-Tunnel brauchen keinen Port, alle anderen schon. */
-export function parseTunnelAddresses(json: unknown): { address: string; localPort: number; proto: string }[] {
+/** Beitrittsadressen aus der Antwort von /v1/agents/rundata (display_address enthält bei Bedarf schon den Port). */
+export function parseTunnelAddresses(json: unknown): { address: string; name?: string; proto: string }[] {
   const r = RunData.safeParse(json)
   if (!r.success) return []
-  return r.data.data.tunnels.map((t) => {
-    const host = t.custom_domain || t.assigned_domain
-    const java = /minecraft-java/i.test(t.tunnel_type ?? '')
-    return { address: java ? host : `${host}:${t.port.from}`, localPort: t.local_port, proto: t.proto }
-  })
+  return r.data.data.tunnels.map((t) => ({ address: t.display_address, name: t.name ?? undefined, proto: t.port_type ?? 'tcp' }))
 }
 
 export interface TunnelDeps {

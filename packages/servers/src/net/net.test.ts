@@ -213,11 +213,11 @@ describe('Cloudflare und DDNS', () => {
 
 describe('Tunnel (playit.gg)', () => {
   it('liest Beitrittsadressen aus der playit-Antwort', () => {
-    const j = { status: 'success', data: { tunnels: [
-      { assigned_domain: 'abc.joinmc.link', port: { from: 1234, to: 1234 }, proto: 'tcp', local_port: 25565, tunnel_type: 'minecraft-java' },
-      { assigned_domain: 'x.gl.at.ply.gg', custom_domain: null, port: { from: 4321, to: 4321 }, proto: 'udp', local_port: 19132, tunnel_type: null },
+    const j = { status: 'success', data: { agent_id: 'x', tunnels: [
+      { id: 'a', name: 'Minecraft Java', display_address: 'woody-dn.tun.ply.gg', port_type: 'tcp', port_count: 1, tunnel_type: 'minecraft-java' },
+      { id: 'b', name: null, display_address: 'x.gl.at.ply.gg:4321', port_type: 'udp', tunnel_type: null },
     ] } }
-    expect(parseTunnelAddresses(j)).toEqual([{ address: 'abc.joinmc.link', localPort: 25565, proto: 'tcp' }, { address: 'x.gl.at.ply.gg:4321', localPort: 19132, proto: 'udp' }])
+    expect(parseTunnelAddresses(j)).toEqual([{ address: 'woody-dn.tun.ply.gg', name: 'Minecraft Java', proto: 'tcp' }, { address: 'x.gl.at.ply.gg:4321', name: undefined, proto: 'udp' }])
     expect(parseTunnelAddresses({ nope: 1 })).toEqual([])
   })
   it('wählt die signierte Windows-Datei und liest die Prüfsumme', () => {

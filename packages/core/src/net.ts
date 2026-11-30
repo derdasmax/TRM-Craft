@@ -48,7 +48,7 @@ export interface TunnelState {
   lines: string[]
   error?: string
   /** Adressen deiner playit.gg-Tunnel, mit denen Mitspieler beitreten. */
-  addresses?: { address: string; localPort: number; proto: string }[]
+  addresses?: { address: string; name?: string; proto: string }[]
 }
 
 export interface JoinInfo {

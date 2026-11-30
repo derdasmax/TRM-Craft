@@ -144,7 +144,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
         {tunnel.error && <p className="mt-2 text-[12.5px] text-danger">{tunnel.error}</p>}
         {tunnel.status === 'running' && (tunnel.addresses?.length
           ? <div className="mt-3 space-y-2"><p className="text-[12.5px] text-muted">Mit dieser Adresse treten deine Mitspieler bei:</p>
-              {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">→ Port {a.localPort} ({a.proto})</span><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(a.address) }}>Kopieren</Button></div>)}</div>
+              {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(a.address) }}>Kopieren</Button></div>)}</div>
           : <p className="mt-3 text-[12.5px] text-warn">Noch kein Tunnel angelegt. Öffne playit.gg → Tunnels → „Add Tunnel“ → Minecraft Java, Port {server.port}. Die Adresse erscheint danach hier.</p>)}
         {tunnel.lines.length > 0 && <pre className="mt-3 max-h-32 select-text overflow-auto rounded-ctl bg-black/40 p-3 font-mono text-[11.5px] leading-relaxed text-muted">{tunnel.lines.slice(-8).join('\n')}</pre>}
       </Card>
