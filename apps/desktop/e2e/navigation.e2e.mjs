@@ -47,6 +47,7 @@ async function launch(withServers) {
   await page.waitForTimeout(800)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`) })
   return { app, page, errors }
 }
 
@@ -146,6 +147,12 @@ async function run(withServers) {
     const churn = await page.evaluate(() => new Promise((res) => { let n = 0; const mo = new MutationObserver((l) => { for (const r of l) n += r.removedNodes.length }); mo.observe(document.body, { childList: true, subtree: true }); setTimeout(() => { mo.disconnect(); res(n) }, 4000) }))
     ok(churn <= 6, `${label}: Leerlauf baut kaum Elemente neu auf (${churn} in 4 s)`)
     ok(errors.length === 0, `${label}: keine Skriptfehler (${errors.slice(0, 2).join(' | ')})`)
+  } catch (e) {
+    // Diagnose: Was war zuletzt zu sehen, und welche Fehler gab es?
+    const text = await page.evaluate(() => document.querySelector('main')?.innerText.slice(0, 600)).catch(() => '(nicht lesbar)')
+    const inputs = await page.evaluate(() => [...document.querySelectorAll('input')].map((i) => `${i.placeholder || i.type}${i.disabled ? ' (gesperrt)' : ''}`)).catch(() => [])
+    console.log(`  DIAGNOSE Seite: ${JSON.stringify(text)}\n  DIAGNOSE Eingabefelder: ${JSON.stringify(inputs)}\n  DIAGNOSE Fehler: ${JSON.stringify(errors.slice(0, 6))}`)
+    throw e
   } finally {
     await app.close()
   }
