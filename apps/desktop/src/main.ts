@@ -13,6 +13,7 @@ import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
 import { userInfo } from 'node:os'
 import { RemoteHost } from './remote-host'
+import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
 import { join } from 'node:path'
 import { SecretStore } from './secrets'
@@ -115,6 +116,8 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'updater.skipCountdown': () => updater.skipCountdown(),
   'system.memory': () => servers.memory(),
   'versions.list': (loader) => servers.versions(loader),
+  'updater.releases': () => fetchReleases(app.getVersion()),
+  'updater.rollback': async (version) => { if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error('Ungültige Version.'); await rollbackTo(version) },
   'java.list': () => servers.javaInstalled(),
   'java.repair': () => servers.javaRepair(),
   'servers.list': () => servers.list(),
@@ -143,7 +146,11 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'mods.toggle': ({ id, file, enabled }) => mods.toggle(id, file, enabled),
   'mods.remove': ({ id, file }) => mods.remove(id, file),
   'mods.checkUpdates': (id) => mods.checkUpdates(id),
-  'mods.update': ({ id, file }) => mods.update(id, file),
+  'mods.update': async ({ id, file }) => {
+    // Vor jedem Mod-Update ein Backup, damit sich der Stand wiederherstellen lässt.
+    await servers.backupCreate(id, 'vor-mod-update')
+    return mods.update(id, file)
+  },
   'modpacks.install': (args) =>
     installModpack(
       { create: (t, i) => servers.create(t, i), serverDir: (id) => servers.serverDir(id), remove: (id) => servers.remove(id) },
@@ -444,7 +451,7 @@ app.whenReady().then(async () => {
   })
   // Vor Updates/Beenden: Spieler warnen und Server sauber stoppen. Danach laufen sie von selbst wieder an.
   registerShutdownHook({ name: 'servers', activeCount: () => servers.activeCount(), announce: (s) => servers.announce(s), stop: ({ resume }) => servers.shutdownAll(resume) })
-  updater = new UpdaterService(() => settings.get(), (s) => emit('updater.state', s), rolledBackFrom)
+  updater = new UpdaterService(() => settings.get(), (s) => emit('updater.state', s), rolledBackFrom, () => servers.list().reduce((n, v) => n + v.players.length, 0))
   setupSecurity()
   registerIpc()
   createSplash()

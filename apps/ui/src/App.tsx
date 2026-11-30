@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { Onboarding } from './components/Onboarding'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
+import { WelcomeDialog } from './components/WelcomeDialog'
 import { UpdateDialog } from './components/UpdateDialog'
 import { Dashboard } from './pages/Dashboard'
 import { UpdatesPage } from './pages/Updates'
@@ -70,6 +71,7 @@ export default function App() {
         </div>
         <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>
         {onboardingDone && <UpdateDialog />}
+        {onboardingDone && <WelcomeDialog />}
         <Suspense fallback={null}><ErrorBoundary onClose={() => useStore.getState().setWizard(false)}><AnimatePresence>{wizardOpen && <Wizard />}</AnimatePresence></ErrorBoundary>
         {paletteOpen && <CommandPalette />}</Suspense>
         <AnimatePresence>

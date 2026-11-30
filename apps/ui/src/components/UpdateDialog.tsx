@@ -14,7 +14,7 @@ const EASE = [0.23, 1, 0.32, 1] as const
 type Group = { title: string; kind: 'new' | 'fix' | 'other'; items: string[] }
 
 /** Gruppiert den Changelog nach seinen Überschriften („Neu“, „Fehlerbehebungen“ …). */
-function groupChangelog(notes: string): Group[] {
+export function groupChangelog(notes: string): Group[] {
   const groups: Group[] = []
   let cur: Group | null = null
   for (const b of parseChangelog(notes)) {
@@ -32,7 +32,7 @@ function groupChangelog(notes: string): Group[] {
 const GROUP_ICON = { new: Sparkles, fix: Wrench, other: Info } as const
 
 /** Weiche Farbflächen im Hintergrund. Stehen still, wenn der Nutzer weniger Bewegung wünscht. */
-function Aurora({ still }: { still: boolean }) {
+export function Aurora({ still }: { still: boolean }) {
   const drift = (x: number[], y: number[], d: number) => (still ? undefined : { x, y, transition: { duration: d, repeat: Infinity, repeatType: 'mirror' as const, ease: 'easeInOut' as const } })
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-card" aria-hidden>
@@ -44,7 +44,7 @@ function Aurora({ still }: { still: boolean }) {
 }
 
 /** Symbol mit umlaufendem Ring. */
-function Emblem({ phase, still }: { phase: UpdaterState['phase']; still: boolean }) {
+export function Emblem({ phase, still }: { phase: UpdaterState['phase']; still: boolean }) {
   const busy = phase === 'downloading' || phase === 'installing'
   return (
     <div className="relative grid h-12 w-12 place-items-center">
@@ -64,7 +64,7 @@ function Emblem({ phase, still }: { phase: UpdaterState['phase']; still: boolean
 }
 
 /** Alte → neue Version mit wanderndem Pfeil. */
-function VersionFlow({ from, to, still }: { from: string; to: string; still: boolean }) {
+export function VersionFlow({ from, to, still }: { from: string; to: string; still: boolean }) {
   return (
     <div className="mt-5 flex items-center justify-center gap-3 font-mono text-[13px]">
       <span className="hairline rounded-full bg-raised/60 px-3 py-1 text-muted">{from}</span>
@@ -149,7 +149,7 @@ function SuccessMark({ still }: { still: boolean }) {
   )
 }
 
-function Changelog({ notes }: { notes: string }) {
+export function Changelog({ notes }: { notes: string }) {
   const t = useT()
   const groups = useMemo(() => groupChangelog(notes), [notes])
   return (
@@ -182,10 +182,12 @@ export function UpdateDialog() {
   const u = useStore((s) => s.updater)
   const dismissed = useStore((s) => s.dismissedVersion)
   const dismiss = useStore((s) => s.dismiss)
+  const page = useStore((s) => s.page)
   if (!u?.version) return null
   const live = u.phase === 'countdown' || u.phase === 'installing'
-  const interactive = u.phase === 'available' || u.phase === 'downloading' || u.phase === 'ready' || live
-  if (!interactive || (dismissed === u.version && !live)) return null
+  const popup = u.phase === 'available' || u.phase === 'downloading' || u.phase === 'ready'
+  if (popup && dismissed !== u.version) return page === 'updates' ? null : <UpdateToast />
+  if (!live) return null
   const phase = u.phase
 
   return (
@@ -251,5 +253,43 @@ export function UpdateDialog() {
         </div>
       </motion.div>
     </motion.div>
+  )
+}
+
+
+/** Kleines Popup unten rechts: neue Version, Kurzfassung der Änderungen, Fortschritt direkt darin. */
+export function UpdateToast() {
+  const t = useT()
+  const u = useStore((s) => s.updater)
+  const channel = useStore((s) => s.settings.updates.channel)
+  const dismiss = useStore((s) => s.dismiss)
+  const setPage = useStore((s) => s.setPage)
+  if (!u?.version) return null
+  const items = groupChangelog(u.notes ?? '').flatMap((g) => g.items).slice(0, 3)
+  const p = Math.round(u.percent ?? 0)
+  const ready = u.phase === 'ready'
+  return (
+    <motion.aside role="dialog" aria-label={t('upd.dialog.title')} className="hairline fixed bottom-5 right-5 z-50 w-[360px] overflow-hidden rounded-card bg-surface p-4 shadow-[0_18px_50px_rgb(0_0_0/0.45)]" initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.35, ease: EASE }}>
+      <div className="flex items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-ctl bg-accent/10 text-accent"><RefreshCw size={18} strokeWidth={1.75} className={u.phase === 'downloading' ? 'animate-spin [animation-duration:2.4s]' : ''} /></span>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-[15px] font-semibold">{t('upd.popup.title', { v: u.version })}</h3>
+          <p className="text-[12px] text-muted">{t('upd.popup.sub', { c: u.currentVersion, k: channel === 'beta' ? 'Beta' : 'Stable' })}</p>
+        </div>
+      </div>
+      {items.length > 0 && <ul className="mt-3 space-y-1 text-[12.5px] text-dim">{items.map((it, i) => <motion.li key={i} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 + i * 0.06 }} className="flex gap-2"><span className="text-accent">·</span><span className="line-clamp-1">{it}</span></motion.li>)}</ul>}
+      {(u.phase === 'downloading' || ready) && (
+        <div className="mt-3">
+          <div className="h-1.5 overflow-hidden rounded-full bg-line/10"><motion.div className="h-full rounded-full bg-accent shadow-[0_0_10px_rgb(var(--accent)/0.6)]" animate={{ width: `${ready ? 100 : p}%` }} transition={{ duration: 0.4 }} /></div>
+          <p className="mt-1.5 text-[11.5px] text-muted">{ready ? t('upd.sub.ready') : `${t('upd.popup.loading', { p })}${u.bytesPerSecond ? ` · ${(u.bytesPerSecond / 1048576).toFixed(1)} MB/s` : ''}`}</p>
+        </div>
+      )}
+      <div className="mt-3 flex items-center gap-2">
+        <button onClick={() => setPage('updates')} className="no-drag mr-auto text-[12px] text-muted hover:text-fg">{t('upd.popup.details')}</button>
+        <Button variant="ghost" className="h-8 px-3 text-[12.5px]" onClick={() => dismiss(u.version!)}>{t('upd.dialog.later')}</Button>
+        {u.phase === 'available' && <Button className="h-8 px-3 text-[12.5px]" onClick={() => invoke('updater.download')}><Download size={14} />{t('upd.dialog.now')}</Button>}
+        {ready && <Button className="h-8 px-3 text-[12.5px]" onClick={() => invoke('updater.installNow')}><RefreshCw size={14} />{t('upd.dialog.restart')}</Button>}
+      </div>
+    </motion.aside>
   )
 }

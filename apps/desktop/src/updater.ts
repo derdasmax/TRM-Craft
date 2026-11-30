@@ -18,12 +18,35 @@ export class UpdaterService {
     private readonly getSettings: () => Settings,
     private readonly emit: (s: UpdaterState) => void,
     rolledBackFrom?: string,
+    private readonly playersOnline: () => number = () => 0,
   ) {
     this.state = { phase: 'idle', currentVersion: app.getVersion(), rolledBackFrom }
     autoUpdater.logger = null
     autoUpdater.allowDowngrade = false
     this.wire()
     this.applySettings()
+    // Intelligente Installation: prüft alle 30 s, ob der gewählte Zeitpunkt erreicht ist.
+    this.watcher = setInterval(() => this.watch(), 30_000)
+    this.watcher.unref?.()
+  }
+
+  private watcher: NodeJS.Timeout | null = null
+  private nightDone = ''
+
+  /** Installiert ein fertig geladenes Update, sobald niemand online ist (`idle`) oder zur Nachtzeit (`night`). */
+  private watch() {
+    if (this.state.phase !== 'ready' || this.installing) return
+    const { installMode, nightTime } = this.getSettings().updates
+    if (installMode === 'idle' && this.playersOnline() === 0) void this.installNow()
+    if (installMode === 'night') {
+      const now = new Date()
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+      const today = now.toDateString()
+      if (hhmm >= nightTime && this.nightDone !== today) {
+        this.nightDone = today
+        void this.installNow() // mit Ankündigung und Countdown, falls Server laufen
+      }
+    }
   }
 
   getState(): UpdaterState {

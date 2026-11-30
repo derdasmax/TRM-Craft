@@ -23,3 +23,13 @@ export interface UpdaterState {
   /** Wurde zuletzt automatisch auf eine ältere Version zurückgesetzt? */
   rolledBackFrom?: string
 }
+
+/** Ein veröffentlichter Stand der App (GitHub-Release) für die Versions-Zeitleiste. */
+export interface ReleaseInfo {
+  version: string
+  date: string
+  notes: string
+  prerelease: boolean
+  /** Läuft gerade. */
+  current: boolean
+}

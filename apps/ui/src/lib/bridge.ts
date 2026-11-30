@@ -39,10 +39,13 @@ function browserBridge(): TrmBridge {
         case 'net.domain.get': return null
         case 'net.tunnel.state': return { status: 'stopped', lines: [] }
         case 'remote.status': return { enabled: false, listening: false, mode: 'tunnel', port: 47821, tunnel: { phase: 'none', serviceInstalled: false, lines: [] }, devices: 0, sessions: [] }
+        case 'updater.releases': return [{ version: '0.1.6', date: new Date().toISOString(), notes: '### Neu\n- Update-Center', prerelease: false, current: true }, { version: '0.1.5', date: new Date(Date.now() - 864e5 * 2).toISOString(), notes: '### Fehlerbehebungen\n- Java-Download', prerelease: false, current: false }]
+        case 'java.list': return [{ major: 21, path: 'C:\\Users\\Max\\AppData\\Local\\TRM-Craft\\runtimes\\java-21\\bin\\java.exe' }]
+        case 'servers.softwareStatus': return { supported: true, current: '1.21.4-232', latest: '1.21.4-240', available: true }
+        case 'mods.checkUpdates': return [{ file: 'worldedit.jar', title: 'WorldEdit', from: '7.3.4', to: '7.3.8' }]
         case 'remote.uploads': return []
         case 'remote.devices': return []
         case 'remote.pairStart': return { enabled: false, listening: false, mode: 'tunnel', port: 47821, tunnel: { phase: 'none', serviceInstalled: false, lines: [] }, devices: 0, sessions: [] }
-        case 'servers.softwareStatus': return { supported: false, available: false }
         case 'updater.getState': return { phase: 'uptodate', currentVersion: '0.0.0-dev' }
         case 'window.toggleMaximize': case 'window.isMaximized': return false
         default: return undefined

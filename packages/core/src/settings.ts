@@ -14,6 +14,11 @@ export const SettingsSchema = z.object({
       channel: z.enum(['stable', 'beta']).default('stable'),
       autoInstall: z.boolean().default(true),
       checkIntervalHours: z.number().int().min(1).max(168).default(6),
+      /** Wann ein fertig geladenes App-Update installiert wird: auf Knopfdruck, sobald niemand online ist, oder nachts. */
+      installMode: z.enum(['manual', 'idle', 'night']).default('manual'),
+      nightTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default('04:00'),
+      /** Mod-Updates: aus, nur fragen oder automatisch (mit Backup). */
+      modUpdates: z.enum(['off', 'ask', 'auto']).default('ask'),
     })
     .default({}),
   notifications: z

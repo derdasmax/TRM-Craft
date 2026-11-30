@@ -1,5 +1,5 @@
 import type { DeepPartial, Settings } from './settings'
-import type { UpdaterState } from './updater'
+import type { ReleaseInfo, UpdaterState } from './updater'
 import type { DeviceInfo, RemoteStatus, UploadRecord } from './remote'
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
 import type { BackupInfo, FileContent, FileEntry, PlayerAction, PlayerEntry, ScheduleTask, StatsSample, WorldInfo } from './ops'
@@ -36,6 +36,8 @@ export interface CommandMap {
   'updater.download': { args: void; result: void }
   'updater.installNow': { args: void; result: void }
   'updater.skipCountdown': { args: void; result: void }
+  'updater.releases': { args: void; result: ReleaseInfo[] }
+  'updater.rollback': { args: string; result: void }
   'system.memory': { args: void; result: SystemMemory }
   'versions.list': { args: Loader; result: VersionInfo[] }
   'java.list': { args: void; result: { major: number; path: string }[] }
@@ -155,6 +157,8 @@ export const commandRoles: Record<CommandName, Role> = {
   'updater.download': 'admin',
   'updater.installNow': 'owner',
   'updater.skipCountdown': 'owner',
+  'updater.releases': 'viewer',
+  'updater.rollback': 'owner',
   'system.memory': 'viewer',
   'versions.list': 'viewer',
   'java.list': 'admin',
