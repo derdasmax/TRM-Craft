@@ -42,7 +42,7 @@ function RemoteBadge() {
   const label = down ? t('rm.bar.down') : t('rm.bar.active')
   return (
     <button onClick={() => setPage('settings')} title={r.publicUrl ?? label} className="no-drag mr-3 inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] text-dim transition-colors hover:text-fg">
-      <span className={`h-1.5 w-1.5 rounded-full ${down ? 'bg-warn' : 'bg-accent pulse-dot'}`} aria-hidden />
+      <span className={`h-1.5 w-1.5 rounded-full ${down ? 'bg-warn' : 'bg-accent'}`} aria-hidden />
       <span className="hidden sm:inline" role="status">{label}</span>
     </button>
   )

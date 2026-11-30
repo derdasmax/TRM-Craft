@@ -65,7 +65,7 @@ const NavButton = memo(function NavButton({ it, active, badge, onGo }: { it: Ite
       {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-ctl bg-accent/10" transition={{ type: 'spring', duration: 0.35, bounce: 0.1 }} />}
       <it.icon size={18} strokeWidth={1.75} className="relative shrink-0" />
       <span className="relative hidden lg:inline">{t(it.label)}</span>
-      {badge && <span className="pulse-dot absolute right-2 top-2 h-2 w-2 rounded-full bg-accent lg:right-3 lg:top-3.5" aria-hidden />}
+      {badge && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent lg:right-3 lg:top-3.5" aria-hidden />}
     </button>
   )
 })

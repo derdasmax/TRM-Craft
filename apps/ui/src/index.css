@@ -74,7 +74,7 @@ body {
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.14); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
 @keyframes ping-dot { 0% { transform: scale(1); opacity: .7 } 80%,100% { transform: scale(2.4); opacity: 0 } }
-.pulse-dot::after { content: ''; position: absolute; inset: 0; border-radius: 999px; background: inherit; animation: ping-dot 1.8s cubic-bezier(0,0,.2,1) infinite; }
+.pulse-dot::after { content: ''; position: absolute; inset: 0; border-radius: 999px; background: inherit; animation: ping-dot 2.4s cubic-bezier(0,0,.2,1) infinite; }
 @media (prefers-reduced-motion: reduce) { .pulse-dot::after { animation: none; } }
 
 /* Endlos-Animationen laufen nur als CSS-Transform (Grafikkarte). Kein JavaScript pro Frame, kein erneutes Zeichnen. */

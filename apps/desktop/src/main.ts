@@ -12,7 +12,7 @@ import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
 import { userInfo } from 'node:os'
-import { readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { RemoteHost } from './remote-host'
 import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
@@ -111,6 +111,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     platform: `${process.platform} ${process.arch} ${process.getSystemVersion?.() ?? ''}`.trim(),
     gpu: app.getGPUFeatureStatus(),
     hardwareAcceleration: settings.get().hardwareAcceleration,
+    grafikAbstuerze: gpuCrashes.length,
     events: Object.fromEntries(eventCounts),
     processes: app.getAppMetrics().map((m) => ({ type: m.type, cpu: Math.round(m.cpu.percentCPUUsage * 10) / 10, memMb: Math.round(m.memory.workingSetSize / 1024) })),
     servers: servers.list().map((v) => ({ name: v.name, status: v.status, players: v.players.length })),
@@ -412,10 +413,34 @@ async function runCrashGuard(): Promise<string | undefined> {
   return undefined
 }
 
+// Grafikprozess überwachen. Stürzt er wiederholt ab, flackert die Oberfläche oft grün oder bunt. Dann schaltet die App die Beschleunigung selbst ab.
+const gpuCrashes: number[] = []
+const gpuLog = (msg: string) => {
+  try {
+    const dir = join(dataDir(), 'logs')
+    mkdirSync(dir, { recursive: true })
+    appendFileSync(join(dir, 'gpu.log'), `${new Date().toISOString()} ${msg}\n`)
+  } catch { /* Logging darf nie stören */ }
+}
+app.on('child-process-gone', (_e, d) => {
+  gpuLog(`Prozess beendet: ${d.type} (${d.reason}, Code ${d.exitCode})`)
+  if (d.type !== 'GPU') return
+  gpuCrashes.push(Date.now())
+  const recent = gpuCrashes.filter((t) => Date.now() - t < 120_000)
+  if (recent.length >= 3 && settings?.get().hardwareAcceleration) {
+    gpuLog('Grafikprozess stürzt wiederholt ab: Grafikbeschleunigung wird abgeschaltet, die App startet neu.')
+    settings.update({ hardwareAcceleration: false })
+    if (settings.get().notifications.desktop) new Notification({ title: 'TRM-Craft', body: 'Der Grafikprozess ist wiederholt abgestürzt. Die Grafikbeschleunigung wurde abgeschaltet, die App startet neu.' }).show()
+    app.relaunch()
+    app.quit()
+  }
+})
+
 app.whenReady().then(async () => {
   // Nur für Tests unter Linux (ohne Schlüsselbund). Im gepackten Windows-Build ist dieser Schalter wirkungslos.
   if (!app.isPackaged && process.platform === 'linux' && process.env.TRM_TEST_WEAK_ENCRYPTION === '1') safeStorage.setUsePlainTextEncryption(true)
   settings = new SettingsStore(settingsFile())
+  gpuLog(`Start v${app.getVersion()}, Grafik: ${JSON.stringify(app.getGPUFeatureStatus())}`)
   const rolledBackFrom = await runCrashGuard()
   notifier = new Notifier({
     desktopEnabled: () => settings.get().notifications.desktop,
