@@ -8,6 +8,7 @@ import { act } from '../lib/act'
 import { invoke, pathForFile } from '../lib/bridge'
 import { useT } from '../lib/i18n'
 import { LoadState } from './LoadState'
+import { ShieldBadge } from './ShieldBadge'
 import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 
@@ -35,6 +36,8 @@ export function ModsTab({ server }: { server: ServerView }) {
   ]
 
   const tick = useStore((x) => x.sftpTick)
+  const sec = useLoad(() => invoke('security.list', { serverId: server.id }), [server.id, tick], 'Sicherheitscheck laden')
+  const verdictOf = (file: string) => sec.data?.find((v) => v.file === file)
   const qi = useLoad(() => invoke('mods.installed', server.id), [server.id, tick], 'Installierte Mods laden')
   const installed: InstalledMod[] = qi.data ?? []
   const refresh = () => qi.reload()
@@ -149,7 +152,7 @@ export function ModsTab({ server }: { server: ServerView }) {
                 return (
                   <li key={m.file} className={clsx('flex items-center gap-2.5', !m.enabled && 'opacity-55')}>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13.5px] font-medium">{m.title ?? m.file}</div>
+                      <div className="flex items-center gap-1.5 truncate text-[13.5px] font-medium"><ShieldBadge v={verdictOf(m.file)} />{m.title ?? m.file}</div>
                       <div className="truncate text-[11.5px] text-muted">{m.version ?? ''}{upd ? <span className="text-warn"> · {t('mods.update')} {upd.to}</span> : m.version ? ` · ${t('mods.current')}` : ''}</div>
                     </div>
                     {upd && <Button className="h-7 px-2.5 text-[12px]" disabled={busy === m.file} onClick={() => doUpdate(m.file)}><ArrowUpCircle size={13} /></Button>}

@@ -4,7 +4,7 @@ export type FixKind =
   | 'firewall' | 'remove-lock' | 'eula' | 'set-property' | 'restart' | 'mod-doctor' | 'report'
   // Navigation: öffnet die passende Seite der App
   | 'open-software' | 'open-backups' | 'open-properties' | 'open-files' | 'open-players' | 'open-network' | 'open-performance' | 'open-updates'
-  | 'open-cleaner' | 'open-logs' | 'open-sftp' | 'run-diagnose' | 'check-updates' | 'none'
+  | 'open-security' | 'open-cleaner' | 'open-logs' | 'open-sftp' | 'run-diagnose' | 'check-updates' | 'none'
 
 export interface ProblemFix { kind: FixKind; label: string; args?: Record<string, string> }
 export type ProblemStatus = 'open' | 'fixed' | 'ignored'

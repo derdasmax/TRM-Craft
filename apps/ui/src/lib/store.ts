@@ -1,10 +1,10 @@
 import { create } from 'zustand'
-import { defaultSettings, mergeSettings, type AppInfo, type DeepPartial, type ProgressEvent, type ServerView, type Settings, type StatsSample, type TunnelState, type RemoteStatus, type DeviceInfo, type SystemUsage, type UploadRecord, type UpdaterState, type SftpStatus, type Problem, type DoctorState } from '@trm/core'
+import { defaultSettings, mergeSettings, type AppInfo, type DeepPartial, type ProgressEvent, type ServerView, type Settings, type StatsSample, type TunnelState, type RemoteStatus, type DeviceInfo, type SystemUsage, type UploadRecord, type UpdaterState, type SftpStatus, type Problem, type DoctorState, type Health } from '@trm/core'
 import { invoke, onEvent } from './bridge'
 
 const LOG_CAP = 1500
 
-export type Page = 'dashboard' | 'settings' | 'server' | 'updates' | 'problems' | 'diagnose'
+export type Page = 'dashboard' | 'settings' | 'server' | 'updates' | 'problems' | 'diagnose' | 'storage' | 'security'
 export type ServerTab = 'console' | 'players' | 'files' | 'worlds' | 'backups' | 'schedules' | 'perf' | 'network' | 'mods' | 'settings'
 
 interface State {
@@ -27,6 +27,9 @@ interface State {
   doctor: DoctorState | null
   /** Einstellungen öffnen auf diesem Bereich. */
   settingsSection: string | null
+  /** Gesundheitsampel je Server. */
+  health: Record<string, Health>
+  loadHealth: () => Promise<void>
   loadProblems: (scope?: string) => Promise<void>
   dismissNewProblem: () => void
   setSettingsSection: (s: string | null) => void
@@ -80,6 +83,7 @@ export const useStore = create<State>((set, get) => ({
   newProblem: null,
   doctor: null,
   settingsSection: null,
+  health: {},
   sftpTick: 0,
   remote: null,
   devices: [],
@@ -102,6 +106,7 @@ export const useStore = create<State>((set, get) => ({
       set((s) => ({ problems: { ...s.problems, ...Object.fromEntries(lists) } }))
     } catch { /* der Assistent ist nicht kritisch */ }
   },
+  loadHealth: async () => { try { set({ health: await invoke('health.all') }) } catch { /* nicht kritisch */ } },
   dismissNewProblem: () => set({ newProblem: null }),
   setSettingsSection: (settingsSection) => set({ settingsSection }),
   setPage: (page) => set({ page }),

@@ -19,6 +19,7 @@ import { ModsTab } from '../components/ModsTab'
 import { NoServer } from '../components/NoServer'
 import { ServerActions } from '../components/ServerActions'
 import { StatusPill } from '../components/StatusPill'
+import { HealthBadge } from '../components/HealthBadge'
 import { Button, Row, Section, Segmented, Switch } from '../components/ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
@@ -106,7 +107,7 @@ export function ServerPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-[24px] font-semibold tracking-tight">{s.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3"><StatusPill status={s.status} /><span className="font-mono text-[12px] text-muted">{s.loader} {s.mcVersion} · :{s.port}{s.edition === 'bedrock' ? ' UDP' : ''}{s.bedrockPort ? ` · :${s.bedrockPort} UDP` : ''}</span>{s.players.length > 0 && <span className="text-[12.5px] text-muted">{s.players.join(', ')}</span>}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-3"><StatusPill status={s.status} /><HealthBadge id={s.id} /><span className="font-mono text-[12px] text-muted">{s.loader} {s.mcVersion} · :{s.port}{s.edition === 'bedrock' ? ' UDP' : ''}{s.bedrockPort ? ` · :${s.bedrockPort} UDP` : ''}</span>{s.players.length > 0 && <span className="text-[12.5px] text-muted">{s.players.join(', ')}</span>}</div>
         </div>
         <ServerActions s={s} />
       </div>

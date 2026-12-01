@@ -7,12 +7,12 @@ import { loadGuard, saveGuard } from './guard-store'
 import { rollbackTo } from './rollback'
 import { createTray } from './tray'
 import { registerShutdownHook, stopAll } from './lifecycle'
-import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, allowHost, findFreePort, isPortFree, isUdpPortFree, publicIp, type WantedTunnel, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
+import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, allowHost, SecurityService, computeHealth, applyCleanup, emptyTrash, restoreFromTrash, scanStorage, trashList, type CleanupInput, findFreePort, isPortFree, isUdpPortFree, publicIp, type WantedTunnel, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
 import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
 import { userInfo } from 'node:os'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { RemoteHost } from './remote-host'
 import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
@@ -20,6 +20,8 @@ import { join } from 'node:path'
 import { SecretStore } from './secrets'
 import { SftpHost } from './sftp-host'
 import { AssistantHost } from './assistant-host'
+import { runDiagnose } from './diagnose'
+import { SecurityHost } from './security-host'
 import { logDir, writeLog } from './logger'
 
 const DEV_URL = process.env.TRM_DEV_URL
@@ -39,6 +41,8 @@ const eventPrev = new Map<string, { status: ServerView['status']; players: strin
 let tunnel: PlayitTunnel
 let sftp: SftpHost
 let assistant: AssistantHost
+let security: SecurityHost
+let securityService: SecurityService
 const upnp = new UpnpClient()
 let upnpReady = false
 const firewall = new Firewall()
@@ -158,7 +162,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'servers.list': () => servers.list(),
   'servers.create': async ({ token, input }) => { const v = await servers.create(token, input); syncPlayit(); return v },
   'servers.update': async ({ id, patch }) => { const v = await servers.update(id, patch); syncPlayit(); return v },
-  'servers.start': (id) => servers.start(id),
+  'servers.start': async (id) => { await security.guardStart(id).catch(() => {}); return servers.start(id) },
   'servers.stop': (id) => servers.stop(id),
   'servers.restart': (id) => servers.restart(id),
   'servers.kill': (id) => servers.kill(id),
@@ -174,6 +178,26 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     syncPlayit()
   },
   'servers.command': ({ id, command }) => servers.command(id, command),
+  'security.scan': ({ serverId }) => security.scan(serverId),
+  'security.list': ({ serverId }) => security.list(serverId),
+  'security.release': ({ serverId, file }) => security.release(serverId, file),
+  'security.rules': () => securityService.rulesInfo(),
+  'security.rules.update': () => securityService.updateRules(),
+  'diagnose.run': () => runDiagnose({
+    freeDiskGb: () => scanStorage({ ...cleanupInput(), servers: [] }).freeGb,
+    memory: () => servers.memory(), javaInstalled: () => servers.javaInstalled(),
+    servers: () => servers.list().map((v) => ({ id: v.id, name: v.name, port: v.port, udp: v.edition === 'bedrock', running: ['running', 'starting'].includes(v.status), javaMajor: v.javaMajor, ramMb: v.ramMb, eula: !!v.eulaAcceptedAt, proxy: ['velocity', 'waterfall', 'bungeecord'].includes(v.loader) })),
+    portFree: (port, udp) => (udp ? isUdpPortFree(port) : isPortFree(port)), dataWritable: () => { try { writeFileSync(join(dataDir(), '.write-test'), '1'); unlinkSync(join(dataDir(), '.write-test')); return true } catch { return false } },
+    internet: async () => { try { const r = await fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json', { method: 'HEAD', signal: AbortSignal.timeout(6000) }); return r.ok || r.status < 500 } catch { return false } },
+    tunnel: () => tunnel.state, sftp: () => ({ enabled: settings.get().sftp.enabled, running: sftpRunning(), port: settings.get().sftp.port, error: sftp?.lastError }),
+    firewall: async (id) => ({ supported: firewall.supported, rules: await Promise.all(serverPorts(id).map(async (m) => ({ port: m.port, protocol: m.protocol, present: await firewall.exists(ruleName(id, m.protocol as 'TCP' | 'UDP', m.port)) }))) }),
+  }),
+  'health.all': () => healthAll(),
+  'storage.scan': () => scanStorage(cleanupInput()),
+  'storage.cleanup': (ids) => applyCleanup(cleanupInput(), ids),
+  'storage.trash': () => trashList(dataDir()),
+  'storage.restore': (id) => restoreFromTrash(dataDir(), id),
+  'storage.emptyTrash': () => emptyTrash(dataDir(), 0),
   'problems.list': ({ serverId }) => assistant.list(serverId),
   'problems.counts': () => assistant.counts(),
   'problems.fix': ({ serverId, key }) => assistant.fix(serverId, key),
@@ -218,7 +242,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'servers.properties.set': ({ id, values }) => servers.setProperties(id, values),
   'mods.search': (a) => mods.search(a),
   'mods.installed': (id) => mods.installed(id),
-  'mods.install': ({ id, source, projectId }) => mods.install(id, source, projectId),
+  'mods.install': async ({ id, source, projectId }) => { const r = await mods.install(id, source, projectId); void security.scan(id).catch(() => {}); return r },
   'mods.addFiles': ({ id, paths, force }) => mods.addFiles(id, paths, force),
   'mods.toggle': ({ id, file, enabled }) => mods.toggle(id, file, enabled),
   'mods.remove': ({ id, file }) => mods.remove(id, file),
@@ -440,6 +464,27 @@ function syncPlayit() {
   if (cfg.playit.enabled || wanted.length > 0) void tunnel.ensure()
   else if (tunnel.state.status !== 'stopped') tunnel.stop()
   tunnel.setWanted(wanted)
+}
+
+const sftpRunning = () => { try { return sftp.running } catch { return false } }
+/** Gesundheitsampel aller Server. */
+function healthAll(): Record<string, import('@trm/core').Health> {
+  const out: Record<string, import('@trm/core').Health> = {}
+  for (const v of servers.list()) {
+    const stats = servers.statsHistory(v.id); const last = stats.at(-1)
+    const backups = servers.backupsList(v.id)
+    out[v.id] = computeHealth({ running: v.status === 'running', crashed: v.status === 'crashed', tps: last?.tps, ramPercent: last && v.ramMb ? (last.ramMb / v.ramMb) * 100 : undefined, problems: servers.problems.list(v.id), lastBackupAt: backups[0]?.created ?? null, backupsKeep: v.backup.keep })
+  }
+  return out
+}
+
+/** Was der Aufräumer über die Server und Ordner wissen muss. */
+function cleanupInput(): CleanupInput {
+  const runtimes = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'TRM-Craft', 'runtimes') : join(dataDir(), 'runtimes')
+  return {
+    dataDir: dataDir(), runtimesDir: runtimes, serversDir: join(dataDir(), 'servers'), maxAgeDays: settings.get().storage.maxAgeDays,
+    servers: servers.list().map((v) => ({ id: v.id, name: v.name, dir: servers.serverDir(v.id), backupDir: servers.backupDir(v.id), keep: v.backup.keep, running: ['running', 'starting', 'stopping'].includes(v.status), javaMajor: v.javaMajor })),
+  }
 }
 
 function registerIpc() {
@@ -711,6 +756,8 @@ app.whenReady().then(async () => {
     decrypt: (d) => safeStorage.decryptString(d),
   })
   mods = new ModManager({ servers, curseKey: () => secrets.get('curseforge') })
+  securityService = new SecurityService({ curseKey: () => secrets.get('curseforge'), defender: settings.get().security.defender, rulesFile: join(dataDir(), 'security-rules.json') })
+  security = new SecurityHost({ service: securityService, servers, settings: () => settings.get(), notify: (title, body) => (process.env.TRM_FAKE_SERVER ? undefined : new Notification({ title, body }).show()) })
   assistant = new AssistantHost({
     servers, mods, settings: () => settings.get(), secrets: () => secrets, appVersion: app.getVersion(),
     stableMs: FAKE_INSTALL ? Number(process.env.TRM_DOCTOR_STABLE_MS ?? 1500) : undefined,
@@ -736,6 +783,7 @@ app.whenReady().then(async () => {
     secrets: () => secrets,
     servers: () => servers.list().map((v) => ({ id: v.id, name: v.name, dir: servers.serverDir(v.id), status: v.status })),
     emit: (e, p) => emit(e, p),
+    onModUploaded: (id, file) => { void security.scan(id, [file]).catch(() => {}) },
   })
   remote = new RemoteHost({
     dir: dataDir(), appVersion: app.getVersion(),
@@ -775,6 +823,14 @@ app.whenReady().then(async () => {
   ddns.start()
   void remote.apply()
   void sftp.apply()
+  // Papierkorb nach 7 Tagen leeren; mit „automatisch aufräumen“ täglich nur sichere Dinge (alte Backups, Logs, Cache …) in den Papierkorb.
+  const housekeeping = () => {
+    try {
+      emptyTrash(dataDir(), 7)
+      if (settings.get().storage.autoCleanup) { const i = cleanupInput(); applyCleanup(i, scanStorage(i).items.filter((x) => !x.risky && x.kind !== 'duplicate-mod').map((x) => x.id)) }
+    } catch (e) { writeLog('main', 'WARN', `Aufräumen fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`) }
+  }
+  setTimeout(housekeeping, 60_000); setInterval(housekeeping, 24 * 3600_000)
   syncPlayit()
   scheduler.start()
   stopUsage = startUsageSampler((u) => { if (win && win.isVisible() && !win.isMinimized()) emit('system.usage', u) })

@@ -11,6 +11,8 @@ export interface SftpHostDeps {
   secrets: () => SecretStore
   servers: () => { id: string; name: string; dir: string; status: string }[]
   emit: (event: 'sftp.status' | 'sftp.change', payload: unknown) => void
+  /** Wird aufgerufen, wenn per SFTP eine Mod/ein Plugin hochgeladen wurde (Sicherheitscheck). */
+  onModUploaded?: (serverId: string, file: string) => void
   /** Nur für Tests. */
   tailscale?: () => Promise<TailscaleInfo>
 }
@@ -65,6 +67,9 @@ export class SftpHost {
     this.pushStatus()
   }
 
+  get running(): boolean { return this.server.running }
+  get lastError(): string | undefined { return this.error }
+
   async shutdown(): Promise<void> { await this.server.stop() }
 
   private onChange(c: SftpChange): void {
@@ -75,6 +80,7 @@ export class SftpHost {
     const needsRestart = running && c.kind === 'write' && (isMod || CONFIG_FILE.test(c.rel))
     const ev: SftpChangeEvent = { serverId: c.serverId, serverName: s.name, rel: c.rel, kind: c.kind, user: c.user, running, isMod, needsRestart }
     this.d.emit('sftp.change', ev)
+    if (isMod) { try { this.d.onModUploaded?.(c.serverId, c.rel.split('/').pop()!) } catch { /* ignorieren */ } }
   }
 
   async tailscale(force = false): Promise<TailscaleInfo> {

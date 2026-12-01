@@ -31,6 +31,10 @@ export const SettingsSchema = z.object({
       servers: z.record(z.string().max(40), z.object({ java: z.boolean().default(false), bedrock: z.boolean().default(false) })).default({}),
     })
     .default({}),
+  /** Sicherheitscheck für Mods und Plugins. */
+  security: z.object({ defender: z.boolean().default(false), autoQuarantine: z.boolean().default(true) }).default({}),
+  /** Speicher: automatisch aufräumen (täglich, nur sichere Dinge, über den Papierkorb). Standardmäßig aus. */
+  storage: z.object({ autoCleanup: z.boolean().default(false), maxAgeDays: z.number().int().min(3).max(365).default(14) }).default({}),
   /** Error-Assistent. */
   assistant: z
     .object({
@@ -107,6 +111,8 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     remote: { ...current.remote, ...(patch.remote ?? {}) },
     sftp: { ...current.sftp, ...(patch.sftp ?? {}) },
     assistant: { ...current.assistant, ...(patch.assistant ?? {}) },
+    storage: { ...current.storage, ...(patch.storage ?? {}) },
+    security: { ...current.security, ...(patch.security ?? {}) },
     playit: { ...current.playit, ...(patch.playit ?? {}) },
   }
   return parseSettings(merged)

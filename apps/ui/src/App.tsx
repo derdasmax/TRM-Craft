@@ -10,6 +10,9 @@ import { Dashboard } from './pages/Dashboard'
 import { UpdatesPage } from './pages/Updates'
 import { Settings } from './pages/Settings'
 import { ProblemsPage } from './pages/Problems'
+import { DiagnosePage } from './pages/Diagnose'
+import { StoragePage } from './pages/Storage'
+import { SecurityPage } from './pages/Security'
 import { ProblemCard } from './components/ProblemParts'
 import { ServerPage } from './pages/ServerPage'
 import { Wizard } from './components/Wizard'
@@ -64,6 +67,8 @@ export default function App() {
   useBlankGuard(`${page}:${tab}`, ready, (stage, why) => { if (stage === 'retry') setPageKey((k) => k + 1); else setBlank(why) })
   const onboardingDone = useStore((s) => s.settings.onboardingDone)
   useEffect(() => { void init() }, [init])
+  // Gesundheitsampel alle 15 s auffrischen (nur wenn die App sichtbar ist).
+  useEffect(() => { if (!ready) return; const load = () => { if (!document.hidden) void useStore.getState().loadHealth() }; load(); const i = setInterval(load, 15_000); return () => clearInterval(i) }, [ready])
   const paletteOpen = useStore((s) => s.paletteOpen)
   // Globale Tastenkürzel: Strg+K Befehlspalette, Strg+N neuer Server, Strg+, Einstellungen.
   useEffect(() => {
@@ -104,7 +109,7 @@ export default function App() {
               {bootError && (page === 'dashboard' || page === 'server') && <div className="px-8 pt-8"><ErrorState title="Die Serverliste konnte nicht geladen werden" message={bootError} onRetry={() => void loadCore()} /></div>}
               <ErrorBoundary variant="page" resetKey={`${page}:${tab}`}>
                 {blank ? <div className="p-10"><ErrorState title="Diese Seite ist leer geblieben" message={`Die Seite konnte nicht angezeigt werden (${blank}). Die Ursache steht im Protokoll (Einstellungen → Protokolle öffnen).`} onRetry={() => { setBlank(null); setPageKey((k) => k + 1) }} /></div>
-                  : page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : page === 'problems' ? <ProblemsPage /> : <Settings />}
+                  : page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : page === 'problems' ? <ProblemsPage /> : page === 'diagnose' ? <DiagnosePage /> : page === 'storage' ? <StoragePage /> : page === 'security' ? <SecurityPage /> : <Settings />}
               </ErrorBoundary>
             </div>
           </main>

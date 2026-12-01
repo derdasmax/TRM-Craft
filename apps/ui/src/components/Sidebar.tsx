@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Archive, Cpu, Download, TriangleAlert, Globe, LayoutDashboard, Package, Server, Settings, SquareTerminal, Users } from 'lucide-react'
+import { Archive, Cpu, Download, ShieldCheck, Stethoscope, TriangleAlert, Globe, LayoutDashboard, Package, Server, Settings, SquareTerminal, Users } from 'lucide-react'
 import { memo, useCallback } from 'react'
 import clsx from 'clsx'
 import { useStore, type Page, type ServerTab } from '../lib/store'
@@ -18,6 +18,8 @@ const items: Item[] = [
   { id: 'backups', icon: Archive, label: 'nav.backups', page: 'server', tab: 'backups' },
   { id: 'network', icon: Globe, label: 'nav.network', page: 'server', tab: 'network' },
   { id: 'problems', icon: TriangleAlert, label: 'nav.problems', page: 'problems' },
+  { id: 'security', icon: ShieldCheck, label: 'nav.security', page: 'security' },
+  { id: 'diagnose', icon: Stethoscope, label: 'nav.diagnose', page: 'diagnose' },
   { id: 'updates', icon: Download, label: 'nav.updates', page: 'updates' },
 ]
 const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings', page: 'settings' }

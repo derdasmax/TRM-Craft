@@ -1868,6 +1868,27 @@
     "kind": "open-sftp",
     "label": "SFTP öffnen"
    }
+  },
+  {
+   "id": "mod-quarantined",
+   "category": "mods",
+   "title": "Eine Datei wurde in die Quarantäne verschoben",
+   "severity": "error",
+   "patterns": [
+    "\\[TRM-Craft\\] Sicherheit:.*Quarantäne"
+   ],
+   "explain": "Der Sicherheitscheck hat eine Datei als gefährlich eingestuft und aus dem Mod-/Plugin-Ordner genommen. Sie wird nicht geladen.",
+   "cause": "Die Datei enthält typische Merkmale von Schadsoftware oder ist beschädigt.",
+   "steps": [
+    "Öffne „Sicherheit“ und lies die Begründung.",
+    "Lade die Mod nur von Modrinth oder CurseForge neu.",
+    "Hältst du die Meldung für falsch, kannst du die Datei dort ausdrücklich freigeben."
+   ],
+   "fix": {
+    "kind": "open-security",
+    "label": "Sicherheit öffnen"
+   },
+   "sample": "[TRM-Craft] Sicherheit: „evil.jar“ ist gefährlich und wurde in die Quarantäne verschoben."
   }
  ]
 }

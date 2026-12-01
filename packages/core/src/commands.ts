@@ -1,6 +1,9 @@
 import type { DeepPartial, Settings } from './settings'
 import type { ReleaseInfo, UpdaterState } from './updater'
 import type { DeviceInfo, RemoteStatus, UploadRecord } from './remote'
+import type { StorageReport, TrashEntry } from './storage'
+import type { DiagCheck, Health } from './diagnose'
+import type { ModVerdict, SecurityRulesInfo } from './security'
 import type { DoctorState, PreflightWarning, Problem, ProblemDbInfo } from './problems'
 import type { SftpAccess, SftpAuditView, SftpChangeEvent, SftpGrantView, SftpStatus, SftpUserView, TailscaleInfo } from './sftp'
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
@@ -130,6 +133,18 @@ export interface CommandMap {
   'sftp.audit': { args: void; result: SftpAuditView[] }
   'sftp.disconnect': { args: string; result: void }
   'sftp.openInConnect': { args: { host: string; port: number; user: string }; result: boolean }
+  'security.scan': { args: { serverId: string }; result: ModVerdict[] }
+  'security.list': { args: { serverId: string }; result: ModVerdict[] }
+  'security.release': { args: { serverId: string; file: string }; result: void }
+  'security.rules': { args: void; result: SecurityRulesInfo }
+  'security.rules.update': { args: void; result: { updated: boolean; info: SecurityRulesInfo } }
+  'diagnose.run': { args: void; result: DiagCheck[] }
+  'health.all': { args: void; result: Record<string, Health> }
+  'storage.scan': { args: void; result: StorageReport }
+  'storage.cleanup': { args: string[]; result: { removed: number; bytes: number; skipped: string[] } }
+  'storage.trash': { args: void; result: TrashEntry[] }
+  'storage.restore': { args: string; result: boolean }
+  'storage.emptyTrash': { args: void; result: number }
   'problems.list': { args: { serverId: string }; result: Problem[] }
   'problems.counts': { args: void; result: Record<string, number> }
   'problems.fix': { args: { serverId: string; key: string }; result: { ok: boolean; message: string } }
@@ -281,6 +296,18 @@ export const commandRoles: Record<CommandName, Role> = {
   'sftp.audit': 'owner',
   'sftp.disconnect': 'owner',
   'sftp.openInConnect': 'owner',
+  'security.scan': 'admin',
+  'security.list': 'viewer',
+  'security.release': 'owner',
+  'security.rules': 'viewer',
+  'security.rules.update': 'admin',
+  'diagnose.run': 'owner',
+  'health.all': 'viewer',
+  'storage.scan': 'owner',
+  'storage.cleanup': 'owner',
+  'storage.trash': 'owner',
+  'storage.restore': 'owner',
+  'storage.emptyTrash': 'owner',
   'problems.list': 'admin',
   'problems.counts': 'admin',
   'problems.fix': 'admin',

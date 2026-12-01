@@ -2,10 +2,10 @@ import type { Problem, ProblemFix } from '@trm/core'
 import { invoke } from './bridge'
 import { useStore, type ServerTab } from './store'
 
-const NAV: Record<string, { page?: 'settings' | 'updates' | 'diagnose'; tab?: ServerTab; section?: string }> = {
+const NAV: Record<string, { page?: 'settings' | 'updates' | 'diagnose' | 'storage' | 'security'; tab?: ServerTab; section?: string }> = {
   'open-software': { tab: 'settings' }, 'open-backups': { tab: 'backups' }, 'open-properties': { tab: 'settings' }, 'open-files': { tab: 'files' },
   'open-players': { tab: 'players' }, 'open-network': { tab: 'network' }, 'open-performance': { tab: 'perf' },
-  'open-updates': { page: 'updates' }, 'open-cleaner': { page: 'settings', section: 'speicher' }, 'open-sftp': { page: 'settings', section: 'netzwerk' },
+  'open-updates': { page: 'updates' }, 'open-cleaner': { page: 'storage' }, 'open-security': { page: 'security' }, 'open-sftp': { page: 'settings', section: 'netzwerk' },
   'run-diagnose': { page: 'diagnose' }, 'check-updates': { page: 'updates' },
 }
 

@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import type { ServerView } from '@trm/core'
 import { ServerActions } from './ServerActions'
 import { StatusPill } from './StatusPill'
+import { HealthBadge } from './HealthBadge'
 import { Counter } from './Counter'
 import { formatUptime } from '../lib/act'
 import { useT } from '../lib/i18n'
@@ -80,7 +81,7 @@ export const ServerCard = memo(function ServerCard({ s, index, focused, onFocus 
           <h3 className="truncate font-display text-[15.5px] font-semibold">{s.name}</h3>
           <p className="truncate text-[12px] text-muted">{s.loader} {s.mcVersion}{s.crossplay ? ' · Java + Bedrock' : s.edition === 'bedrock' ? ' · Bedrock' : ' · Java'}</p>
         </div>
-        <StatusPill status={s.status} />
+        <div className="flex flex-col items-end gap-1"><StatusPill status={s.status} /><HealthBadge id={s.id} withLabel={false} /></div>
       </div>
       <Live s={s} />
       <div className="mt-4"><ServerActions s={s} compact wide /></div>
