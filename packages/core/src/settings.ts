@@ -31,6 +31,15 @@ export const SettingsSchema = z.object({
       servers: z.record(z.string().max(40), z.object({ java: z.boolean().default(false), bedrock: z.boolean().default(false) })).default({}),
     })
     .default({}),
+  /** Error-Assistent. */
+  assistant: z
+    .object({
+      /** Automatisch beheben: fragen (Standard), immer (nur sichere Lösungen) oder nie. */
+      autoFix: z.enum(['ask', 'always', 'never']).default('ask'),
+      /** Unbekannte Fehler von einer KI erklären lassen (eigener Schlüssel, Log wird bereinigt). Standardmäßig aus. */
+      ai: z.boolean().default(false),
+    })
+    .default({}),
   updates: z
     .object({
       channel: z.enum(['stable', 'beta']).default('stable'),
@@ -97,6 +106,7 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     notifications: { ...current.notifications, ...(patch.notifications ?? {}) },
     remote: { ...current.remote, ...(patch.remote ?? {}) },
     sftp: { ...current.sftp, ...(patch.sftp ?? {}) },
+    assistant: { ...current.assistant, ...(patch.assistant ?? {}) },
     playit: { ...current.playit, ...(patch.playit ?? {}) },
   }
   return parseSettings(merged)

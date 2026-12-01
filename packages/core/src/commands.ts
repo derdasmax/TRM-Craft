@@ -1,6 +1,7 @@
 import type { DeepPartial, Settings } from './settings'
 import type { ReleaseInfo, UpdaterState } from './updater'
 import type { DeviceInfo, RemoteStatus, UploadRecord } from './remote'
+import type { DoctorState, PreflightWarning, Problem, ProblemDbInfo } from './problems'
 import type { SftpAccess, SftpAuditView, SftpChangeEvent, SftpGrantView, SftpStatus, SftpUserView, TailscaleInfo } from './sftp'
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
 import type { BackupInfo, FileContent, FileEntry, PlayerAction, PlayerEntry, ScheduleTask, StatsSample, WorldInfo } from './ops'
@@ -129,6 +130,17 @@ export interface CommandMap {
   'sftp.audit': { args: void; result: SftpAuditView[] }
   'sftp.disconnect': { args: string; result: void }
   'sftp.openInConnect': { args: { host: string; port: number; user: string }; result: boolean }
+  'problems.list': { args: { serverId: string }; result: Problem[] }
+  'problems.counts': { args: void; result: Record<string, number> }
+  'problems.fix': { args: { serverId: string; key: string }; result: { ok: boolean; message: string } }
+  'problems.ignore': { args: { serverId: string; key: string }; result: void }
+  'problems.resolve': { args: { serverId: string; key: string }; result: void }
+  'problems.report': { args: { serverId: string; key?: string }; result: string }
+  'problems.explainAi': { args: { serverId: string; key: string }; result: string }
+  'problems.preflight': { args: { serverId: string }; result: PreflightWarning[] }
+  'problems.doctor': { args: { serverId: string; action: 'start' | 'cancel' | 'undo' }; result: DoctorState }
+  'problems.db.info': { args: void; result: ProblemDbInfo }
+  'problems.db.update': { args: void; result: { updated: boolean; info: ProblemDbInfo } }
   'net.tunnel.state': { args: void; result: TunnelState }
   'net.tunnel.start': { args: void; result: void }
   'net.tunnel.stop': { args: void; result: void }
@@ -269,6 +281,17 @@ export const commandRoles: Record<CommandName, Role> = {
   'sftp.audit': 'owner',
   'sftp.disconnect': 'owner',
   'sftp.openInConnect': 'owner',
+  'problems.list': 'admin',
+  'problems.counts': 'admin',
+  'problems.fix': 'admin',
+  'problems.ignore': 'admin',
+  'problems.resolve': 'admin',
+  'problems.report': 'admin',
+  'problems.explainAi': 'admin',
+  'problems.preflight': 'admin',
+  'problems.doctor': 'admin',
+  'problems.db.info': 'admin',
+  'problems.db.update': 'admin',
   'net.tunnel.state': 'admin',
   'net.tunnel.start': 'owner',
   'net.tunnel.stop': 'owner',
@@ -312,6 +335,9 @@ export interface AppEvents {
   'servers.stats': { id: string; sample: StatsSample }
   'net.tunnel': TunnelState
   'sftp.status': SftpStatus
+  'problems.changed': { scope: string }
+  'problems.new': Problem
+  'problems.doctor': DoctorState
   'sftp.change': SftpChangeEvent
   'remote.status': RemoteStatus
   'remote.upload': UploadRecord

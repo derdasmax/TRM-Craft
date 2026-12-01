@@ -1,10 +1,10 @@
 import { create } from 'zustand'
-import { defaultSettings, mergeSettings, type AppInfo, type DeepPartial, type ProgressEvent, type ServerView, type Settings, type StatsSample, type TunnelState, type RemoteStatus, type DeviceInfo, type SystemUsage, type UploadRecord, type UpdaterState, type SftpStatus } from '@trm/core'
+import { defaultSettings, mergeSettings, type AppInfo, type DeepPartial, type ProgressEvent, type ServerView, type Settings, type StatsSample, type TunnelState, type RemoteStatus, type DeviceInfo, type SystemUsage, type UploadRecord, type UpdaterState, type SftpStatus, type Problem, type DoctorState } from '@trm/core'
 import { invoke, onEvent } from './bridge'
 
 const LOG_CAP = 1500
 
-export type Page = 'dashboard' | 'settings' | 'server' | 'updates'
+export type Page = 'dashboard' | 'settings' | 'server' | 'updates' | 'problems' | 'diagnose'
 export type ServerTab = 'console' | 'players' | 'files' | 'worlds' | 'backups' | 'schedules' | 'perf' | 'network' | 'mods' | 'settings'
 
 interface State {
@@ -20,6 +20,16 @@ interface State {
   tunnel: TunnelState
   /** Zustand des SFTP-Servers (null, bis er geladen ist). */
   sftp: SftpStatus | null
+  /** Error-Assistent: offene Probleme je Server (`_app` = allgemein), das zuletzt neu erkannte (Karte unten rechts) und der Mod-Doktor. */
+  problems: Record<string, Problem[]>
+  problemCounts: Record<string, number>
+  newProblem: Problem | null
+  doctor: DoctorState | null
+  /** Einstellungen öffnen auf diesem Bereich. */
+  settingsSection: string | null
+  loadProblems: (scope?: string) => Promise<void>
+  dismissNewProblem: () => void
+  setSettingsSection: (s: string | null) => void
   /** Zählt hoch, wenn per SFTP Dateien geändert wurden: Mod- und Dateilisten laden dann neu. */
   sftpTick: number
   remote: RemoteStatus | null
@@ -65,6 +75,11 @@ export const useStore = create<State>((set, get) => ({
   stats: {},
   tunnel: { status: 'stopped', lines: [] },
   sftp: null,
+  problems: {},
+  problemCounts: {},
+  newProblem: null,
+  doctor: null,
+  settingsSection: null,
   sftpTick: 0,
   remote: null,
   devices: [],
@@ -78,6 +93,17 @@ export const useStore = create<State>((set, get) => ({
   serverTab: 'console',
   toast: null,
   dismiss: (v) => set({ dismissedVersion: v }),
+  loadProblems: async (scope) => {
+    try {
+      const counts = await invoke('problems.counts')
+      set({ problemCounts: counts })
+      const scopes = scope ? [scope] : Object.keys(counts)
+      const lists = await Promise.all(scopes.map(async (sc) => [sc, await invoke('problems.list', { serverId: sc })] as const))
+      set((s) => ({ problems: { ...s.problems, ...Object.fromEntries(lists) } }))
+    } catch { /* der Assistent ist nicht kritisch */ }
+  },
+  dismissNewProblem: () => set({ newProblem: null }),
+  setSettingsSection: (settingsSection) => set({ settingsSection }),
   setPage: (page) => set({ page }),
   openServer: (id) => set({ page: 'server', selected: id, serverTab: 'console' }),
   navTab: (tab) => {
@@ -156,6 +182,10 @@ export const useStore = create<State>((set, get) => ({
     onEvent('servers.stats', ({ id, sample }) => set((s) => ({ stats: { ...s.stats, [id]: [...(s.stats[id] ?? []).slice(-359), sample] } })))
     onEvent('net.tunnel', (tunnel) => set({ tunnel }))
     onEvent('sftp.status', (sftp) => set({ sftp }))
+    onEvent('problems.changed', ({ scope }) => { void get().loadProblems(scope) })
+    onEvent('problems.new', (p) => { set({ newProblem: p }); void get().loadProblems(p.serverId) })
+    onEvent('problems.doctor', (doctor) => set({ doctor }))
+    void get().loadProblems()
     invoke('sftp.status').then((sftp) => set({ sftp })).catch(() => {})
     // Dateien per SFTP geändert: Listen neu laden, Mods melden, bei laufendem Server nach einem Neustart fragen (gesammelt, höchstens einmal je Server).
     const changes = new Map<string, { name: string; files: Set<string>; mods: boolean; timer: ReturnType<typeof setTimeout> }>()

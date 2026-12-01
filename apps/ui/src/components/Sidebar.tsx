@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Archive, Cpu, Download, Globe, LayoutDashboard, Package, Server, Settings, SquareTerminal, Users } from 'lucide-react'
+import { Archive, Cpu, Download, TriangleAlert, Globe, LayoutDashboard, Package, Server, Settings, SquareTerminal, Users } from 'lucide-react'
 import { memo, useCallback } from 'react'
 import clsx from 'clsx'
 import { useStore, type Page, type ServerTab } from '../lib/store'
@@ -17,6 +17,7 @@ const items: Item[] = [
   { id: 'console', icon: SquareTerminal, label: 'nav.console', page: 'server', tab: 'console' },
   { id: 'backups', icon: Archive, label: 'nav.backups', page: 'server', tab: 'backups' },
   { id: 'network', icon: Globe, label: 'nav.network', page: 'server', tab: 'network' },
+  { id: 'problems', icon: TriangleAlert, label: 'nav.problems', page: 'problems' },
   { id: 'updates', icon: Download, label: 'nav.updates', page: 'updates' },
 ]
 const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings', page: 'settings' }
@@ -78,13 +79,14 @@ export const Sidebar = memo(function Sidebar() {
   const setPage = useStore((s) => s.setPage)
   const navTab = useStore((s) => s.navTab)
   const phase = useStore((s) => s.updater?.phase)
+  const openProblems = useStore((s) => Object.values(s.problemCounts).reduce((a, b) => a + b, 0))
   const hasUpdate = phase === 'available' || phase === 'downloading' || phase === 'ready'
   const go = useCallback((it: Item) => (it.tab ? navTab(it.tab) : setPage(it.page)), [navTab, setPage])
   const isActive = (it: Item) => (it.tab ? page === 'server' && tab === it.tab : page === it.page)
   return (
     <nav className="flex w-[60px] shrink-0 flex-col items-center border-r border-line/[0.06] bg-side py-3 lg:w-[220px] lg:items-stretch" aria-label="Navigation">
       <div className="flex flex-1 flex-col items-center gap-1 lg:items-stretch lg:px-3">
-        {items.map((it) => <NavButton key={it.id} it={it} active={isActive(it)} badge={it.id === 'updates' && hasUpdate} onGo={go} />)}
+        {items.map((it) => <NavButton key={it.id} it={it} active={isActive(it)} badge={(it.id === 'updates' && hasUpdate) || (it.id === 'problems' && openProblems > 0)} onGo={go} />)}
       </div>
       <Usage />
       <div className="flex flex-col items-center lg:items-stretch lg:px-3"><NavButton it={settingsItem} active={isActive(settingsItem)} onGo={go} /></div>

@@ -1,0 +1,1873 @@
+{
+ "version": "1.0.0",
+ "date": "2026-12-02",
+ "entries": [
+  {
+   "id": "java-class-version",
+   "category": "java",
+   "title": "Falsche Java-Version",
+   "severity": "error",
+   "patterns": [
+    "UnsupportedClassVersionError(?:[^\\n]*class file version (?<need>[\\d.]+))?",
+    "compiled by a more recent version of the Java Runtime \\(class file version (?<need2>[\\d.]+)\\)"
+   ],
+   "explain": "Der Server braucht eine neuere Java-Version, als gerade benutzt wird.",
+   "cause": "Die Server-Software oder eine Mod wurde mit einer neueren Java-Version gebaut (Klassenformat {need}).",
+   "steps": [
+    "Die passende Java-Version installieren (geht automatisch).",
+    "Server danach neu starten.",
+    "Tritt es weiter auf: Prüfe, ob eine Mod/ein Plugin für eine neuere Minecraft-Version gebaut ist."
+   ],
+   "sample": "java.lang.UnsupportedClassVersionError: net/minecraft/server/Main has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class file versions up to 61.0",
+   "fix": {
+    "kind": "install-java",
+    "label": "Passende Java-Version installieren"
+   }
+  },
+  {
+   "id": "java-required-version",
+   "category": "java",
+   "title": "Minecraft verlangt eine andere Java-Version",
+   "severity": "error",
+   "patterns": [
+    "(?:requires|needs|benötigt) Java (?<need>\\d+)(?: or newer| oder neuer)?"
+   ],
+   "explain": "Diese Minecraft-Version läuft nur mit Java {need} oder neuer.",
+   "cause": "Die eingestellte Java-Version ist zu alt.",
+   "steps": [
+    "Java {need} installieren lassen.",
+    "Danach neu starten."
+   ],
+   "sample": "Error: Minecraft 1.21.4 requires Java 21 or newer, but found Java 17",
+   "fix": {
+    "kind": "install-java",
+    "label": "Java installieren"
+   }
+  },
+  {
+   "id": "java-not-found",
+   "category": "java",
+   "title": "Java wurde nicht gefunden",
+   "severity": "error",
+   "patterns": [
+    "'java' is not recognized|Cannot run program \\\"?java|java: command not found|CreateProcess error=2|Java wurde nicht gefunden"
+   ],
+   "explain": "Das Programm Java ist nicht installiert oder nicht auffindbar.",
+   "cause": "Die mitgelieferte Java-Version fehlt oder wurde gelöscht (z. B. durch den Aufräumer oder ein Virenprogramm).",
+   "steps": [
+    "Java reparieren lassen: TRM-Craft lädt die passende Version neu.",
+    "Läuft ein Virenprogramm, den Ordner %LOCALAPPDATA%\\TRM-Craft freigeben."
+   ],
+   "sample": "Cannot run program \"java\" (in directory \"C:\\servers\\x\"): CreateProcess error=2, Das System kann die angegebene Datei nicht finden",
+   "fix": {
+    "kind": "reinstall-java",
+    "label": "Java neu installieren"
+   }
+  },
+  {
+   "id": "java-oom-heap",
+   "category": "java",
+   "title": "Zu wenig Arbeitsspeicher (RAM)",
+   "severity": "error",
+   "patterns": [
+    "java\\.lang\\.OutOfMemoryError: (?:Java heap space|Requested array size exceeds)"
+   ],
+   "explain": "Dem Server ist der Arbeitsspeicher ausgegangen.",
+   "cause": "Dem Server sind zu wenig GB zugeteilt, oder eine Mod/ein Plugin braucht sehr viel.",
+   "steps": [
+    "Mehr RAM zuteilen (Einstellungen des Servers).",
+    "Sichtweite und Simulationsdistanz senken.",
+    "Zu viele Mods/Plugins? Eine große Welt braucht mehr RAM."
+   ],
+   "sample": "[12:00:01] [Server thread/ERROR]: java.lang.OutOfMemoryError: Java heap space",
+   "fix": {
+    "kind": "raise-ram",
+    "label": "RAM erhöhen"
+   }
+  },
+  {
+   "id": "java-oom-gc",
+   "category": "java",
+   "title": "Speicher fast voll (Garbage Collector)",
+   "severity": "error",
+   "patterns": [
+    "OutOfMemoryError: GC overhead limit exceeded"
+   ],
+   "explain": "Java verbringt fast die ganze Zeit mit Aufräumen, weil der Speicher voll ist.",
+   "cause": "Zu wenig RAM für Welt und Mods.",
+   "steps": [
+    "Mehr RAM zuteilen.",
+    "Welt verkleinern (Chunks vorgenerieren statt live erzeugen) oder Mods entfernen."
+   ],
+   "sample": "java.lang.OutOfMemoryError: GC overhead limit exceeded",
+   "fix": {
+    "kind": "raise-ram",
+    "label": "RAM erhöhen"
+   }
+  },
+  {
+   "id": "java-oom-native",
+   "category": "java",
+   "title": "Windows kann keinen weiteren Speicher geben",
+   "severity": "error",
+   "patterns": [
+    "unable to create (?:native )?thread|Native memory allocation \\(mmap\\) failed|There is insufficient memory for the Java Runtime"
+   ],
+   "explain": "Windows hat keinen freien Speicher mehr für Java.",
+   "cause": "Der PC hat zu wenig freien RAM oder die Auslagerungsdatei ist zu klein.",
+   "steps": [
+    "Andere Programme schließen.",
+    "Dem Server weniger RAM geben (nicht mehr als etwa 75 % vom PC).",
+    "Auslagerungsdatei von Windows vergrößern."
+   ],
+   "sample": "java.lang.OutOfMemoryError: unable to create native thread: possibly out of memory or process/resource limits reached",
+   "fix": {
+    "kind": "lower-ram",
+    "label": "RAM senken"
+   }
+  },
+  {
+   "id": "java-invalid-heap",
+   "category": "java",
+   "title": "Der RAM-Wert ist zu groß für diesen PC",
+   "severity": "error",
+   "patterns": [
+    "Invalid maximum heap size|Could not reserve enough space for (?:\\d+KB )?object heap|Error occurred during initialization of VM"
+   ],
+   "explain": "Java kann den eingestellten Arbeitsspeicher nicht reservieren.",
+   "cause": "Mehr RAM eingestellt als der PC frei hat (oder 32-Bit-Java).",
+   "steps": [
+    "RAM in den Server-Einstellungen senken.",
+    "Andere Programme schließen."
+   ],
+   "sample": "Error occurred during initialization of VM\nCould not reserve enough space for 8388608KB object heap",
+   "fix": {
+    "kind": "lower-ram",
+    "label": "RAM senken"
+   }
+  },
+  {
+   "id": "java-bad-jvm-arg",
+   "category": "java",
+   "title": "Ungültiges Java-Startargument",
+   "severity": "error",
+   "patterns": [
+    "Unrecognized (?:VM )?option '(?<arg>[^']+)'|Could not create the Java Virtual Machine|Unrecognized VM option"
+   ],
+   "explain": "Java versteht eines der Startargumente nicht.",
+   "cause": "Das Argument {arg} passt nicht zu dieser Java-Version (z. B. alte Optimierungs-Flags).",
+   "steps": [
+    "Die Start-Optimierung (Aikar) ausschalten oder zurücksetzen.",
+    "Eigene Argumente in den Einstellungen prüfen."
+   ],
+   "sample": "Unrecognized VM option 'UseConcMarkSweepGC'\nError: Could not create the Java Virtual Machine.",
+   "fix": {
+    "kind": "reset-jvm",
+    "label": "Start-Argumente zurücksetzen"
+   }
+  },
+  {
+   "id": "java-32bit",
+   "category": "java",
+   "title": "32-Bit-Java kann nicht genug RAM nutzen",
+   "severity": "error",
+   "patterns": [
+    "32-Bit Server VM|does not support a 64-bit JVM|32-bit JVM"
+   ],
+   "explain": "Es läuft ein 32-Bit-Java. Das schafft nur etwa 1,5 GB.",
+   "cause": "Eine alte 32-Bit-Java-Installation wird benutzt.",
+   "steps": [
+    "Die mitgelieferte 64-Bit-Java-Version installieren lassen."
+   ],
+   "sample": "OpenJDK Client VM warning: 32-Bit Server VM warning: Max heap size too large for 32-bit",
+   "fix": {
+    "kind": "reinstall-java",
+    "label": "64-Bit-Java installieren"
+   }
+  },
+  {
+   "id": "java-jvm-crash",
+   "category": "java",
+   "title": "Java ist abgestürzt (hs_err)",
+   "severity": "critical",
+   "patterns": [
+    "A fatal error has been detected by the Java Runtime Environment|hs_err_pid\\d+\\.log|EXCEPTION_ACCESS_VIOLATION"
+   ],
+   "explain": "Die Java-Laufzeit selbst ist abgestürzt, nicht nur Minecraft.",
+   "cause": "Meist ein Grafik-/Treiberfehler, ein defekter RAM oder eine fehlerhafte native Mod.",
+   "steps": [
+    "Server neu starten und beobachten.",
+    "Aktuelle Java-Version installieren lassen.",
+    "Tritt es oft auf: Mod-Doktor starten, um die Ursache zu finden."
+   ],
+   "sample": "# A fatal error has been detected by the Java Runtime Environment:\n#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffb12345678",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "java-module-access",
+   "category": "java",
+   "title": "Alte Mod passt nicht zu neuem Java",
+   "severity": "error",
+   "patterns": [
+    "InaccessibleObjectException|module java\\.base does not \\\"opens|Unable to make field private .* accessible"
+   ],
+   "explain": "Eine Mod oder ein Plugin greift auf Java-Interna zu, die neues Java sperrt.",
+   "cause": "Software für ältere Java-Versionen läuft auf Java 17 oder neuer.",
+   "steps": [
+    "Eine neuere Version der Mod/des Plugins installieren.",
+    "Oder die passende ältere Java-Version für diesen Server nutzen."
+   ],
+   "sample": "java.lang.reflect.InaccessibleObjectException: Unable to make field private final java.util.Map accessible: module java.base does not \"opens java.util\"",
+   "fix": {
+    "kind": "install-java",
+    "label": "Passende Java-Version installieren"
+   }
+  },
+  {
+   "id": "java-bad-jar",
+   "category": "java",
+   "title": "Server-Datei ist beschädigt",
+   "severity": "error",
+   "patterns": [
+    "Invalid or corrupt jarfile|Unable to access jarfile|no main manifest attribute|zip file is empty|error in opening zip file"
+   ],
+   "explain": "Die Datei server.jar lässt sich nicht öffnen.",
+   "cause": "Der Download wurde abgebrochen oder die Datei ist beschädigt.",
+   "steps": [
+    "Server-Software neu herunterladen (Server-Einstellungen → Software).",
+    "Festplatte und Internetverbindung prüfen."
+   ],
+   "sample": "Error: Invalid or corrupt jarfile server.jar",
+   "fix": {
+    "kind": "open-software",
+    "label": "Software neu laden"
+   }
+  },
+  {
+   "id": "port-in-use",
+   "category": "net",
+   "title": "Port ist schon belegt",
+   "severity": "error",
+   "patterns": [
+    "^(?!\\[\\d{4}-).*(?:FAILED TO BIND TO PORT|Address already in use|Failed to bind to port|java\\.net\\.BindException|Perhaps a server is already running on that port)"
+   ],
+   "explain": "Ein anderes Programm (oder ein zweiter Server) nutzt schon den Port.",
+   "cause": "Zwei Server mit demselben Port, ein noch laufender alter Server oder ein anderes Programm.",
+   "steps": [
+    "Port ändern lassen (TRM-Craft sucht einen freien).",
+    "Oder das andere Programm beenden.",
+    "Danach neu starten."
+   ],
+   "sample": "[12:00:01] [Server thread/WARN]: **** FAILED TO BIND TO PORT!\n[12:00:01] [Server thread/WARN]: The exception was: java.net.BindException: Address already in use: bind",
+   "fix": {
+    "kind": "change-port",
+    "label": "Freien Port wählen"
+   }
+  },
+  {
+   "id": "port-in-use-bedrock",
+   "category": "net",
+   "title": "Bedrock-Port ist belegt",
+   "severity": "error",
+   "patterns": [
+    "^\\[\\d{4}-\\d\\d-\\d\\d [\\d:]+ \\w+\\].*(?:Failed to (?:bind|open)(?: to)? (?:IPv4 )?(?:socket|port)|Could not bind to port|port .*(?:in use|belegt))"
+   ],
+   "explain": "Der Bedrock-Port (UDP) ist schon in Benutzung.",
+   "cause": "Ein zweiter Bedrock-Server oder Geyser läuft auf demselben UDP-Port.",
+   "steps": [
+    "Port ändern lassen.",
+    "Zwei Bedrock-/Geyser-Server brauchen verschiedene UDP-Ports."
+   ],
+   "sample": "[2025-01-01 12:00:01:000 ERROR] Failed to bind to port 19132, is it already in use?",
+   "fix": {
+    "kind": "change-port",
+    "label": "Freien Port wählen"
+   }
+  },
+  {
+   "id": "firewall-blocked",
+   "category": "net",
+   "title": "Die Windows-Firewall blockiert wahrscheinlich Verbindungen",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\].*Firewall|Windows-Firewall.*blockier"
+   ],
+   "explain": "Spieler im Heimnetz oder von außen können nicht verbinden.",
+   "cause": "Für Java/Bedrock fehlt eine Firewall-Regel.",
+   "steps": [
+    "Firewall-Regel anlegen lassen (Windows fragt nach Administratorrechten).",
+    "Danach die Erreichbarkeit prüfen."
+   ],
+   "sample": "[TRM-Craft] Hinweis: Die Windows-Firewall blockiert Verbindungen auf Port 25565",
+   "fix": {
+    "kind": "firewall",
+    "label": "Firewall-Regel anlegen"
+   }
+  },
+  {
+   "id": "cant-resolve-host",
+   "category": "net",
+   "title": "Adresse kann nicht aufgelöst werden",
+   "severity": "error",
+   "patterns": [
+    "Can't resolve hostname|UnknownHostException|Name or service not known|nodename nor servname|Temporary failure in name resolution"
+   ],
+   "explain": "Ein Name (z. B. eine Domain) lässt sich nicht in eine Adresse umwandeln.",
+   "cause": "Kein Internet, DNS-Problem oder falsch geschriebene Adresse.",
+   "steps": [
+    "Internetverbindung prüfen.",
+    "Bei eigener Domain: DNS-Einträge prüfen (Netzwerk → Domain).",
+    "DNS auf 1.1.1.1 stellen."
+   ],
+   "sample": "java.net.UnknownHostException: sessionserver.mojang.com",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "playit-lost",
+   "category": "net",
+   "title": "playit-Verbindung getrennt",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\].*(?:Agent wurde beendet|playit.*(?:getrennt|disconnected|lost))|control.*(?:closed|lost)"
+   ],
+   "explain": "Der Tunnel zu playit.gg ist unterbrochen. Freunde von außen kommen nicht mehr herein.",
+   "cause": "Internet kurz weg, der Agent ist abgestürzt oder das Konto wurde getrennt.",
+   "steps": [
+    "Warten: Der Agent startet sich selbst neu.",
+    "Netzwerk → playit: Status prüfen und ggf. „Mit playit.gg verbinden“."
+   ],
+   "sample": "[TRM-Craft] Der Agent wurde beendet (Code 1) und startet neu.",
+   "fix": {
+    "kind": "open-network",
+    "label": "Netzwerk öffnen"
+   }
+  },
+  {
+   "id": "tunnel-error",
+   "category": "net",
+   "title": "Tunnel konnte nicht angelegt werden",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\].*Tunnel.*(?:abgelehnt|Fehler|Premium)"
+   ],
+   "explain": "playit.gg hat den Tunnel nicht angelegt.",
+   "cause": "Das Konto braucht für diesen Tunnel-Typ Premium oder ist nicht bestätigt.",
+   "steps": [
+    "Meldung im Netzwerk-Reiter lesen.",
+    "E-Mail bei playit.gg bestätigen.",
+    "Für Minecraft-Tunnel ist Premium nicht nötig."
+   ],
+   "sample": "[TRM-Craft] Tunnel „Java“ wurde von playit.gg abgelehnt (RequiresPlayitPremium).",
+   "fix": {
+    "kind": "open-network",
+    "label": "Netzwerk öffnen"
+   }
+  },
+  {
+   "id": "geyser-bind",
+   "category": "net",
+   "title": "Geyser kann den Bedrock-Port nicht öffnen",
+   "severity": "error",
+   "patterns": [
+    "\\[Geyser[^\\]]*\\].*(?:Failed to bind|Unable to bind|Address already in use|BindException)"
+   ],
+   "explain": "Geyser (Bedrock-Brücke) startet nicht, weil der UDP-Port belegt ist.",
+   "cause": "Der Bedrock-Port gehört schon einem anderen Server.",
+   "steps": [
+    "Port in der Geyser-Konfiguration ändern oder den Port des Servers ändern lassen."
+   ],
+   "sample": "[12:00:01 ERROR]: [Geyser-Spigot] Failed to bind to /0.0.0.0:19132: Address already in use",
+   "fix": {
+    "kind": "change-port",
+    "label": "Freien Port wählen"
+   }
+  },
+  {
+   "id": "rcon-bind",
+   "category": "net",
+   "title": "Interner Abfrage-Port ist belegt",
+   "severity": "warn",
+   "patterns": [
+    "Failed to bind RCON|RCON.*(?:Address already in use|BindException)|Could not start RCON"
+   ],
+   "explain": "TRM-Craft kann die Spielerzahl nicht abfragen, weil der interne Port belegt ist.",
+   "cause": "Ein anderes Programm nutzt den RCON-Port.",
+   "steps": [
+    "Server neu starten: TRM-Craft wählt dabei einen anderen Port."
+   ],
+   "sample": "[12:00:01] [Server thread/ERROR]: Failed to bind RCON: java.net.BindException: Address already in use",
+   "fix": {
+    "kind": "restart",
+    "label": "Neu starten"
+   }
+  },
+  {
+   "id": "velocity-forwarding",
+   "category": "net",
+   "title": "Velocity: Weiterleitung schlägt fehl",
+   "severity": "error",
+   "patterns": [
+    "Unable to verify player details|Invalid modern forwarding|forwarding secret|Could not verify.*forwarding"
+   ],
+   "explain": "Der Spielerserver lehnt Verbindungen vom Proxy ab.",
+   "cause": "Das Forwarding-Geheimnis (forwarding.secret) stimmt nicht oder der Modus passt nicht.",
+   "steps": [
+    "In Velocity und Paper dasselbe Geheimnis eintragen (config/paper-global.yml → velocity).",
+    "Server hinter dem Proxy auf online-mode=false stellen."
+   ],
+   "sample": "[12:00:01 WARN]: Disconnecting Steve: Unable to verify player details",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "proxy-connect-refused",
+   "category": "net",
+   "title": "Der Proxy erreicht den Server nicht",
+   "severity": "error",
+   "patterns": [
+    "Can't connect to server|Could not connect to .*Connection refused|Connection refused: (?:no further information|\\S+)"
+   ],
+   "explain": "Der Proxy (Velocity/BungeeCord) kann den dahinterliegenden Server nicht erreichen.",
+   "cause": "Der Zielserver läuft nicht oder die Adresse/der Port in der Proxy-Konfiguration stimmt nicht.",
+   "steps": [
+    "Zielserver starten.",
+    "Adresse und Port in velocity.toml bzw. config.yml prüfen."
+   ],
+   "sample": "12:00:00 [WARNING] [Steve] -> UpstreamBridge - Could not connect to server lobby: Connection refused: localhost/127.0.0.1:25566",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "auth-servers-down",
+   "category": "net",
+   "title": "Mojang-Anmeldeserver nicht erreichbar",
+   "severity": "warn",
+   "patterns": [
+    "Authentication servers are down|Failed to authenticate|authentication.*servers.*unavailable"
+   ],
+   "explain": "Spieler können sich nicht anmelden, weil die Mojang-Server nicht antworten.",
+   "cause": "Mojang-Störung oder kein Internet am Server-PC.",
+   "steps": [
+    "Kurz warten und erneut versuchen.",
+    "Internetverbindung des PCs prüfen.",
+    "Notlösung für Heimnetz: online-mode=false (nur wenn alle vertrauenswürdig sind)."
+   ],
+   "sample": "Disconnecting Steve: Authentication servers are down. Please try again later, sorry!",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "mod-missing-dep-fabric",
+   "category": "mods",
+   "title": "Eine Mod braucht eine fehlende Mod",
+   "severity": "error",
+   "patterns": [
+    "Mod '(?<mod>[^']+)'(?: \\([^)]*\\))?[^\\n]*? requires [^\\n]*?of (?<dep>[\\w.-]+),? which is missing"
+   ],
+   "explain": "Die Mod „{mod}“ braucht „{dep}“, die nicht installiert ist.",
+   "cause": "Eine Abhängigkeit fehlt (häufig Fabric API).",
+   "steps": [
+    "„{dep}“ installieren (geht automatisch über Modrinth).",
+    "Danach neu starten."
+   ],
+   "sample": "Mod 'Sodium Extra' (sodium-extra) 0.5.4 requires version 0.5.0 or later of sodium, which is missing!",
+   "fix": {
+    "kind": "install-dependency",
+    "label": "„{dep}“ installieren"
+   }
+  },
+  {
+   "id": "mod-missing-dep-forge",
+   "category": "mods",
+   "title": "Eine Mod braucht eine fehlende Abhängigkeit (Forge/NeoForge)",
+   "severity": "error",
+   "patterns": [
+    "Mod ID: '(?<dep>[\\w.-]+)', Requested by: '(?<mod>[\\w.-]+)'|Missing or unsupported mandatory dependencies"
+   ],
+   "explain": "Die Mod „{mod}“ braucht „{dep}“.",
+   "cause": "Eine Pflicht-Abhängigkeit fehlt oder hat die falsche Version.",
+   "steps": [
+    "„{dep}“ in der richtigen Version installieren.",
+    "Danach neu starten."
+   ],
+   "sample": "\tMod ID: 'architectury', Requested by: 'create', Expected range: '[9.0,)', Actual version: '[MISSING]'",
+   "fix": {
+    "kind": "install-dependency",
+    "label": "„{dep}“ installieren"
+   }
+  },
+  {
+   "id": "mod-wrong-loader",
+   "category": "mods",
+   "title": "Mod passt nicht zum Loader",
+   "severity": "error",
+   "patterns": [
+    "(?<mod>[\\w .+()-]+\\.jar) is not a valid mod|Failed to find mods\\.toml|Mod file (?<mod2>\\S+\\.jar) (?:is|has) .*(?:missing|invalid)|fabric\\.mod\\.json.*not found|No (?:fabric|quilt)\\.mod\\.json|Found a (?:Fabric|Forge|Quilt) mod"
+   ],
+   "explain": "Die Datei {mod} ist für einen anderen Loader gebaut (z. B. Fabric-Mod auf Forge).",
+   "cause": "Mods sind an Fabric, Forge, NeoForge oder Quilt gebunden.",
+   "steps": [
+    "Die Mod-Version für deinen Loader herunterladen.",
+    "Oder die Mod entfernen."
+   ],
+   "sample": "Failed to find mods.toml in mods/sodium-fabric-0.5.8.jar",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Mod deaktivieren"
+   }
+  },
+  {
+   "id": "mod-wrong-mc-version",
+   "category": "mods",
+   "title": "Mod für eine andere Minecraft-Version",
+   "severity": "error",
+   "patterns": [
+    "Mod '(?<mod>[^']+)'[^\\n]*requires version (?<need>\\S+)[^\\n]* of minecraft|(?<mod2>[\\w.-]+) requires minecraft (?<need2>\\S+)|Incompatible mod set|mod .* (?:is|was) built for Minecraft (?<need3>[\\d.]+)"
+   ],
+   "explain": "Die Mod „{mod}“ ist für Minecraft {need} gebaut, nicht für diese Server-Version.",
+   "cause": "Mod und Server haben verschiedene Minecraft-Versionen.",
+   "steps": [
+    "Mod-Version für deine Minecraft-Version laden.",
+    "Oder die Mod deaktivieren."
+   ],
+   "sample": "Mod 'Lithium' (lithium) 0.11.2 requires version 1.20.x of minecraft, which is missing!",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Mod deaktivieren"
+   }
+  },
+  {
+   "id": "mod-duplicate",
+   "category": "mods",
+   "title": "Doppelte Mod",
+   "severity": "error",
+   "patterns": [
+    "Duplicate (?:mod|mods|ID)|Found duplicate mod|Mod ID '(?<mod>[^']+)' is present twice|duplicate mods? found|DuplicateModsFoundException"
+   ],
+   "explain": "Dieselbe Mod liegt mehrfach im Ordner „mods“.",
+   "cause": "Zwei Versionen einer Mod wurden hochgeladen.",
+   "steps": [
+    "Die ältere Datei entfernen oder deaktivieren.",
+    "Danach neu starten."
+   ],
+   "sample": "net.fabricmc.loader.impl.FormattedException: Duplicate mod ID 'lithium' found in mods/lithium-1.jar and mods/lithium-2.jar",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "mod-mixin",
+   "category": "mods",
+   "title": "Mixin-Fehler (Mods stören sich)",
+   "severity": "error",
+   "patterns": [
+    "Mixin apply (?:failed|for mod)|MixinApplyError|Mixin transformation of .* failed|InvalidInjectionException|Critical injection failure|MixinTransformerError"
+   ],
+   "explain": "Eine Mod wollte Minecraft-Code verändern, was nicht passt oder sich mit einer anderen Mod beißt.",
+   "cause": "Zwei Mods verändern dieselbe Stelle oder eine Mod ist für eine andere Version.",
+   "steps": [
+    "Mod-Doktor starten: er findet die schuldige Mod.",
+    "Aktuelle Versionen aller Mods laden."
+   ],
+   "sample": "org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: An unexpected critical error was encountered",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "mod-client-only",
+   "category": "mods",
+   "title": "Client-Mod auf dem Server",
+   "severity": "error",
+   "patterns": [
+    "NoClassDefFoundError: net/minecraft/client/|ClassNotFoundException: net\\.minecraft\\.client\\.|invalid dist DEDICATED_SERVER|Cannot find class net\\.minecraft\\.client|Attempted to load class net/minecraft/client/"
+   ],
+   "explain": "Eine Mod, die nur für den Spieler-PC gedacht ist, liegt auf dem Server (z. B. Sodium, Iris, OptiFine, Minimap).",
+   "cause": "Client-Mods gehören nicht in den Server-Ordner.",
+   "steps": [
+    "Die Mod „{mod}“ vom Server entfernen (Spieler behalten sie auf ihrem PC).",
+    "Neu starten."
+   ],
+   "sample": "java.lang.NoClassDefFoundError: net/minecraft/client/gui/screens/Screen",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Mod deaktivieren"
+   },
+   "paramPatterns": {
+    "mod": "provided by '([\\w.-]+)'"
+   }
+  },
+  {
+   "id": "mod-conflict",
+   "category": "mods",
+   "title": "Zwei Mods vertragen sich nicht",
+   "severity": "error",
+   "patterns": [
+    "(?<a>[\\w .-]+) and (?<b>[\\w .-]+) (?:are|is) incompatible|conflicts? with mod|Mod (?<a2>\\S+) breaks (?<b2>\\S+)|incompatible with (?<b3>[\\w-]+)"
+   ],
+   "explain": "Zwei Mods sind laut ihren Entwicklern nicht miteinander kompatibel.",
+   "cause": "Die Mods ändern dieselben Dinge.",
+   "steps": [
+    "Eine der beiden Mods entfernen.",
+    "Prüfe auf Modrinth, ob es eine kompatible Version gibt."
+   ],
+   "sample": "Mod 'Iris' (iris) 1.6.0 conflicts with mod 'optifabric', which is present!",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "mod-corrupt-jar",
+   "category": "mods",
+   "title": "Beschädigte Mod-Datei",
+   "severity": "error",
+   "patterns": [
+    "java\\.util\\.zip\\.ZipException|zip END header not found|invalid LOC header|Not a zip file|Failed to load mod from"
+   ],
+   "explain": "Eine .jar-Datei im Ordner mods oder plugins ist beschädigt.",
+   "cause": "Der Upload oder Download wurde abgebrochen.",
+   "steps": [
+    "Die Datei {file} neu herunterladen/hochladen.",
+    "Eine beschädigte Datei entfernen."
+   ],
+   "sample": "java.util.zip.ZipException: zip END header not found",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   },
+   "paramPatterns": {
+    "file": "([\\w .+()-]+\\.jar)"
+   }
+  },
+  {
+   "id": "mod-entrypoint",
+   "category": "mods",
+   "title": "Eine Mod startet nicht (Fabric)",
+   "severity": "error",
+   "patterns": [
+    "Could not execute entrypoint stage '(?<stage>\\w+)' due to errors, provided by '(?<mod>[^']+)'"
+   ],
+   "explain": "Die Mod „{mod}“ stürzt beim Starten ab.",
+   "cause": "Fehler in der Mod, falsche Version oder fehlende Abhängigkeit.",
+   "steps": [
+    "Mod aktualisieren oder deaktivieren.",
+    "Abhängigkeiten der Mod prüfen."
+   ],
+   "sample": "Could not execute entrypoint stage 'main' due to errors, provided by 'create'!",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Mod deaktivieren"
+   }
+  },
+  {
+   "id": "mod-forge-load",
+   "category": "mods",
+   "title": "Fehler beim Laden von Mods (Forge/NeoForge)",
+   "severity": "error",
+   "patterns": [
+    "ModLoadingException|Failed to load mod (?<mod>\\w+)|There was a critical (?:error|issue) (?:during mod loading|loading mods)|Exception caught from launcher"
+   ],
+   "explain": "Beim Laden der Mods ist ein Fehler aufgetreten.",
+   "cause": "Eine Mod ist inkompatibel, fehlerhaft oder braucht eine andere Version.",
+   "steps": [
+    "Mod-Doktor starten.",
+    "Alle Mods auf dieselbe Minecraft-/Loader-Version bringen."
+   ],
+   "sample": "net.minecraftforge.fml.ModLoadingException: Create (create) has failed to load correctly",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "mod-kotlin",
+   "category": "mods",
+   "title": "Kotlin-Bibliothek fehlt",
+   "severity": "error",
+   "patterns": [
+    "fabric-language-kotlin|net/fabricmc/language/kotlin|kotlinforforge|requires .*(?:kotlin|forgelin)"
+   ],
+   "explain": "Eine Mod ist in Kotlin geschrieben und braucht die passende Bibliothek.",
+   "cause": "„Fabric Language Kotlin“ bzw. „Kotlin for Forge“ ist nicht installiert.",
+   "steps": [
+    "Die Bibliothek installieren (Fabric: Fabric Language Kotlin, Forge: Kotlin for Forge)."
+   ],
+   "sample": "Mod 'Xaero' (xaero) requires any version of fabric-language-kotlin, which is missing!",
+   "fix": {
+    "kind": "install-dependency",
+    "label": "Kotlin-Bibliothek installieren",
+    "args": {
+     "dep": "fabric-language-kotlin"
+    }
+   }
+  },
+  {
+   "id": "mod-registry-missing",
+   "category": "mods",
+   "title": "Mods der Welt fehlen auf dem Server",
+   "severity": "error",
+   "patterns": [
+    "Missing (?:registry )?entries?|Unknown registry key|world was saved with mods that are missing|Failed to load registries|mismatched registry"
+   ],
+   "explain": "Die Welt wurde mit Mods gespeichert, die jetzt fehlen oder anders sind.",
+   "cause": "Mods wurden entfernt oder ausgetauscht.",
+   "steps": [
+    "Die fehlenden Mods wieder einbauen.",
+    "Vor Änderungen immer ein Backup machen (Zeitmaschine)."
+   ],
+   "sample": "Missing registry entries: minecraft:block/create:cogwheel",
+   "fix": {
+    "kind": "open-backups",
+    "label": "Backups öffnen"
+   }
+  },
+  {
+   "id": "mod-datapack",
+   "category": "mods",
+   "title": "Datenpaket kaputt",
+   "severity": "error",
+   "patterns": [
+    "Failed to load datapacks|Couldn't parse data file|Failed to parse (?:recipe|loot_table|advancement)|Failed to reload datapacks"
+   ],
+   "explain": "Ein Datenpaket (oder eine Mod mit Daten) ist fehlerhaft.",
+   "cause": "Falsches Format oder falsche Minecraft-Version.",
+   "steps": [
+    "Datenpaket im Ordner world/datapacks entfernen und neu starten.",
+    "Mod aktualisieren."
+   ],
+   "sample": "Couldn't parse data file minecraft:recipes/x.json from minecraft:recipes/x.json",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "crash-generic",
+   "category": "mods",
+   "title": "Minecraft ist abgestürzt (Crash-Report)",
+   "severity": "critical",
+   "patterns": [
+    "---- Minecraft Crash Report ----|This crash report has been saved to|Saving crash report to|crash-reports/crash-"
+   ],
+   "explain": "Der Server ist mit einem Crash-Report abgestürzt, ohne dass eine klare Ursache erkannt wurde.",
+   "cause": "Häufig eine Mod oder ein Plugin.",
+   "steps": [
+    "Crash-Report ansehen (Details).",
+    "Mod-Doktor starten: er findet die schuldige Mod automatisch."
+   ],
+   "sample": "---- Minecraft Crash Report ----\nDescription: Exception in server tick loop",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "mod-too-new-loader",
+   "category": "mods",
+   "title": "Loader-Version passt nicht",
+   "severity": "error",
+   "patterns": [
+    "requires (?:version \\S+(?: or later)? of )?(?:Fabric Loader|fabricloader|fabric-loader|quilt_loader|Forge|NeoForge) ?(?<need>[\\w.\\-+<>=~^]*)",
+    "Incompatible loader version|FabricLoader.* too old"
+   ],
+   "explain": "Eine Mod verlangt eine andere Loader-Version.",
+   "cause": "Der Loader ist zu alt oder zu neu.",
+   "steps": [
+    "Loader aktualisieren (Server-Einstellungen → Software).",
+    "Oder eine andere Mod-Version nutzen."
+   ],
+   "sample": "Mod 'Create' (create) 0.5.1 requires version 0.15.0 or later of fabricloader, but only the wrong version is present: 0.14.21!",
+   "fix": {
+    "kind": "open-software",
+    "label": "Software öffnen"
+   }
+  },
+  {
+   "id": "plugin-api-version",
+   "category": "plugins",
+   "title": "Plugin für andere Minecraft-Version",
+   "severity": "error",
+   "patterns": [
+    "Unsupported API version (?<need>[\\d.]+)|api-version .* (?:not supported|is too new)|Plugin .* (?:is|was) made for"
+   ],
+   "explain": "Das Plugin wurde für Minecraft {need} gebaut.",
+   "cause": "Das Plugin ist zu neu oder zu alt für diesen Server.",
+   "steps": [
+    "Eine passende Version des Plugins herunterladen.",
+    "Oder das Plugin entfernen."
+   ],
+   "sample": "[12:00:01 ERROR]: Could not load 'plugins/Foo.jar' in folder 'plugins'\norg.bukkit.plugin.InvalidPluginException: Unsupported API version 1.21",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Plugin deaktivieren"
+   }
+  },
+  {
+   "id": "plugin-missing-dep",
+   "category": "plugins",
+   "title": "Plugin braucht ein anderes Plugin",
+   "severity": "error",
+   "patterns": [
+    "UnknownDependencyException: (?<dep>[\\w-]+)|Unknown/missing dependency plugins: \\[(?<dep2>[^\\]]+)\\]|requires plugin (?<dep3>[\\w-]+)|No Vault (?:dependency|economy|permission)|Vault is not found"
+   ],
+   "explain": "Ein Plugin braucht „{dep}“ (z. B. Vault oder ProtocolLib).",
+   "cause": "Das benötigte Plugin fehlt.",
+   "steps": [
+    "„{dep}“ installieren (geht automatisch).",
+    "Danach neu starten."
+   ],
+   "sample": "org.bukkit.plugin.UnknownDependencyException: Vault",
+   "fix": {
+    "kind": "install-dependency",
+    "label": "„{dep}“ installieren"
+   }
+  },
+  {
+   "id": "plugin-yml-missing",
+   "category": "plugins",
+   "title": "Keine gültige plugin.yml",
+   "severity": "error",
+   "patterns": [
+    "Invalid plugin\\.yml|Jar does not contain plugin\\.yml|plugin\\.yml not found|InvalidDescriptionException"
+   ],
+   "explain": "Die Datei ist kein Bukkit/Paper-Plugin.",
+   "cause": "Eine Mod oder falsche Datei liegt im Ordner plugins.",
+   "steps": [
+    "Die Datei aus „plugins“ entfernen.",
+    "Mods gehören auf Fabric/Forge-Server, Plugins auf Paper/Spigot."
+   ],
+   "sample": "org.bukkit.plugin.InvalidPluginException: Jar does not contain plugin.yml",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Datei deaktivieren"
+   }
+  },
+  {
+   "id": "plugin-enable-error",
+   "category": "plugins",
+   "title": "Plugin hat beim Start einen Fehler",
+   "severity": "warn",
+   "patterns": [
+    "Error occurred while enabling (?<plugin>[\\w.-]+)|Disabling (?<plugin2>[\\w-]+) due to"
+   ],
+   "explain": "Das Plugin „{plugin}“ konnte nicht starten und wurde abgeschaltet.",
+   "cause": "Fehler im Plugin, falsche Version oder fehlende Konfiguration.",
+   "steps": [
+    "Plugin aktualisieren.",
+    "Konfiguration prüfen.",
+    "Plugin deaktivieren, wenn der Server sonst stabil läuft."
+   ],
+   "sample": "[12:00:01 ERROR]: Error occurred while enabling WorldGuard v7.0.9 (Is it up to date?)",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Plugin deaktivieren"
+   }
+  },
+  {
+   "id": "plugin-nms",
+   "category": "plugins",
+   "title": "Plugin nutzt veralteten Minecraft-Code",
+   "severity": "error",
+   "patterns": [
+    "NoSuchMethodError: org\\.bukkit|NoSuchFieldError: .*craftbukkit|net\\.minecraft\\.server\\.v1_\\d+_R\\d|java\\.lang\\.NoSuchMethodError: 'void net\\.minecraft"
+   ],
+   "explain": "Das Plugin greift auf interne Minecraft-Klassen zu, die es in dieser Version nicht gibt.",
+   "cause": "Das Plugin ist für eine andere Minecraft-Version.",
+   "steps": [
+    "Aktuelle Plugin-Version installieren."
+   ],
+   "sample": "java.lang.NoSuchMethodError: org.bukkit.Bukkit.getOnlinePlayers()Ljava/util/List;",
+   "fix": {
+    "kind": "disable-mod",
+    "label": "Plugin deaktivieren"
+   }
+  },
+  {
+   "id": "world-corrupt-chunk",
+   "category": "world",
+   "title": "Beschädigte Chunks in der Welt",
+   "severity": "error",
+   "patterns": [
+    "Failed to read chunk|Exception reading chunk|Region file .* (?:is )?corrupt|Not in GZIP format|Corrupted chunk|Chunk file at .* is in the wrong location"
+   ],
+   "explain": "Ein Teil der Welt ist beschädigt.",
+   "cause": "Absturz beim Speichern, Strom weg oder Festplattenfehler.",
+   "steps": [
+    "Server stoppen.",
+    "Ein Backup einspielen (Zeitmaschine).",
+    "Beschädigte Chunks lassen sich oft per Region-Fixer reparieren."
+   ],
+   "sample": "[12:00:01] [Worker-Main-1/ERROR]: Failed to read chunk [12, -7]",
+   "fix": {
+    "kind": "open-backups",
+    "label": "Backups öffnen"
+   }
+  },
+  {
+   "id": "world-level-dat",
+   "category": "world",
+   "title": "level.dat ist kaputt",
+   "severity": "critical",
+   "patterns": [
+    "level\\.dat.*(?:corrupt|missing|invalid|EOF)|Failed to load (?:world|level) data|Could not read level\\.dat|java\\.io\\.EOFException"
+   ],
+   "explain": "Die wichtigste Datei der Welt ist defekt.",
+   "cause": "Abgebrochenes Speichern oder Dateifehler.",
+   "steps": [
+    "Die Sicherung level.dat_old nutzen oder ein Backup einspielen."
+   ],
+   "sample": "[12:00:01] [Server thread/ERROR]: Failed to load level data: java.io.EOFException: Unexpected end of ZLIB input stream",
+   "fix": {
+    "kind": "open-backups",
+    "label": "Backups öffnen"
+   }
+  },
+  {
+   "id": "world-newer-version",
+   "category": "world",
+   "title": "Welt stammt aus einer neueren Version",
+   "severity": "critical",
+   "patterns": [
+    "world was last played in|older version of Minecraft|Unknown data version|(?:data|world).*version.*newer than|cannot be loaded.*newer|Failed to load .* (?:from|in) a newer version"
+   ],
+   "explain": "Die Welt wurde mit einer neueren Minecraft-Version gespeichert als der Server hat.",
+   "cause": "Der Server wurde auf eine ältere Version gestellt.",
+   "steps": [
+    "Server auf die neuere Version stellen.",
+    "Oder ein Backup aus der alten Version einspielen."
+   ],
+   "sample": "The world was last played in version 1.21.4 and cannot be loaded in 1.20.6",
+   "fix": {
+    "kind": "open-software",
+    "label": "Version ändern"
+   }
+  },
+  {
+   "id": "world-session-lock",
+   "category": "world",
+   "title": "Die Welt ist gesperrt (session.lock)",
+   "severity": "error",
+   "patterns": [
+    "session\\.lock|Failed to lock .*(?:lock|world)|another process has locked|Der Prozess kann nicht auf die Datei zugreifen, da sie von einem anderen Prozess verwendet wird"
+   ],
+   "explain": "Ein anderer Server-Prozess nutzt die Welt noch.",
+   "cause": "Der Server wurde hart beendet, ein zweiter läuft noch auf demselben Ordner.",
+   "steps": [
+    "Sicherstellen, dass kein anderer Server läuft.",
+    "Sperrdatei entfernen lassen."
+   ],
+   "sample": "java.nio.file.FileSystemException: world\\session.lock: Der Prozess kann nicht auf die Datei zugreifen",
+   "fix": {
+    "kind": "remove-lock",
+    "label": "Sperrdatei entfernen"
+   }
+  },
+  {
+   "id": "disk-full",
+   "category": "world",
+   "title": "Kein Speicherplatz mehr",
+   "severity": "critical",
+   "patterns": [
+    "No space left on device|Nicht genügend Speicherplatz|not enough space on the disk|Der Speicherplatz reicht nicht"
+   ],
+   "explain": "Die Festplatte ist voll. Welten können nicht gespeichert werden (Gefahr von Datenverlust).",
+   "cause": "Backups, Welten oder Logs belegen den Platz.",
+   "steps": [
+    "Speicher-Aufräumer öffnen und Platz schaffen.",
+    "Alte Backups löschen oder auf ein anderes Laufwerk legen."
+   ],
+   "sample": "java.io.IOException: No space left on device",
+   "fix": {
+    "kind": "open-cleaner",
+    "label": "Speicher-Aufräumer öffnen"
+   }
+  },
+  {
+   "id": "world-permission",
+   "category": "world",
+   "title": "Kein Zugriff auf Dateien",
+   "severity": "error",
+   "patterns": [
+    "AccessDeniedException|Access is denied|Zugriff verweigert|Permission denied|java\\.nio\\.file\\.FileSystemException: .*denied"
+   ],
+   "explain": "Der Server darf eine Datei oder einen Ordner nicht lesen/schreiben.",
+   "cause": "Der Ordner liegt an einem geschützten Ort (z. B. Programme) oder ein Virenprogramm blockiert.",
+   "steps": [
+    "Den Server-Ordner nicht unter „Programme“ oder in OneDrive-Systemordnern ablegen.",
+    "Virenprogramm: Ordner freigeben."
+   ],
+   "sample": "java.nio.file.AccessDeniedException: C:\\Users\\x\\servers\\a\\world\\region\\r.0.0.mca",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "world-save-fail",
+   "category": "world",
+   "title": "Speichern der Welt fehlgeschlagen",
+   "severity": "critical",
+   "patterns": [
+    "Failed to save (?:level|chunk|world)|Exception saving chunk|ThreadedAnvilChunkStorage: Failed"
+   ],
+   "explain": "Die Welt konnte nicht gespeichert werden.",
+   "cause": "Festplatte voll, Zugriff verweigert oder defekt.",
+   "steps": [
+    "Speicherplatz prüfen.",
+    "Backup erstellen, sobald möglich."
+   ],
+   "sample": "[12:00:01] [Server thread/ERROR]: Failed to save chunk [3, 5]",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "world-datafixer",
+   "category": "world",
+   "title": "Welt-Update (DataFixer) fehlgeschlagen",
+   "severity": "error",
+   "patterns": [
+    "Failed to run datafixer|DataFixer.*(?:failed|error)|Failed to upgrade|Error upgrading"
+   ],
+   "explain": "Beim Umwandeln der Welt auf die neue Version ist ein Fehler passiert.",
+   "cause": "Beschädigte Welt oder Mod-Daten.",
+   "steps": [
+    "Vor dem Update ein Backup machen und die Welt aus dem Backup neu versuchen."
+   ],
+   "sample": "[12:00:01] [Server thread/ERROR]: Failed to run datafixer for chunk",
+   "fix": {
+    "kind": "open-backups",
+    "label": "Backups öffnen"
+   }
+  },
+  {
+   "id": "world-gen-fail",
+   "category": "world",
+   "title": "Chunk-Erzeugung fehlgeschlagen",
+   "severity": "error",
+   "patterns": [
+    "Exception generating new chunk|Failed to generate (?:chunk|structure)|Feature placement|Exception ending|Chunk generation.*(?:failed|error)"
+   ],
+   "explain": "Beim Erzeugen eines neuen Weltbereichs ist ein Fehler aufgetreten.",
+   "cause": "Eine Mod oder ein Datenpaket ändert die Weltgenerierung fehlerhaft.",
+   "steps": [
+    "Mod-Doktor starten.",
+    "Weltgenerierungs-Mods/Datenpakete prüfen."
+   ],
+   "sample": "[12:00:01] [Worker-Main-2/ERROR]: Exception generating new chunk",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "eula",
+   "category": "start",
+   "title": "Die Minecraft-EULA ist nicht akzeptiert",
+   "severity": "error",
+   "patterns": [
+    "You need to agree to the EULA|Failed to load eula\\.txt|accept the EULA|eula=false"
+   ],
+   "explain": "Minecraft verlangt, dass du den Nutzungsbedingungen (EULA) zustimmst.",
+   "cause": "In eula.txt steht noch eula=false.",
+   "steps": [
+    "EULA lesen (aka.ms/MinecraftEULA).",
+    "In den Server-Einstellungen aktiv zustimmen. TRM-Craft stimmt nie automatisch zu."
+   ],
+   "sample": "[12:00:01] [ServerMain/WARN]: You need to agree to the EULA in order to run the server. Go to eula.txt for more info.",
+   "fix": {
+    "kind": "eula",
+    "label": "EULA lesen"
+   }
+  },
+  {
+   "id": "props-invalid",
+   "category": "start",
+   "title": "server.properties hat einen ungültigen Wert",
+   "severity": "error",
+   "patterns": [
+    "Failed to load properties|Invalid (?:property|value).*server\\.properties|NumberFormatException: For input string|Failed to parse .* in server\\.properties"
+   ],
+   "explain": "Eine Einstellung in server.properties ist unlesbar.",
+   "cause": "Ein Wert wurde von Hand falsch eingetragen.",
+   "steps": [
+    "server.properties öffnen und den falschen Wert korrigieren (oder die Zeile löschen)."
+   ],
+   "sample": "java.lang.NumberFormatException: For input string: \"abc\"\n\tat net.minecraft.server.dedicated.Settings.getInt",
+   "fix": {
+    "kind": "open-properties",
+    "label": "Einstellungen öffnen"
+   }
+  },
+  {
+   "id": "watchdog",
+   "category": "start",
+   "title": "Server hat nicht mehr geantwortet (Watchdog)",
+   "severity": "critical",
+   "patterns": [
+    "A single server tick took \\d+\\.\\d+ seconds|The server has stopped responding|Considering it to be crashed|DO NOT REPORT THIS TO PAPER"
+   ],
+   "explain": "Der Server ist so lange hängen geblieben, dass er sich selbst beendet hat.",
+   "cause": "Eine Mod/ein Plugin blockiert, zu wenig RAM oder zu langsamer PC.",
+   "steps": [
+    "RAM prüfen.",
+    "Mod-Doktor starten.",
+    "Performance-Assistent öffnen."
+   ],
+   "sample": "[12:00:01] [Paper Watchdog Thread/ERROR]: The server has stopped responding! This is (probably) not a Paper bug.",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "cant-keep-up",
+   "category": "start",
+   "title": "Der Server kommt nicht hinterher (Lag)",
+   "severity": "warn",
+   "patterns": [
+    "Can't keep up! Is the server overloaded\\? Running (?<ms>\\d+)ms or (?<ticks>\\d+) ticks behind"
+   ],
+   "explain": "Der Server schafft die 20 Ticks pro Sekunde nicht und läuft {ms} ms hinterher.",
+   "cause": "Zu schwacher PC, zu viele Chunks/Entities oder eine Mod bremst.",
+   "steps": [
+    "Sichtweite auf 8 und Simulationsdistanz auf 6 stellen.",
+    "Performance-Assistent öffnen: Er schlägt Verbesserungen vor."
+   ],
+   "sample": "[12:00:01] [Server thread/WARN]: Can't keep up! Is the server overloaded? Running 5123ms or 102 ticks behind",
+   "fix": {
+    "kind": "open-performance",
+    "label": "Performance-Assistent"
+   }
+  },
+  {
+   "id": "exit-code",
+   "category": "start",
+   "title": "Server wurde mit einem Fehlercode beendet",
+   "severity": "warn",
+   "patterns": [
+    "Server exited with code (?<code>-?[1-9]\\d*)|Der Server wurde beendet \\(Code (?<code2>-?[1-9]\\d*)\\)|Process finished with exit code (?<code3>-?[1-9]\\d*)"
+   ],
+   "explain": "Der Server ist mit Fehlercode {code} beendet worden.",
+   "cause": "Siehe die Zeilen davor: Dort steht meist der eigentliche Fehler.",
+   "steps": [
+    "Konsole nach oben scrollen und die erste rote Zeile lesen.",
+    "Fehlerbericht kopieren und weitergeben."
+   ],
+   "sample": "[TRM-Craft] Der Server wurde beendet (Code 1).",
+   "fix": {
+    "kind": "report",
+    "label": "Fehlerbericht kopieren"
+   }
+  },
+  {
+   "id": "no-internet-start",
+   "category": "start",
+   "title": "Server kann Dateien nicht laden (kein Internet)",
+   "severity": "error",
+   "patterns": [
+    "Failed to download vanilla jar|Unable to download|Could not download (?:Minecraft )?libraries|Failed to download .*(?:jar|library)|Download of .* failed"
+   ],
+   "explain": "Beim ersten Start lädt Paper/Forge Dateien nach. Das hat nicht geklappt.",
+   "cause": "Kein Internet, Firewall oder Virenprogramm blockiert Java.",
+   "steps": [
+    "Internetverbindung prüfen.",
+    "Java in der Firewall freigeben.",
+    "Danach erneut starten."
+   ],
+   "sample": "[12:00:01] [ServerMain/ERROR]: Failed to download vanilla jar: java.net.UnknownHostException: piston-data.mojang.com",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "paperclip-extract",
+   "category": "start",
+   "title": "Paper/Forge kann Bibliotheken nicht entpacken",
+   "severity": "error",
+   "patterns": [
+    "Failed to extract server libraries|Failed to (?:patch|apply patches)|Paperclip"
+   ],
+   "explain": "Die Start-Datei konnte ihre Bibliotheken nicht entpacken.",
+   "cause": "Beschädigte Datei oder kein Schreibzugriff.",
+   "steps": [
+    "Server-Software neu laden.",
+    "Ordner „cache“ und „libraries“ im Server-Ordner löschen."
+   ],
+   "sample": "Failed to extract server libraries: java.nio.file.NoSuchFileException",
+   "fix": {
+    "kind": "open-software",
+    "label": "Software neu laden"
+   }
+  },
+  {
+   "id": "outdated-config",
+   "category": "start",
+   "title": "Veraltete Konfiguration",
+   "severity": "warn",
+   "patterns": [
+    "Config version .*outdated|Your configuration file is (?:outdated|broken)|Failed to load (?:config|configuration)"
+   ],
+   "explain": "Eine Konfigurationsdatei passt nicht zur Version.",
+   "cause": "Nach einem Update wurde die Datei nicht angepasst.",
+   "steps": [
+    "Die betroffene Datei umbenennen: Sie wird neu erzeugt.",
+    "Wichtige Werte danach übertragen."
+   ],
+   "sample": "[12:00:01 ERROR]: Failed to load configuration: bukkit.yml",
+   "fix": {
+    "kind": "open-files",
+    "label": "Dateien öffnen"
+   }
+  },
+  {
+   "id": "server-slow-start",
+   "category": "start",
+   "title": "Start dauert ungewöhnlich lange",
+   "severity": "info",
+   "patterns": [
+    "Preparing spawn area: \\d+%.*(?:[5-9]\\d|100)%|Server took \\d+ seconds? to start"
+   ],
+   "explain": "Das Erzeugen des Startbereichs braucht lange.",
+   "cause": "Neue Welt, langsame Festplatte oder wenig RAM.",
+   "steps": [
+    "Geduld beim ersten Start.",
+    "Die Welt vorgenerieren (z. B. Chunky)."
+   ],
+   "sample": "[12:00:01] [Server thread/INFO]: Server took 340 seconds to start",
+   "fix": {
+    "kind": "open-performance",
+    "label": "Performance-Assistent"
+   }
+  },
+  {
+   "id": "thread-stuck",
+   "category": "start",
+   "title": "Ein Server-Thread hängt",
+   "severity": "warn",
+   "patterns": [
+    "Thread-Dump|\\\"Server thread\\\" #\\d+|Thread \\[Server thread\\].* is blocked|stuck in a tick"
+   ],
+   "explain": "Der Haupt-Thread des Servers steckt fest.",
+   "cause": "Ein Plugin oder eine Mod blockiert.",
+   "steps": [
+    "Mod-Doktor starten.",
+    "Threads im Crash-Report prüfen."
+   ],
+   "sample": "\"Server thread\" #34 prio=5 BLOCKED on com.example.Foo",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "outdated-client",
+   "category": "player",
+   "title": "Spieler hat die falsche Minecraft-Version",
+   "severity": "info",
+   "patterns": [
+    "Outdated client! Please use|Outdated server! I'm still on|multiplayer\\.disconnect\\.outdated_(?:client|server)|Disconnected: Outdated"
+   ],
+   "explain": "Ein Spieler kann nicht beitreten, weil seine Version nicht zum Server passt.",
+   "cause": "Client und Server haben verschiedene Minecraft-Versionen.",
+   "steps": [
+    "Dem Spieler die Server-Version nennen (steht in der Einladungskarte).",
+    "Für mehrere Versionen: ViaVersion-Plugin installieren."
+   ],
+   "sample": "[12:00:01 INFO]: Steve lost connection: Outdated client! Please use 1.21.4",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "verify-username",
+   "category": "player",
+   "title": "Benutzername konnte nicht geprüft werden",
+   "severity": "info",
+   "patterns": [
+    "Failed to verify username!|disconnect\\.unverified_username|Invalid session"
+   ],
+   "explain": "Mojang konnte den Spieler nicht bestätigen.",
+   "cause": "Kein gekauftes Konto, Anmeldeserver gestört oder Proxy ohne online-mode.",
+   "steps": [
+    "Spieler neu anmelden (Minecraft Launcher neu starten).",
+    "Hinter Proxys: online-mode nur am Proxy aktivieren."
+   ],
+   "sample": "[12:00:01 INFO]: Disconnecting Steve (/192.168.0.5:5000): Failed to verify username!",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "player-timeout",
+   "category": "player",
+   "title": "Verbindung zu einem Spieler abgebrochen (Timeout)",
+   "severity": "info",
+   "patterns": [
+    "lost connection: Timed out|Connection timed out|ReadTimeoutException|Read timed out|Disconnected: Timed out"
+   ],
+   "explain": "Ein Spieler wurde getrennt, weil seine Verbindung zu langsam oder weg war.",
+   "cause": "Schwaches WLAN, Tunnel-Verzögerung oder zu viel Last.",
+   "steps": [
+    "Spieler: Kabel statt WLAN, Sichtweite senken.",
+    "Server: TPS und Upload prüfen (Benchmark)."
+   ],
+   "sample": "[12:00:01 INFO]: Steve lost connection: Timed out",
+   "fix": {
+    "kind": "open-performance",
+    "label": "Performance-Assistent"
+   }
+  },
+  {
+   "id": "whitelist",
+   "category": "player",
+   "title": "Spieler steht nicht auf der Whitelist",
+   "severity": "info",
+   "patterns": [
+    "not white-?listed|multiplayer\\.disconnect\\.not_whitelisted|Not authorized to join"
+   ],
+   "explain": "Der Server lässt nur eingetragene Spieler herein.",
+   "cause": "Whitelist ist an, der Spieler fehlt.",
+   "steps": [
+    "Spieler hinzufügen (Reiter Spieler → Whitelist) oder die Whitelist ausschalten."
+   ],
+   "sample": "[12:00:01 INFO]: Disconnecting Steve: You are not white-listed on this server!",
+   "fix": {
+    "kind": "open-players",
+    "label": "Spieler öffnen"
+   }
+  },
+  {
+   "id": "banned",
+   "category": "player",
+   "title": "Spieler ist gesperrt",
+   "severity": "info",
+   "patterns": [
+    "You are banned from this server|multiplayer\\.disconnect\\.banned|Your IP address is banned"
+   ],
+   "explain": "Ein gesperrter Spieler oder eine gesperrte IP wollte beitreten.",
+   "cause": "Eintrag in banned-players.json bzw. banned-ips.json.",
+   "steps": [
+    "Reiter Spieler → Entsperren, falls es ein Irrtum ist."
+   ],
+   "sample": "[12:00:01 INFO]: Disconnecting Steve: You are banned from this server. Reason: Griefing",
+   "fix": {
+    "kind": "open-players",
+    "label": "Spieler öffnen"
+   }
+  },
+  {
+   "id": "floodgate-key",
+   "category": "player",
+   "title": "Floodgate-Schlüssel stimmt nicht",
+   "severity": "error",
+   "patterns": [
+    "Floodgate.*(?:key\\.pem|Failed to (?:decrypt|verify|parse))|Failed to decrypt Floodgate|Floodgate key"
+   ],
+   "explain": "Bedrock-Spieler können sich über Geyser nicht anmelden.",
+   "cause": "Der key.pem von Floodgate ist auf Server und Geyser unterschiedlich.",
+   "steps": [
+    "Dieselbe key.pem in Floodgate und Geyser verwenden (Ordner floodgate/)."
+   ],
+   "sample": "[12:00:01 ERROR]: [floodgate] Failed to decrypt Floodgate data",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "geyser-version",
+   "category": "player",
+   "title": "Geyser unterstützt die Version nicht",
+   "severity": "warn",
+   "patterns": [
+    "Geyser.*(?:Unsupported|outdated).*(?:version|protocol)|Geyser does not support|Unsupported Bedrock (?:client|protocol)"
+   ],
+   "explain": "Die Bedrock-Version der Spieler passt nicht zu Geyser.",
+   "cause": "Geyser ist zu alt oder der Client zu neu.",
+   "steps": [
+    "Geyser aktualisieren (Mod-Bereich → Updates)."
+   ],
+   "sample": "[12:00:01 WARN]: [Geyser-Spigot] Unsupported Bedrock protocol version 800",
+   "fix": {
+    "kind": "check-updates",
+    "label": "Updates prüfen"
+   }
+  },
+  {
+   "id": "bedrock-version",
+   "category": "player",
+   "title": "Bedrock-Version passt nicht",
+   "severity": "info",
+   "patterns": [
+    "Incompatible (?:client|server)|incompatible protocol|Outdated server!|disconnectionScreen\\.outdatedClient|Disconnected from the server: Outdated"
+   ],
+   "explain": "Ein Bedrock-Spieler hat eine andere Version als der Server.",
+   "cause": "Server und App sind nicht auf derselben Version.",
+   "steps": [
+    "Server aktualisieren oder dem Spieler die passende Version nennen."
+   ],
+   "sample": "[2025-01-01 12:00:01:000 INFO] Player disconnected: Steve, xuid: 123, Reason: disconnectionScreen.outdatedClient",
+   "fix": {
+    "kind": "check-updates",
+    "label": "Updates prüfen"
+   }
+  },
+  {
+   "id": "bedrock-auth",
+   "category": "player",
+   "title": "Xbox-Anmeldung fehlgeschlagen",
+   "severity": "info",
+   "patterns": [
+    "Xbox.*(?:auth|authentication).*(?:fail|error)|Unable to verify Xbox|failed Xbox"
+   ],
+   "explain": "Ein Bedrock-Spieler konnte sich nicht über Xbox anmelden.",
+   "cause": "Xbox-Dienste gestört oder online-mode falsch.",
+   "steps": [
+    "Spieler aus- und wieder einloggen.",
+    "Für das Heimnetz online-mode=false ist möglich, aber unsicher."
+   ],
+   "sample": "[2025-01-01 12:00:01:000 ERROR] Player Steve failed Xbox authentication",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "invalid-name",
+   "category": "player",
+   "title": "Ungültiger Spielername",
+   "severity": "info",
+   "patterns": [
+    "Invalid (?:characters in )?(?:username|player name)|disconnect\\.invalid_name"
+   ],
+   "explain": "Der Spielername enthält unerlaubte Zeichen.",
+   "cause": "Namen dürfen nur Buchstaben, Zahlen und _ enthalten.",
+   "steps": [
+    "Spieler soll seinen Namen ändern."
+   ],
+   "sample": "[12:00:01 INFO]: Disconnecting Steve!: Invalid characters in username",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "server-full",
+   "category": "player",
+   "title": "Der Server ist voll",
+   "severity": "info",
+   "patterns": [
+    "The server is full|multiplayer\\.disconnect\\.server_full"
+   ],
+   "explain": "Ein Spieler konnte nicht beitreten, weil alle Plätze belegt sind.",
+   "cause": "max-players ist erreicht.",
+   "steps": [
+    "Max. Spieler in den Einstellungen erhöhen (wenn der PC es schafft)."
+   ],
+   "sample": "[12:00:01 INFO]: Disconnecting Steve: The server is full!",
+   "fix": {
+    "kind": "open-properties",
+    "label": "Einstellungen öffnen"
+   }
+  },
+  {
+   "id": "flying-kick",
+   "category": "player",
+   "title": "Spieler wegen „Fliegen“ gekickt",
+   "severity": "info",
+   "patterns": [
+    "was kicked for floating too long|Flying is not enabled|Kicked for flying|moved wrongly"
+   ],
+   "explain": "Der Server hält Fliegen (z. B. durch Mods/Elytra) für Cheating.",
+   "cause": "allow-flight steht auf false.",
+   "steps": [
+    "allow-flight=true setzen (bei Mods mit Flug nötig)."
+   ],
+   "sample": "[12:00:01 WARN]: Steve was kicked for floating too long!",
+   "fix": {
+    "kind": "set-property",
+    "label": "allow-flight einschalten",
+    "args": {
+     "key": "allow-flight",
+     "value": "true"
+    }
+   }
+  },
+  {
+   "id": "chat-signing",
+   "category": "player",
+   "title": "Chat-Signatur-Fehler",
+   "severity": "info",
+   "patterns": [
+    "Chat message validation failure|missing or invalid signature|multiplayer\\.disconnect\\.chat_validation_failed|Secure chat"
+   ],
+   "explain": "Spieler werden wegen der Chat-Signaturen getrennt (neuere Minecraft-Versionen).",
+   "cause": "enforce-secure-profile ist an, z. B. hinter Proxys.",
+   "steps": [
+    "enforce-secure-profile=false setzen."
+   ],
+   "sample": "[12:00:01 INFO]: Steve lost connection: Chat message validation failure",
+   "fix": {
+    "kind": "set-property",
+    "label": "Sichere Chat-Pflicht ausschalten",
+    "args": {
+     "key": "enforce-secure-profile",
+     "value": "false"
+    }
+   }
+  },
+  {
+   "id": "packet-flood",
+   "category": "player",
+   "title": "Zu viele Pakete von einem Spieler",
+   "severity": "info",
+   "patterns": [
+    "Packet (?:flood|limit)|too many packets|Kicked for spamming|Disconnected: Packet"
+   ],
+   "explain": "Ein Spieler hat zu viele Daten geschickt und wurde getrennt.",
+   "cause": "Mod-Konflikt beim Spieler oder ein Angriff.",
+   "steps": [
+    "Prüfen, ob Spieler dieselben Mods haben.",
+    "Bei Angriffen: Whitelist einschalten."
+   ],
+   "sample": "[12:00:01 WARN]: Steve lost connection: Kicked for spamming",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "resource-pack",
+   "category": "player",
+   "title": "Ressourcenpaket lässt sich nicht laden",
+   "severity": "info",
+   "patterns": [
+    "Failed to download resource pack|resource-pack-sha1|Resource pack.*(?:failed|declined)|multiplayer\\.requiredTexturePrompt"
+   ],
+   "explain": "Das vom Server verlangte Ressourcenpaket konnte nicht geladen werden.",
+   "cause": "Link kaputt, Datei zu groß oder Prüfsumme falsch.",
+   "steps": [
+    "Link und sha1 in server.properties prüfen."
+   ],
+   "sample": "[12:00:01 INFO]: Steve lost connection: Failed to download resource pack",
+   "fix": {
+    "kind": "open-properties",
+    "label": "Einstellungen öffnen"
+   }
+  },
+  {
+   "id": "connection-reset",
+   "category": "player",
+   "title": "Verbindung wurde zurückgesetzt",
+   "severity": "info",
+   "patterns": [
+    "Connection reset|Verbindung wurde vom Remotehost|io\\.netty\\.channel\\.unix\\.Errors\\$NativeIoException|IOException: Connection reset"
+   ],
+   "explain": "Die Verbindung eines Spielers wurde abrupt beendet.",
+   "cause": "Spieler hat das Spiel geschlossen, Netzwerkwechsel oder Tunnel-Abbruch.",
+   "steps": [
+    "Normalerweise harmlos. Passiert es ständig: Netzwerk/Tunnel prüfen."
+   ],
+   "sample": "[12:00:01 INFO]: Steve lost connection: Internal Exception: java.io.IOException: Connection reset by peer",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "app-download-failed",
+   "category": "app",
+   "title": "Download fehlgeschlagen",
+   "severity": "error",
+   "patterns": [
+    "\\[TRM-Craft\\].*(?:Download fehlgeschlagen|fetch failed|ETIMEDOUT|EAI_AGAIN|ECONNRESET|Prüfsumme)"
+   ],
+   "explain": "TRM-Craft konnte eine Datei nicht herunterladen.",
+   "cause": "Instabiles Internet, Firewall oder Virenprogramm.",
+   "steps": [
+    "Verbindung prüfen und erneut versuchen.",
+    "Läuft ein VPN oder Proxy? Kurz ausschalten."
+   ],
+   "sample": "[TRM-Craft] Download fehlgeschlagen (ETIMEDOUT): https://piston-data.mojang.com/x.jar",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "app-no-internet",
+   "category": "app",
+   "title": "Keine Internetverbindung",
+   "severity": "warn",
+   "patterns": [
+    "ENOTFOUND|getaddrinfo|Keine Verbindung zum Dienst|Keine Internetverbindung|ERR_INTERNET_DISCONNECTED"
+   ],
+   "explain": "Der PC hat gerade kein Internet.",
+   "cause": "WLAN weg oder DNS-Problem.",
+   "steps": [
+    "Internet prüfen.",
+    "Dann die Aktion wiederholen."
+   ],
+   "sample": "Error: getaddrinfo ENOTFOUND api.modrinth.com",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "app-antivirus",
+   "category": "app",
+   "title": "Ein Virenprogramm blockiert Dateien",
+   "severity": "error",
+   "patterns": [
+    "EPERM.*(?:java|\\.jar|\\.exe)|operation not permitted.*(?:java|\\.jar)|contains a virus|Virus|quarantin|vom Virenschutz"
+   ],
+   "explain": "Ein Virenprogramm hat eine Datei von Java, TRM-Craft oder einer Mod gesperrt.",
+   "cause": "Fehlalarm oder echte Bedrohung.",
+   "steps": [
+    "Bei eigenen, bekannten Dateien: Ordner %LOCALAPPDATA%\\TRM-Craft und den Datenordner freigeben.",
+    "Bei Mods unbekannter Herkunft: Sicherheitscheck nutzen."
+   ],
+   "sample": "EPERM: operation not permitted, unlink 'C:\\Users\\x\\AppData\\Local\\TRM-Craft\\runtimes\\java-21\\bin\\java.exe'",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "app-permissions",
+   "category": "app",
+   "title": "TRM-Craft darf eine Datei nicht ändern",
+   "severity": "error",
+   "patterns": [
+    "\\[TRM-Craft\\].*(?:EACCES|EPERM|Zugriff verweigert)|EACCES: permission denied"
+   ],
+   "explain": "TRM-Craft hat keine Rechte für einen Ordner.",
+   "cause": "Geschützter Ordner oder Datei in Benutzung.",
+   "steps": [
+    "Server-Ordner an einen normalen Ort legen (z. B. Dokumente).",
+    "TRM-Craft nicht als anderer Benutzer starten."
+   ],
+   "sample": "Error: EACCES: permission denied, open 'C:\\Program Files\\servers\\a\\server.properties'",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "app-db-corrupt",
+   "category": "app",
+   "title": "Eine Datei von TRM-Craft ist beschädigt",
+   "severity": "critical",
+   "patterns": [
+    "servers\\.json.*(?:Unexpected token|JSON)|settings\\.json.*(?:korrupt|JSON)|SyntaxError: .*JSON|Datenbank beschädigt"
+   ],
+   "explain": "Eine Einstellungs- oder Serverliste-Datei lässt sich nicht lesen.",
+   "cause": "Abbruch beim Schreiben (Strom weg).",
+   "steps": [
+    "Aus dem letzten Backup der Datei wiederherstellen (Einstellungen → Erweitert).",
+    "Die Server-Ordner selbst sind nicht betroffen."
+   ],
+   "sample": "SyntaxError: Unexpected token } in JSON at position 120 (servers.json)",
+   "fix": {
+    "kind": "open-logs",
+    "label": "Protokolle öffnen"
+   }
+  },
+  {
+   "id": "app-update-failed",
+   "category": "app",
+   "title": "Update fehlgeschlagen",
+   "severity": "error",
+   "patterns": [
+    "Update fehlgeschlagen|Fehler beim Installieren des Updates|Differential download failed|ERR_UPDATER|sha512 checksum mismatch"
+   ],
+   "explain": "Das App-Update konnte nicht geladen oder installiert werden.",
+   "cause": "Verbindung abgebrochen oder Virenprogramm.",
+   "steps": [
+    "Update-Center → erneut versuchen.",
+    "Notfalls den Installer von GitHub laden und drüberinstallieren (Daten bleiben)."
+   ],
+   "sample": "Error: sha512 checksum mismatch, expected abc, got def",
+   "fix": {
+    "kind": "open-updates",
+    "label": "Update-Center öffnen"
+   }
+  },
+  {
+   "id": "app-java-download",
+   "category": "app",
+   "title": "Java-Download beschädigt",
+   "severity": "error",
+   "patterns": [
+    "\\[TRM-Craft\\].*Java.*(?:fehlgeschlagen|beschädigt|Prüfsumme|invalid code lengths|invalid comment length)|invalid code lengths set"
+   ],
+   "explain": "Die heruntergeladene Java-Datei ist unbrauchbar.",
+   "cause": "Download abgebrochen.",
+   "steps": [
+    "Java reparieren lassen (lädt neu)."
+   ],
+   "sample": "[TRM-Craft] Java-Download fehlgeschlagen: invalid code lengths set",
+   "fix": {
+    "kind": "reinstall-java",
+    "label": "Java neu installieren"
+   }
+  },
+  {
+   "id": "app-disk-low",
+   "category": "app",
+   "title": "Zu wenig Speicherplatz am PC",
+   "severity": "critical",
+   "patterns": [
+    "ENOSPC|\\[TRM-Craft\\].*(?:Speicherplatz|disk space)"
+   ],
+   "explain": "Das Laufwerk ist (fast) voll.",
+   "cause": "Welten, Backups oder Downloads.",
+   "steps": [
+    "Speicher-Aufräumer öffnen."
+   ],
+   "sample": "Error: ENOSPC: no space left on device, write",
+   "fix": {
+    "kind": "open-cleaner",
+    "label": "Speicher-Aufräumer öffnen"
+   }
+  },
+  {
+   "id": "app-path-long",
+   "category": "app",
+   "title": "Ordnername zu lang",
+   "severity": "warn",
+   "patterns": [
+    "ENAMETOOLONG|Dateiname oder Erweiterung ist zu lang|path.*too long"
+   ],
+   "explain": "Windows kann diesen langen Pfad nicht öffnen.",
+   "cause": "Der Server-Ordner liegt zu tief verschachtelt.",
+   "steps": [
+    "Server-Ordner kürzer benennen oder näher am Laufwerk ablegen (z. B. C:\\TRM)."
+   ],
+   "sample": "Error: ENAMETOOLONG: name too long, open 'C:\\...'",
+   "fix": {
+    "kind": "none",
+    "label": "Anleitung lesen"
+   }
+  },
+  {
+   "id": "app-port-conflict",
+   "category": "app",
+   "title": "App-Port belegt",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\].*(?:Port \\d+ (?:ist|wird)|SFTP.*(?:Port|belegt))|SFTP-Server konnte nicht starten"
+   ],
+   "explain": "Ein Dienst von TRM-Craft (z. B. SFTP) kann seinen Port nicht nutzen.",
+   "cause": "Ein anderes Programm hat den Port.",
+   "steps": [
+    "Einen anderen Port einstellen (Einstellungen → Netzwerk)."
+   ],
+   "sample": "[TRM-Craft] SFTP-Server konnte nicht starten: Port 2022 wird schon von einem anderen Programm benutzt.",
+   "fix": {
+    "kind": "open-network",
+    "label": "Netzwerk öffnen"
+   }
+  },
+  {
+   "id": "app-low-ram",
+   "category": "app",
+   "title": "Wenig freier Arbeitsspeicher",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\].*(?:freien? (?:RAM|Arbeitsspeicher)|wenig (?:freier )?(?:RAM|Arbeitsspeicher)|RAM.*knapp)"
+   ],
+   "explain": "Auf dem PC ist kaum freier Arbeitsspeicher übrig.",
+   "cause": "Zu viele Programme oder dem Server wurde zu viel zugeteilt.",
+   "steps": [
+    "Andere Programme schließen.",
+    "RAM des Servers senken."
+   ],
+   "sample": "[TRM-Craft] Warnung: Der PC hat nur noch 0,6 GB freien RAM.",
+   "fix": {
+    "kind": "lower-ram",
+    "label": "RAM senken"
+   }
+  },
+  {
+   "id": "app-low-tps",
+   "category": "app",
+   "title": "Niedrige TPS",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\] Warnung: Die TPS liegen"
+   ],
+   "explain": "Der Server läuft dauerhaft zu langsam.",
+   "cause": "Zu schwacher PC oder zu aufwendige Welt/Mods.",
+   "steps": [
+    "Performance-Assistent öffnen."
+   ],
+   "sample": "[TRM-Craft] Warnung: Die TPS liegen seit längerem unter 15 (12.4).",
+   "fix": {
+    "kind": "open-performance",
+    "label": "Performance-Assistent"
+   }
+  },
+  {
+   "id": "app-crash-loop",
+   "category": "app",
+   "title": "Zu viele Abstürze hintereinander",
+   "severity": "critical",
+   "patterns": [
+    "\\[TRM-Craft\\] Zu viele Abstürze"
+   ],
+   "explain": "Der Server stürzt immer wieder ab. Der automatische Neustart wurde abgeschaltet.",
+   "cause": "Ein dauerhafter Fehler (Mod, Welt, Speicher).",
+   "steps": [
+    "Mod-Doktor starten.",
+    "Backup einspielen, wenn die Welt die Ursache ist."
+   ],
+   "sample": "[TRM-Craft] Zu viele Abstürze, automatischer Neustart wird deaktiviert.",
+   "fix": {
+    "kind": "mod-doctor",
+    "label": "Mod-Doktor starten"
+   }
+  },
+  {
+   "id": "sftp-login-lock",
+   "category": "app",
+   "title": "SFTP: Anmeldung gesperrt",
+   "severity": "warn",
+   "patterns": [
+    "\\[TRM-Craft\\].*SFTP.*(?:gesperrt|Fehlversuche)"
+   ],
+   "explain": "Nach mehreren falschen Anmeldungen wurde ein SFTP-Benutzer für 15 Minuten gesperrt.",
+   "cause": "Falsches Passwort oder ein Angriffsversuch.",
+   "steps": [
+    "Im SFTP-Verlauf nachsehen, von welcher Adresse es kam.",
+    "Passwort des Benutzers ändern."
+   ],
+   "sample": "[TRM-Craft] SFTP: Benutzer alice nach 5 Fehlversuchen gesperrt.",
+   "fix": {
+    "kind": "open-sftp",
+    "label": "SFTP öffnen"
+   }
+  }
+ ]
+}

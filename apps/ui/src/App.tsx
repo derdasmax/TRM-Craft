@@ -9,6 +9,8 @@ import { UpdateDialog } from './components/UpdateDialog'
 import { Dashboard } from './pages/Dashboard'
 import { UpdatesPage } from './pages/Updates'
 import { Settings } from './pages/Settings'
+import { ProblemsPage } from './pages/Problems'
+import { ProblemCard } from './components/ProblemParts'
 import { ServerPage } from './pages/ServerPage'
 import { Wizard } from './components/Wizard'
 import { CommandPalette } from './components/CommandPalette'
@@ -102,13 +104,14 @@ export default function App() {
               {bootError && (page === 'dashboard' || page === 'server') && <div className="px-8 pt-8"><ErrorState title="Die Serverliste konnte nicht geladen werden" message={bootError} onRetry={() => void loadCore()} /></div>}
               <ErrorBoundary variant="page" resetKey={`${page}:${tab}`}>
                 {blank ? <div className="p-10"><ErrorState title="Diese Seite ist leer geblieben" message={`Die Seite konnte nicht angezeigt werden (${blank}). Die Ursache steht im Protokoll (Einstellungen → Protokolle öffnen).`} onRetry={() => { setBlank(null); setPageKey((k) => k + 1) }} /></div>
-                  : page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : <Settings />}
+                  : page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : page === 'problems' ? <ProblemsPage /> : <Settings />}
               </ErrorBoundary>
             </div>
           </main>
         </div>
         <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>
         <RenderDebugOverlay />
+        <ErrorBoundary variant="inline"><ProblemCard /></ErrorBoundary>
         {onboardingDone && <UpdateDialog />}
         {onboardingDone && <WelcomeDialog />}
         <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}>{wizardOpen && <Wizard />}</ErrorBoundary>

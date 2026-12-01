@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, session, shell } from 'electron'
-import { IPC_CHANNEL, IPC_EVENT_CHANNEL, onHealthy, onStart, type CommandName, type ServerView } from '@trm/core'
+import { IPC_CHANNEL, IPC_EVENT_CHANNEL, LOADER_INFO, onHealthy, onStart, type CommandName, type ServerView } from '@trm/core'
 import { dataDir, settingsFile } from './paths'
 import { SettingsStore } from './settings-store'
 import { UpdaterService } from './updater'
@@ -7,7 +7,7 @@ import { loadGuard, saveGuard } from './guard-store'
 import { rollbackTo } from './rollback'
 import { createTray } from './tray'
 import { registerShutdownHook, stopAll } from './lifecycle'
-import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, allowHost, publicIp, type WantedTunnel, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
+import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, allowHost, findFreePort, isPortFree, isUdpPortFree, publicIp, type WantedTunnel, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
 import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
@@ -19,6 +19,7 @@ import { startUsageSampler } from './usage'
 import { join } from 'node:path'
 import { SecretStore } from './secrets'
 import { SftpHost } from './sftp-host'
+import { AssistantHost } from './assistant-host'
 import { logDir, writeLog } from './logger'
 
 const DEV_URL = process.env.TRM_DEV_URL
@@ -37,6 +38,7 @@ let stopUsage: (() => void) | null = null
 const eventPrev = new Map<string, { status: ServerView['status']; players: string[] }>()
 let tunnel: PlayitTunnel
 let sftp: SftpHost
+let assistant: AssistantHost
 const upnp = new UpnpClient()
 let upnpReady = false
 const firewall = new Firewall()
@@ -172,6 +174,17 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     syncPlayit()
   },
   'servers.command': ({ id, command }) => servers.command(id, command),
+  'problems.list': ({ serverId }) => assistant.list(serverId),
+  'problems.counts': () => assistant.counts(),
+  'problems.fix': ({ serverId, key }) => assistant.fix(serverId, key),
+  'problems.ignore': ({ serverId, key }) => assistant.ignore(serverId, key),
+  'problems.resolve': ({ serverId, key }) => assistant.resolve(serverId, key),
+  'problems.report': ({ serverId, key }) => assistant.report(serverId, key),
+  'problems.explainAi': ({ serverId, key }) => assistant.explainAi(serverId, key),
+  'problems.preflight': ({ serverId }) => assistant.preflight(serverId),
+  'problems.doctor': ({ serverId, action }) => assistant.doctor(serverId, action),
+  'problems.db.info': () => assistant.dbInfo(),
+  'problems.db.update': () => assistant.dbUpdate(),
   'sftp.status': () => sftp.status(),
   'sftp.setEnabled': async (enabled) => { const n = settings.update({ sftp: { enabled } }); emit('settings.changed', n); await sftp.apply(); return sftp.status() },
   'sftp.setPort': async (port) => {
@@ -396,6 +409,8 @@ const fakeInstallDeps = FAKE_INSTALL ? (() => {
       writeFileSync(o.dest, 'fake-jar')
     },
     ensureJavaImpl: (async (o: { onProgress?: (l: string, p: number | null) => void }) => { o.onProgress?.('Java wird geprüft …', 50); await sleep(120); return 'java' }) as never,
+    // Ersatz-Server statt Java: stellt Spieler, RCON und Fehlerzeilen nach (TRM_FAKE_SERVER = Pfad zu fake-mc.mjs).
+    ...(process.env.TRM_FAKE_SERVER ? { launcher: (_r: unknown, _j: string, dir: string) => ({ command: process.execPath, args: [process.env.TRM_FAKE_SERVER!], cwd: dir, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FAKE_STYLE: 'paper', FAKE_CRASH_IF: join(dir, 'plugins', 'bad.jar') } }) } : {}),
     fetchImpl: (async (input: string | URL | Request) => {
       const u = String(input)
       if (u.includes('version_manifest')) return json({ latest: { release: '1.21.4', snapshot: '1.21.4' }, versions: [{ id: '1.21.4', type: 'release', url: 'https://piston-meta.mojang.com/v.json', releaseTime: '2024-12-03T00:00:00+00:00' }, { id: '1.20.6', type: 'release', url: 'https://piston-meta.mojang.com/v.json', releaseTime: '2024-04-29T00:00:00+00:00' }] })
@@ -646,6 +661,7 @@ app.whenReady().then(async () => {
     runtimesDir: process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'TRM-Craft', 'runtimes') : undefined,
     emit: (e, p) => {
       emit(e, p)
+      if (e === 'problems.new') assistant?.onNew(p as never)
       remote?.forward(e, p)
       if (e === 'servers.status') {
         const v = p as ServerView
@@ -666,7 +682,12 @@ app.whenReady().then(async () => {
   tunnel = new PlayitTunnel({
     // Der Agent liegt lokal (nicht im Roaming-Ordner): %LOCALAPPDATA%\TRM-Craft\tools\playit
     dir: process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'TRM-Craft', 'tools', 'playit') : join(dataDir(), 'tools', 'playit'),
-    emit: (s) => { emit('net.tunnel', s); sftp?.pushStatus() },
+    emit: (s) => {
+      emit('net.tunnel', s); sftp?.pushStatus()
+      // Fehler des Tunnels auch dem Error-Assistenten melden (Meldungen der App tragen das Präfix [TRM-Craft]).
+      const bad = s.error ?? s.tunnels?.find((t) => t.status === 'error' || t.status === 'needs-premium')?.message
+      if (bad && servers) servers.feedProblems('_app', [`[TRM-Craft] ${s.error ? `playit Agent: ${bad}` : `Tunnel wurde von playit.gg abgelehnt (${bad})`}`])
+    },
     // Der Schlüssel des Agenten wird zusätzlich verschlüsselt im Windows-Schlüsselspeicher (DPAPI) abgelegt.
     vault: { get: () => secrets.get('playit-secret'), set: (v) => secrets.set('playit-secret', v) },
     // Beim ersten Start den Verbindungslink automatisch im Browser öffnen (nur Links auf playit.gg kommen hier an).
@@ -690,6 +711,24 @@ app.whenReady().then(async () => {
     decrypt: (d) => safeStorage.decryptString(d),
   })
   mods = new ModManager({ servers, curseKey: () => secrets.get('curseforge') })
+  assistant = new AssistantHost({
+    servers, mods, settings: () => settings.get(), secrets: () => secrets, appVersion: app.getVersion(),
+    stableMs: FAKE_INSTALL ? Number(process.env.TRM_DOCTOR_STABLE_MS ?? 1500) : undefined,
+    emit: (e, p) => emit(e, p),
+    notify: (title, body) => (process.env.TRM_FAKE_SERVER ? undefined : new Notification({ title, body }).show()),
+    fixer: {
+      recordOf: (id) => servers.recordOf(id), status: (id) => servers.statusOf(id), update: (id, patch) => servers.update(id, patch),
+      setProperties: (id, v) => servers.setProperties(id, v), serverDir: (id) => servers.serverDir(id), fixJava: (id, major) => servers.fixJava(id, major),
+      javaRepair: () => servers.javaRepair(), restart: (id) => servers.restart(id), systemMemory: () => servers.memory(),
+      findFreePort: (from, udp, taken) => findFreePort(from, new Set(taken), (p) => (udp ? isUdpPortFree(p) : isPortFree(p))),
+      usedPorts: () => servers.list().map((v) => v.port),
+      installed: (id) => mods.installed(id), toggle: (id, file, enabled) => mods.toggle(id, file, enabled),
+      searchMod: async (id, query) => (await mods.search({ source: 'modrinth', serverId: id, kind: LOADER_INFO[servers.recordOf(id).loader].extFolder === 'plugins' ? 'plugin' : 'mod', query, offset: 0 })).hits.map((h) => ({ id: h.id, source: 'modrinth' as const, slug: h.slug, title: h.title })),
+      installMod: (id, source, projectId) => mods.install(id, source, projectId),
+      addFirewall: async (id) => { const rules = serverPorts(id).map((m) => ({ proto: m.protocol as 'TCP' | 'UDP', port: m.port })); await firewall.add(id, rules) },
+      openExternal: (u) => { void shell.openExternal(u) }, startDoctor: (id) => assistant.doctorStart(id),
+    },
+  })
   sftp = new SftpHost({
     dir: dataDir(),
     settings: () => settings.get(),

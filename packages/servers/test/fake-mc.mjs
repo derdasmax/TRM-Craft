@@ -39,10 +39,17 @@ if (props['server-port'] && !bedrock) {
     }, 20))
   }).listen(Number(props['server-port']), '127.0.0.1')
 }
-setTimeout(() => console.log(`${stamp}Done (1.2s)! For help, type "help"`), 100)
+// Testhilfe: Mit „FAKE_CRASH_IF=pfad“ stürzt der Server beim Start ab, solange diese Datei existiert (z. B. eine „schlechte“ Mod).
+if (process.env.FAKE_CRASH_IF && existsSync(process.env.FAKE_CRASH_IF)) {
+  console.log(`${stamp}---- Minecraft Crash Report ----`)
+  console.log(`${stamp}Description: Exception in server tick loop`)
+  setTimeout(() => process.exit(1), 400)
+} else setTimeout(() => console.log(`${stamp}Done (1.2s)! For help, type "help"`), 100)
 createInterface({ input: process.stdin }).on('line', (l) => {
   const [cmd, ...rest] = l.trim().split(' ')
   if (cmd === 'stop') process.exit(0)
+  if (cmd === 'raw') console.log(rest.join(' '))
+  if (cmd === 'crash') process.exit(Number(rest[0] ?? 1))
   if (cmd === 'join') console.log(`${stamp}${rest.join(' ')} joined the game`)
   if (cmd === 'leave') console.log(`${stamp}${rest.join(' ')} left the game`)
   if (cmd === 'list' && bedrock) { const p = players(); console.log(`${stamp}There are ${p.length}/30 players online:`); console.log(p.join(', ')) }

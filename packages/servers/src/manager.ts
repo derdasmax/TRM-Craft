@@ -24,8 +24,9 @@ import { parseProperties, updateProperties } from './properties'
 import { parseListOutput, ServerProcess, type LaunchSpec } from './process'
 import { rconCommand, rconPassword } from './rcon'
 import { serverListPing } from './ping'
+import { ProblemService, readCrashFiles } from './assistant/service'
 
-export type EmitFn = <K extends 'servers.status' | 'servers.removed' | 'servers.log' | 'servers.progress' | 'servers.stats'>(event: K, payload: AppEvents[K]) => void
+export type EmitFn = <K extends 'servers.status' | 'servers.removed' | 'servers.log' | 'servers.progress' | 'servers.stats' | 'problems.changed' | 'problems.new'>(event: K, payload: AppEvents[K]) => void
 
 export interface ManagerDeps {
   dataDir: string
@@ -63,6 +64,10 @@ interface Runtime {
   /** Bedrock: Antwort auf `list` wird gerade erwartet. */
   listWait?: { until: number; header?: number }
   rconFails: number
+  /** Neue Logzeilen, die der Fehler-Assistent noch prüfen muss, und die letzten davor (für Zusammenhänge). */
+  scanQueue: string[]
+  scanCtx: string[]
+  scanTimer?: NodeJS.Timeout
 }
 
 const LOG_LIMIT = 2000
@@ -94,6 +99,8 @@ export class ServerManager {
   private readonly stats = new StatsStore()
   private readonly lowTps = new LowTpsDetector()
   private prevStat = new Map<string, { t: number; s: ProcStat }>()
+  /** Error-Assistent: erkennt Fehler in Logs und merkt sich sie je Server. */
+  readonly problems: ProblemService
   private monitor: NodeJS.Timeout | null = null
   private reconciler: NodeJS.Timeout | null = null
   private monitorTicks = 0
@@ -104,6 +111,12 @@ export class ServerManager {
     this.runtimesDir = d.runtimesDir ?? join(d.dataDir, 'runtimes')
     this.file = join(d.dataDir, 'servers.json')
     mkdirSync(this.serversDir, { recursive: true })
+    this.problems = new ProblemService({
+      fileFor: (scope) => (scope === '_app' ? join(d.dataDir, 'problems-app.json') : join(this.serverDir(scope), '.trm', 'problems.json')),
+      dbFile: join(d.dataDir, 'errors-db.json'),
+      emitChanged: (scope) => this.d.emit('problems.changed', { scope }),
+      emitNew: (p) => this.d.emit('problems.new', p),
+    })
     this.load()
   }
 
@@ -153,7 +166,7 @@ export class ServerManager {
   private rt(id: string): Runtime {
     let r = this.runtimes.get(id)
     if (!r) {
-      r = { proc: new ServerProcess(), logs: [], restarts: 0, restartWindowStart: Date.now(), known: new Set(), rconFails: 0 }
+      r = { proc: new ServerProcess(), logs: [], restarts: 0, restartWindowStart: Date.now(), known: new Set(), rconFails: 0, scanQueue: [], scanCtx: [] }
       this.runtimes.set(id, r)
       this.wire(id, r)
     }
@@ -197,6 +210,15 @@ export class ServerManager {
   /** Installierte Java-Laufzeiten dieser App. */
   javaInstalled(): { major: number; path: string }[] {
     return listJavaRuntimes(this.runtimesDir)
+  }
+
+  /** Installiert die Java-Version, die ein Server braucht (oder `major`), und stellt den Server darauf ein. Gibt die Version zurück. */
+  async fixJava(id: string, major?: number): Promise<number> {
+    const r = this.rec(id)
+    const need = major ?? (await (this.d.loaderDefs ?? LOADER_DEFS)[r.loader].javaMajor(r.mcVersion, this.d.fetchImpl))
+    await (this.d.ensureJavaImpl ?? ensureJava)({ runtimesDir: this.runtimesDir, major: need, platform: this.d.platform, fetchImpl: this.d.fetchImpl, log: (m) => this.javaLog(m), onProgress: (label, percent) => this.d.emit('servers.progress', { token: `fix-${id}`, label, percent }) })
+    if (r.javaMajor !== need) { r.javaMajor = need; this.save(); this.push(id) }
+    return need
   }
 
   /** Löscht die Laufzeiten, damit sie beim nächsten Start frisch geladen werden. Nur bei gestoppten Servern. */
@@ -330,14 +352,35 @@ export class ServerManager {
       rt.logs.push(line)
       if (rt.logs.length > LOG_LIMIT) rt.logs.splice(0, rt.logs.length - LOG_LIMIT)
       this.d.emit('servers.log', { id, line })
+      this.scheduleScan(id, rt, line)
     })
     p.on('exit', ({ code, crashed }) => {
       if (!crashed) return
+      const note = `[TRM-Craft] Der Server wurde beendet (Code ${code ?? '?'}).`
+      rt.logs.push(note); this.d.emit('servers.log', { id, line: note })
+      // Nach einem Absturz auch den Crash-Report und hs_err-Dateien lesen.
+      try { this.problems.feed(id, [...rt.logs.slice(-400), ...readCrashFiles(this.serverDir(id), rt.proc.startedAt ?? Date.now() - 600_000)]) } catch { /* ignorieren */ }
       rt.lastCrash = analyzeCrash(rt.logs, code)
       this.push(id)
       void this.maybeRestart(id, rt)
     })
   }
+
+  /** Sammelt neue Zeilen und prüft sie gebündelt (höchstens einmal pro Sekunde). */
+  private scheduleScan(id: string, rt: Runtime, line: string) {
+    rt.scanQueue.push(line)
+    if (rt.scanQueue.length > 2000) rt.scanQueue.splice(0, rt.scanQueue.length - 2000)
+    if (rt.scanTimer) return
+    rt.scanTimer = setTimeout(() => {
+      rt.scanTimer = undefined
+      const batch = rt.scanQueue.splice(0)
+      try { this.problems.feed(id, [...rt.scanCtx, ...batch], rt.scanCtx.length) } catch { /* Erkennung darf den Server nie stören */ }
+      rt.scanCtx = [...rt.scanCtx, ...batch].slice(-20)
+    }, 1000)
+  }
+
+  /** Meldungen der App (Tunnel, SFTP …) an den Fehler-Assistenten. Ohne Server-ID gelten sie für die ganze App. */
+  feedProblems(scope: string, lines: string[]): void { this.problems.feed(scope, lines) }
 
   private async maybeRestart(id: string, rt: Runtime) {
     const r = this.records.find((x) => x.id === id)
