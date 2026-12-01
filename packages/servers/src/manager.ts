@@ -231,7 +231,12 @@ export class ServerManager {
     const port = input.port ?? (await findFreePort(info.defaultPort ?? 25565, this.usedPorts(), (p) => this.portFree(p, udp)))
     if (!(await this.portFree(port, udp))) throw new Error(`Port ${port} ist auf diesem PC bereits belegt.`)
     // Proxys lesen ihren Port aus einer Konfigurationsdatei, die erst beim ersten Start entsteht.
-    if (info.proxy && port !== info.defaultPort) throw new Error(`${info.label} läuft zunächst auf Port ${info.defaultPort}. Dieser Port ist belegt. Beende das andere Programm oder ändere den Port später in der Konfigurationsdatei.`)
+    if (info.proxy && port !== info.defaultPort) {
+      const other = this.records.find((r) => r.port === info.defaultPort)
+      throw new Error(other
+        ? `${info.label} läuft zunächst auf Port ${info.defaultPort}, und den nutzt schon „${other.name}“. Ändere zuerst dessen Port in den Server-Einstellungen, dann kannst du diesen Proxy erstellen.`
+        : `${info.label} läuft zunächst auf Port ${info.defaultPort}. Dieser Port ist auf diesem PC belegt. Beende das andere Programm oder ändere den Port später in der Konfigurationsdatei.`)
+    }
 
     const id = `${slug(input.name)}-${randomBytes(2).toString('hex')}`
     const dir = this.serverDir(id)

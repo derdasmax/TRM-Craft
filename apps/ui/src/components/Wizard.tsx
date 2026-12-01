@@ -1,4 +1,3 @@
-import { usePresenceGuard } from '../lib/presence'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, FileArchive, X } from 'lucide-react'
 import { useEffect, useRef, useMemo, useState } from 'react'
@@ -40,11 +39,26 @@ const TEMPLATES: { id: string; name: Key; desc: Key; patch: Partial<Draft> }[] =
   { id: 'creative', name: 'wiz.tpl.creative', desc: 'wiz.tpl.creative.desc', patch: { edition: 'java', crossplay: false, loader: 'paper', gamemode: 'creative', difficulty: 'peaceful' } },
 ]
 
+const CREATE_STEPS = ['Ordner anlegen', 'Java prüfen', 'Server-Software laden', 'Loader installieren', 'Fertig']
+/** Fortschritt beim Erstellen in Schritten. Der Balken läuft per CSS, nie über JavaScript-Animation. */
+function CreateSteps({ label, percent }: { label: string; percent: number | null }) {
+  const at = /fertig/i.test(label) ? 4 : /install|loader|forge|fabric|buildtools|welt|crossplay|geyser/i.test(label) ? 3 : /java/i.test(label) ? 1 : /software|geladen|herunter/i.test(label) ? 2 : 0
+  return (
+    <div role="status" className="space-y-3" data-create-step={at}>
+      <ol className="grid grid-cols-5 gap-1.5">
+        {CREATE_STEPS.map((n, i) => (
+          <li key={n} className="min-w-0"><div className={clsx('h-1 rounded-full', i < at ? 'bg-accent' : i === at ? 'bg-accent/60' : 'bg-raised')} /><div className={clsx('mt-1 truncate text-[11px]', i === at ? 'text-fg' : 'text-muted')}>{n}</div></li>
+        ))}
+      </ol>
+      <div className="text-[13px] text-muted">{label}</div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-raised">{percent == null ? <div className="indeterminate h-full w-2/5 rounded-full bg-accent" /> : <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${percent}%` }} />}</div>
+    </div>
+  )
+}
+
 export function Wizard() {
-  const guard = usePresenceGuard()
   const t = useT()
   const close = useStore((s) => s.setWizard)
-  const progress = useStore((s) => s.progress)
   const openServer = useStore((s) => s.openServer)
   const [step, setStep] = useState(0)
   const [d, setD] = useState<Draft>({ edition: 'java', crossplay: false, loader: 'paper', mcVersion: '', name: '', motd: '', gamemode: 'survival', difficulty: 'normal', maxPlayers: 20, ramMb: 4096, worldMode: 'new', seed: '', worldZip: null, eula: false })
@@ -79,7 +93,9 @@ export function Wizard() {
   const key = steps[Math.min(step, steps.length - 1)]!
   const valid = { software: true, version: !!d.mcVersion, details: d.name.trim().length > 0, ram: d.ramMb >= 512, world: d.worldMode === 'new' || !!d.worldZip, finish: proxy || d.eula }[key]
   const token = useMemo(() => `create-${Date.now()}`, [])
-  const p = progress[token]
+  // Nur der Fortschritt dieses Erstellens: Andere Meldungen zeichnen den Assistenten nicht neu.
+  const p = useStore((s) => s.progress[token])
+  const [createError, setCreateError] = useState<string | null>(null)
 
   const create = async () => {
     setBusy(t('wiz.creating'))
@@ -91,15 +107,25 @@ export function Wizard() {
         crossplay: info.crossplay ? d.crossplay : undefined,
       }),
     }
-    const r = await act(() => invoke('servers.create', { token, input }))
-    setBusy(null)
-    if (r) { close(false); openServer(r.id) }
+    setCreateError(null)
+    try {
+      const r = await invoke('servers.create', { token, input })
+      // Den neuen Server sofort in den Speicher legen (sonst käme er erst mit dem nächsten Ereignis): Die Serverseite findet ihn dann sicher.
+      useStore.setState((s) => ({ servers: { ...s.servers, [r.id]: s.servers[r.id] ?? { ...r, status: 'stopped' as const, players: [], startedAt: null, restarts: 0 } } }))
+      setBusy(null)
+      close(false)
+      openServer(r.id)
+    } catch (e) {
+      setBusy(null)
+      setCreateError(e instanceof Error ? e.message : String(e))
+    }
   }
 
   const gb = (mb: number) => (mb / 1024).toFixed(1)
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-      <motion.div role="dialog" aria-modal="true" aria-labelledby="wiz-title" className="glass flex max-h-[88vh] w-full max-w-2xl flex-col rounded-card" initial={{ opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }}>
+    // Kein Weichzeichner (backdrop-blur) und keine Ausblende-Animation: Der Assistent verschwindet sofort und kann nie als dunkle Fläche liegen bleiben.
+    <div className="overlay-in fixed inset-0 z-40 grid place-items-center bg-bg/85 p-6" data-overlay="wizard">
+      <div role="dialog" aria-modal="true" aria-labelledby="wiz-title" className="page-in hairline flex max-h-[88vh] w-full max-w-2xl flex-col rounded-card bg-surface shadow-2xl">
         <div className="flex items-center justify-between px-7 pt-6">
           <h2 id="wiz-title" className="font-display text-[19px] font-semibold">{t('wiz.title')}</h2>
           <button onClick={() => !busy && close(false)} aria-label={t('wiz.cancel')} className="no-drag grid h-8 w-8 place-items-center rounded-ctl text-muted transition-colors hover:bg-raised hover:text-fg"><X size={16} strokeWidth={1.75} /></button>
@@ -220,12 +246,8 @@ export function Wizard() {
                     <button type="button" role="checkbox" aria-checked={d.eula} onClick={() => set({ eula: !d.eula })} className={clsx('no-drag mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-[6px] transition-colors duration-150', d.eula ? 'bg-accent text-accent-fg' : 'hairline bg-raised')}>{d.eula && <Check size={13} strokeWidth={3} />}</button>
                     <span className="text-[13.5px]">{t('wiz.eula')} <button type="button" onClick={() => invoke('shell.openExternal', 'https://aka.ms/MinecraftEULA')} className="no-drag text-accent underline underline-offset-2">{t('wiz.eula.link')}</button></span>
                   </label>}
-                  {busy && (
-                    <div role="status" className="space-y-2">
-                      <div className="text-[13px] text-muted">{p?.label ?? busy}</div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-raised"><motion.div className="h-full bg-accent" animate={p?.percent == null ? { x: ['-100%', '250%'], width: '40%' } : { width: `${p.percent}%`, x: 0 }} transition={p?.percent == null ? { repeat: Infinity, duration: 1.1, ease: 'easeInOut' } : { duration: 0.2 }} /></div>
-                    </div>
-                  )}
+                  {busy && <CreateSteps label={p?.label ?? busy} percent={p?.percent ?? null} />}
+                  {createError && <div role="alert" data-state="error" className="rounded-card bg-danger/10 p-3 text-[13px]"><div className="font-semibold text-danger">Der Server konnte nicht erstellt werden</div><div className="mt-1 break-words text-muted">{createError}</div><div className="mt-1 text-[12px] text-muted">Es wurde nichts angelegt. Du kannst es erneut versuchen.</div></div>}
                 </div>
               )}
             </motion.div>
@@ -236,7 +258,7 @@ export function Wizard() {
           <Button variant="ghost" disabled={step === 0 || !!busy} onClick={() => setStep(step - 1)}>{t('wiz.back')}</Button>
           {step < steps.length - 1 ? <Button disabled={!valid} onClick={() => setStep(step + 1)}>{t('wiz.next')}</Button> : <Button disabled={!valid || !!busy} onClick={create}>{busy ?? t('wiz.create')}</Button>}
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   )
 }

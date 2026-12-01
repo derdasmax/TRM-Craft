@@ -111,7 +111,7 @@ export default function App() {
         <RenderDebugOverlay />
         {onboardingDone && <UpdateDialog />}
         {onboardingDone && <WelcomeDialog />}
-        <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}><AnimatePresence>{wizardOpen && <Wizard />}</AnimatePresence></ErrorBoundary>
+        <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}>{wizardOpen && <Wizard />}</ErrorBoundary>
         <ErrorBoundary onClose={() => useStore.getState().setPalette(false)}>{paletteOpen && <CommandPalette />}</ErrorBoundary>
         <AnimatePresence>
           {toast && (

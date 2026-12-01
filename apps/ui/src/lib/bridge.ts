@@ -84,8 +84,11 @@ const TIMEOUT_MS: Record<string, number> = {
   // Diese brauchen das Netzwerk und dürfen länger dauern.
   'net.info': 20_000, 'net.upnp.status': 20_000, 'versions.list': 25_000, 'updater.releases': 25_000, 'servers.softwareStatus': 25_000,
 }
+/** Electron hängt „Error invoking remote method …: Error:“ vor jede Fehlermeldung. Für die Oberfläche bleibt nur der eigentliche Text. */
+const cleanError = (e: unknown): unknown => (e instanceof Error ? Object.assign(e, { message: e.message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '') }) : e)
+
 export function invoke<K extends CommandName>(command: K, ...args: CommandArgs<K> extends void ? [] : [CommandArgs<K>]): Promise<CommandResult<K>> {
-  const p = bridge.invoke(command, args[0]) as Promise<CommandResult<K>>
+  const p = (bridge.invoke(command, args[0]) as Promise<CommandResult<K>>).catch((e) => { throw cleanError(e) })
   const ms = TIMEOUT_MS[command]
   if (!ms) return p
   return new Promise<CommandResult<K>>((resolve, reject) => {

@@ -12,7 +12,7 @@ import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
 import { userInfo } from 'node:os'
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { RemoteHost } from './remote-host'
 import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
@@ -382,6 +382,32 @@ const TEST_PLAYIT = (() => {
 })()
 
 /**
+ * Nur für automatische Tests (nicht in der gepackten App): Erstellen von Servern ohne Internet.
+ * TRM_FAKE_INSTALL=1 ersetzt Downloads, Java und die Versionslisten (Vanilla, Paper, Folia, Velocity) durch Attrappen mit Fortschritt.
+ */
+const FAKE_INSTALL = !app.isPackaged && process.env.TRM_FAKE_INSTALL === '1'
+const fakeInstallDeps = FAKE_INSTALL ? (() => {
+  const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+  const json = (o: unknown) => new Response(JSON.stringify(o))
+  return {
+    downloadImpl: async (o: { dest: string; onProgress?: (d: number, t: number | null) => void }) => {
+      for (const d of [0, 40, 80, 100]) { o.onProgress?.(d, 100); await sleep(120) }
+      mkdirSync(join(o.dest, '..'), { recursive: true })
+      writeFileSync(o.dest, 'fake-jar')
+    },
+    ensureJavaImpl: (async (o: { onProgress?: (l: string, p: number | null) => void }) => { o.onProgress?.('Java wird geprüft …', 50); await sleep(120); return 'java' }) as never,
+    fetchImpl: (async (input: string | URL | Request) => {
+      const u = String(input)
+      if (u.includes('version_manifest')) return json({ latest: { release: '1.21.4', snapshot: '1.21.4' }, versions: [{ id: '1.21.4', type: 'release', url: 'https://piston-meta.mojang.com/v.json', releaseTime: '2024-12-03T00:00:00+00:00' }, { id: '1.20.6', type: 'release', url: 'https://piston-meta.mojang.com/v.json', releaseTime: '2024-04-29T00:00:00+00:00' }] })
+      if (u.endsWith('/v.json')) return json({ id: '1.21.4', downloads: { server: { url: 'https://piston-data.mojang.com/s.jar', sha1: 'a', size: 1 } }, javaVersion: { majorVersion: 21 } })
+      let m = /\/v3\/projects\/(\w+)$/.exec(u); if (m) return json({ versions: { '1.21': ['1.21.4'] } })
+      m = /\/v3\/projects\/\w+\/versions\/[^/]+\/builds$/.exec(u); if (m) return json([{ id: 1, channel: 'STABLE', downloads: { 'server:default': { name: 'server.jar', url: 'https://fill-data.papermc.io/x.jar', checksums: { sha256: 'a' } } } }])
+      return new Response('{}', { status: 404 })
+    }) as typeof fetch,
+  }
+})() : {}
+
+/**
  * Gleicht den playit-Agenten und seine Tunnel mit den Einstellungen ab:
  * Tunnel für Java/Bedrock je Server (damit Freunde ohne Portfreigabe joinen). SFTP läuft bewusst nicht über playit, sondern über Tailscale.
  */
@@ -614,6 +640,7 @@ app.whenReady().then(async () => {
     log: (id, line) => emit('servers.log', { id, line }),
   })
   servers = new ServerManager({
+    ...fakeInstallDeps,
     dataDir: dataDir(),
     // Java liegt lokal (nicht im Roaming-Ordner) und braucht keine Admin-Rechte.
     runtimesDir: process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'TRM-Craft', 'runtimes') : undefined,
