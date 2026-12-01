@@ -49,6 +49,20 @@ export interface TunnelState {
   error?: string
   /** Adressen deiner playit.gg-Tunnel, mit denen Mitspieler beitreten. */
   addresses?: { address: string; name?: string; proto: string }[]
+  /** Tunnel, die TRM-Craft für dich anlegt (SFTP, Minecraft Java/Bedrock) und wie weit sie sind. */
+  tunnels?: TunnelEntry[]
+  /** Wie oft der Agent nach einem Absturz automatisch neu gestartet wurde. */
+  restarts?: number
+}
+
+export interface TunnelEntry {
+  /** `sftp`, `java:<serverId>` oder `bedrock:<serverId>`. */
+  key: string
+  name: string
+  status: 'pending' | 'ok' | 'needs-premium' | 'error'
+  /** Öffentliche Adresse, z. B. „xyz.gl.at.ply.gg:12345“. */
+  address?: string
+  message?: string
 }
 
 export interface JoinInfo {

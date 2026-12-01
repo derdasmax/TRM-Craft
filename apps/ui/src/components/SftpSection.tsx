@@ -202,7 +202,7 @@ export function SftpSection() {
       <div className="py-3" data-sftp="section">
         <div className="mb-3 flex gap-3 rounded-card bg-warn/10 p-3 text-[12.5px]" role="note">
           <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warn" strokeWidth={1.75} />
-          <p>{exposed ? 'Achtung: Der SFTP-Zugang ist über das Internet erreichbar. Nur Personen mit Benutzername und Passwort (oder Schlüssel) kommen hinein. Nutze starke Passwörter und lege nur Benutzer an, denen du vertraust.' : 'SFTP ist verschlüsselt (kein unverschlüsseltes FTP). Standardmäßig ist es aus und nur im Heimnetz erreichbar. Von außen wird es erst über Tailscale oder einen Tunnel erreichbar.'}</p>
+          <p>{exposed ? 'SFTP ist über Tailscale erreichbar: Nur Geräte, die in deinem Tailscale-Netz angemeldet sind, kommen überhaupt bis zum Server. Dazu braucht es Benutzername und Passwort (oder Schlüssel).' : 'SFTP ist verschlüsselt (kein unverschlüsseltes FTP). Standardmäßig ist es aus und nur im Heimnetz erreichbar. Von unterwegs geht es über Tailscale (kostenlos, ohne Router-Einstellung).'}</p>
         </div>
       </div>
       <Row title="SFTP-Server" hint={st.running ? `Läuft auf Port ${st.port}, solange die App läuft (auch im Tray).` : 'Ausgeschaltet. Es lauscht nichts.'}>
@@ -219,9 +219,8 @@ export function SftpSection() {
         {st.fingerprint ? <div className="flex items-center gap-2"><span className="max-w-[320px] select-text break-all font-mono text-[11.5px]">{st.fingerprint}</span><button aria-label="Fingerabdruck kopieren" onClick={() => copy(st.fingerprint!, 'Fingerabdruck kopiert.')} className="no-drag grid h-8 w-8 place-items-center rounded-ctl text-muted hover:text-fg"><Copy size={14} /></button></div> : <span className="text-[12.5px] text-muted">Wird beim ersten Einschalten erzeugt.</span>}
       </Row>
       <Row title="Zugangsart" hint="Wie du von außen verbindest. Eine Portfreigabe am Router ist nicht nötig.">
-        <Segmented id="sftp-access" value={st.access} onChange={(a) => void act(() => invoke('sftp.setAccess', a).then((r) => useStore.setState({ sftp: r })))} options={[{ value: 'local', label: 'Nur Heimnetz' }, { value: 'tailscale', label: 'Tailscale' }, { value: 'playit', label: 'playit.gg' }]} />
+        <Segmented id="sftp-access" value={st.access} onChange={(a) => void act(() => invoke('sftp.setAccess', a).then((r) => useStore.setState({ sftp: r })))} options={[{ value: 'local', label: 'Nur Heimnetz' }, { value: 'tailscale', label: 'Tailscale' }]} />
       </Row>
-      {st.access === 'playit' && <div className="py-3 text-[12.5px] text-muted">Der Zugang über playit.gg folgt im nächsten Update. Bis dahin: Tailscale (kostenlos) oder Heimnetz.</div>}
       <div className="grid gap-4 py-4 lg:grid-cols-2">
         <ConnectionCard st={st} />
         <TailscaleCard st={st} />

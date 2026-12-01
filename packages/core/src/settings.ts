@@ -18,8 +18,17 @@ export const SettingsSchema = z.object({
     .object({
       enabled: z.boolean().default(false),
       port: z.number().int().min(1024).max(65535).default(2022),
-      /** Welche Adresse in der App angezeigt wird: nur Heimnetz, Tailscale oder playit.gg. */
-      access: z.enum(['local', 'tailscale', 'playit']).default('local'),
+      /** Welche Adresse in der App angezeigt wird: nur Heimnetz oder Tailscale. */
+      access: z.enum(['local', 'tailscale']).default('local'),
+    })
+    .default({}),
+  /** playit.gg: Zugang ohne Router-Einstellung. */
+  playit: z
+    .object({
+      /** Agent startet mit der App und legt die benötigten Tunnel an. */
+      enabled: z.boolean().default(false),
+      /** Pro Server: Tunnel für Java (TCP) und/oder Bedrock (UDP), damit Freunde ohne Portfreigabe beitreten. */
+      servers: z.record(z.string().max(40), z.object({ java: z.boolean().default(false), bedrock: z.boolean().default(false) })).default({}),
     })
     .default({}),
   updates: z
@@ -88,6 +97,7 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     notifications: { ...current.notifications, ...(patch.notifications ?? {}) },
     remote: { ...current.remote, ...(patch.remote ?? {}) },
     sftp: { ...current.sftp, ...(patch.sftp ?? {}) },
+    playit: { ...current.playit, ...(patch.playit ?? {}) },
   }
   return parseSettings(merged)
 }

@@ -7,7 +7,7 @@ import { loadGuard, saveGuard } from './guard-store'
 import { rollbackTo } from './rollback'
 import { createTray } from './tray'
 import { registerShutdownHook, stopAll } from './lifecycle'
-import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, publicIp, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
+import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, allowHost, publicIp, type WantedTunnel, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
 import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
@@ -129,6 +129,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     updater?.applySettings()
     if (remote && JSON.stringify(next.remote) !== before) void remote.apply()
     if (sftp && JSON.stringify(next.sftp) !== beforeSftp) void sftp.apply()
+    syncPlayit()
     emit('settings.changed', next)
     return next
   },
@@ -153,8 +154,8 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'java.list': () => servers.javaInstalled(),
   'java.repair': () => servers.javaRepair(),
   'servers.list': () => servers.list(),
-  'servers.create': ({ token, input }) => servers.create(token, input),
-  'servers.update': ({ id, patch }) => servers.update(id, patch),
+  'servers.create': async ({ token, input }) => { const v = await servers.create(token, input); syncPlayit(); return v },
+  'servers.update': async ({ id, patch }) => { const v = await servers.update(id, patch); syncPlayit(); return v },
   'servers.start': (id) => servers.start(id),
   'servers.stop': (id) => servers.stop(id),
   'servers.restart': (id) => servers.restart(id),
@@ -167,6 +168,8 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     notifier.forget(id)
     secrets.delete(`discord:${id}`)
     sftp.dropServer(id)
+    emit('settings.changed', settings.update({ playit: { servers: Object.fromEntries(Object.entries(settings.get().playit.servers).filter(([k]) => k !== id)) } }))
+    syncPlayit()
   },
   'servers.command': ({ id, command }) => servers.command(id, command),
   'sftp.status': () => sftp.status(),
@@ -175,7 +178,10 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Der Port muss zwischen 1024 und 65535 liegen.')
     const n = settings.update({ sftp: { port } }); emit('settings.changed', n); await sftp.apply(); return sftp.status()
   },
-  'sftp.setAccess': async (access) => { sftp.setAccess(access); emit('settings.changed', settings.get()); return sftp.status() },
+  'sftp.setAccess': async (access) => {
+    emit('settings.changed', settings.update({ sftp: { access } }))
+    return sftp.status()
+  },
   'sftp.tailscale': () => sftp.tailscale(true),
   'sftp.users.create': async (a) => { const u = await sftp.users.create(a); sftp.pushStatus(); return u },
   'sftp.users.update': async (a) => {
@@ -253,7 +259,16 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'dialog.save': async ({ defaultName }) => (await dialog.showSaveDialog(win!, { defaultPath: defaultName, filters: [{ name: 'ZIP', extensions: ['zip'] }] })).filePath ?? null,
   'dialog.folder': async () => (await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null,
   'net.info': async () => ({ publicIp: await publicIp(), localIps: localIps() }),
-  'net.join': async (id) => buildJoinInfo(servers.recordOf(id), { domain: ddns.get(id), publicIp: await publicIp(), tunnel: null }),
+  'net.join': async (id) => {
+    const rec = servers.recordOf(id)
+    const entries = tunnel.state.tunnels ?? []
+    const java = entries.find((t) => t.key === `java:${id}` && t.status === 'ok')?.address
+    const bedrock = entries.find((t) => t.key === `bedrock:${id}` && t.status === 'ok')?.address
+    const join = buildJoinInfo(rec, { domain: ddns.get(id), publicIp: await publicIp(), tunnel: java ?? null })
+    if (java && join.java) join.java.note = 'Über playit.gg, ohne Portfreigabe'
+    if (bedrock) { const m = /^(.+):(\d{2,5})$/.exec(bedrock); if (m) join.bedrock = { address: m[1]!, port: Number(m[2]) } }
+    return join
+  },
   'net.reach': async (id) => {
     if (servers.statusOf(id) !== 'running') throw new Error('Starte den Server, um die Erreichbarkeit zu prüfen.')
     const ip = await publicIp()
@@ -293,8 +308,15 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'net.domain.remove': (id) => ddns.remove(id),
   'net.ddns.run': async () => void (await ddns.tick()),
   'net.tunnel.state': () => tunnel.state,
-  'net.tunnel.start': () => tunnel.start(),
-  'net.tunnel.stop': () => tunnel.stop(),
+  // Start und Stopp merken sich die Wahl: Der Agent startet dann mit der App.
+  'net.tunnel.start': () => { emit('settings.changed', settings.update({ playit: { enabled: true } })); void tunnel.start(); syncPlayit() },
+  'net.tunnel.stop': () => { emit('settings.changed', settings.update({ playit: { enabled: false } })); syncPlayit() },
+  'net.tunnel.retry': () => { tunnel.retryTunnels() },
+  'net.tunnel.server': ({ id, java, bedrock }) => {
+    const cur = settings.get().playit.servers
+    emit('settings.changed', settings.update({ playit: { servers: { ...cur, [id]: { java, bedrock } } } }))
+    syncPlayit()
+  },
   'remote.status': () => remote.status(),
   'remote.pairStart': ({ upload }) => remote.pairStart(upload),
   'remote.pairCancel': () => remote.pairCancel(),
@@ -339,6 +361,44 @@ function simulation(command: string): (() => Promise<void>) | null {
   if (mode === 'fail') return () => Promise.reject(new Error(`Simulierter Fehler: ${command}`))
   const slow = /^slow:(\d+)$/.exec(mode)
   return slow ? () => new Promise<void>((r) => setTimeout(r, Number(slow[1]))) : null
+}
+
+/**
+ * Nur für automatische Tests (nicht in der gepackten App): Ersatz für die playit-API und den Agenten.
+ * TRM_PLAYIT_API=http://127.0.0.1:PORT, TRM_PLAYIT_AGENT=skript.mjs (wird mit TRM_PLAYIT_NODE gestartet), TRM_PLAYIT_SECRET_FILE=pfad/playit.toml
+ */
+const TEST_PLAYIT = (() => {
+  if (app.isPackaged || !process.env.TRM_PLAYIT_API) return { agent: false, deps: {} }
+  allowHost(new URL(process.env.TRM_PLAYIT_API).host)
+  const agent = process.env.TRM_PLAYIT_AGENT
+  return {
+    agent: !!agent,
+    deps: {
+      apiBase: process.env.TRM_PLAYIT_API,
+      secretFile: process.env.TRM_PLAYIT_SECRET_FILE,
+      ...(agent ? { command: () => ({ cmd: process.env.TRM_PLAYIT_NODE ?? 'node', args: [agent] }) } : {}),
+    },
+  }
+})()
+
+/**
+ * Gleicht den playit-Agenten und seine Tunnel mit den Einstellungen ab:
+ * Tunnel für Java/Bedrock je Server (damit Freunde ohne Portfreigabe joinen). SFTP läuft bewusst nicht über playit, sondern über Tailscale.
+ */
+function syncPlayit() {
+  if (!tunnel || !servers || !settings) return
+  const cfg = settings.get()
+  const ascii = (n: string) => n.normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/[^\w .-]/g, '').trim().slice(0, 24) || 'Server'
+  const wanted: WantedTunnel[] = []
+  for (const v of servers.list()) {
+    const o = cfg.playit.servers[v.id]
+    if (!o) continue
+    if (o.java && v.edition === 'java') wanted.push({ key: `java:${v.id}`, name: `TRM-Craft Java ${ascii(v.name)}`, kind: 'minecraft-java', localPort: v.port })
+    if (o.bedrock && (v.edition === 'bedrock' || v.bedrockPort)) wanted.push({ key: `bedrock:${v.id}`, name: `TRM-Craft Bedrock ${ascii(v.name)}`, kind: 'minecraft-bedrock', localPort: v.edition === 'bedrock' ? v.port : (v.bedrockPort ?? 19132) })
+  }
+  if (cfg.playit.enabled || wanted.length > 0) void tunnel.ensure()
+  else if (tunnel.state.status !== 'stopped') tunnel.stop()
+  tunnel.setWanted(wanted)
 }
 
 function registerIpc() {
@@ -576,7 +636,16 @@ app.whenReady().then(async () => {
     },
   })
   ddns = new Ddns({ file: join(dataDir(), 'domains.json'), token: () => secrets.get('cloudflare'), publicIp: () => publicIp(), portOf: (id) => { try { return servers.recordOf(id).port } catch { return null } } })
-  tunnel = new PlayitTunnel({ dir: join(dataDir(), 'runtimes', 'playit'), emit: (s) => emit('net.tunnel', s) })
+  tunnel = new PlayitTunnel({
+    // Der Agent liegt lokal (nicht im Roaming-Ordner): %LOCALAPPDATA%\TRM-Craft\tools\playit
+    dir: process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'TRM-Craft', 'tools', 'playit') : join(dataDir(), 'tools', 'playit'),
+    emit: (s) => { emit('net.tunnel', s); sftp?.pushStatus() },
+    // Der Schlüssel des Agenten wird zusätzlich verschlüsselt im Windows-Schlüsselspeicher (DPAPI) abgelegt.
+    vault: { get: () => secrets.get('playit-secret'), set: (v) => secrets.set('playit-secret', v) },
+    // Beim ersten Start den Verbindungslink automatisch im Browser öffnen (nur Links auf playit.gg kommen hier an).
+    openUrl: (u) => { if (!TEST_PLAYIT.agent) void shell.openExternal(u).catch(() => {}) },
+    ...TEST_PLAYIT.deps,
+  })
   scheduler = new Scheduler(
     join(dataDir(), 'schedules.json'),
     {
@@ -640,6 +709,7 @@ app.whenReady().then(async () => {
   ddns.start()
   void remote.apply()
   void sftp.apply()
+  syncPlayit()
   scheduler.start()
   stopUsage = startUsageSampler((u) => { if (win && win.isVisible() && !win.isMinimized()) emit('system.usage', u) })
 })

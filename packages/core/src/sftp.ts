@@ -15,7 +15,7 @@ export interface TailscaleInfo {
   error?: string
 }
 
-export type SftpAccess = 'local' | 'tailscale' | 'playit'
+export type SftpAccess = 'local' | 'tailscale'
 export interface SftpAddress { kind: SftpAccess; label: string; host: string; port: number; note?: string }
 
 export interface SftpStatus {

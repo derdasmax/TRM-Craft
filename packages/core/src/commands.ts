@@ -132,6 +132,8 @@ export interface CommandMap {
   'net.tunnel.state': { args: void; result: TunnelState }
   'net.tunnel.start': { args: void; result: void }
   'net.tunnel.stop': { args: void; result: void }
+  'net.tunnel.retry': { args: void; result: void }
+  'net.tunnel.server': { args: { id: string; java: boolean; bedrock: boolean }; result: void }
   'remote.status': { args: void; result: RemoteStatus }
   'remote.pairStart': { args: { upload: boolean }; result: RemoteStatus }
   'remote.pairCancel': { args: void; result: void }
@@ -270,6 +272,8 @@ export const commandRoles: Record<CommandName, Role> = {
   'net.tunnel.state': 'admin',
   'net.tunnel.start': 'owner',
   'net.tunnel.stop': 'owner',
+  'net.tunnel.retry': 'owner',
+  'net.tunnel.server': 'owner',
   'remote.status': 'owner',
   'remote.pairStart': 'owner',
   'remote.pairCancel': 'owner',

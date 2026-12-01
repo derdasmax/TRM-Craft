@@ -11,6 +11,7 @@ import { invoke } from '../lib/bridge'
 import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
 import { LoadState } from './LoadState'
+import { PlayitServerTunnels } from './PlayitCard'
 import { useLoad } from '../lib/load'
 
 const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
@@ -151,10 +152,11 @@ export function NetworkTab({ server }: { server: ServerView }) {
           {tunnel.claimUrl && <Button variant="ghost" onClick={() => invoke('shell.openExternal', tunnel.claimUrl!)}>{t('net.tun.claim')}</Button>}
         </div>
         {tunnel.error && <p className="mt-2 text-[12.5px] text-danger">{tunnel.error}</p>}
-        {tunnel.status === 'running' && (tunnel.addresses?.length
-          ? <div className="mt-3 space-y-2"><p className="text-[12.5px] text-muted">Mit dieser Adresse treten deine Mitspieler bei:</p>
-              {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(a.address) }}>Kopieren</Button></div>)}</div>
-          : <p className="mt-3 text-[12.5px] text-warn">Noch kein Tunnel angelegt. Öffne playit.gg → Tunnels → „Add Tunnel“ → Minecraft Java, Port {server.port}. Die Adresse erscheint danach hier.</p>)}
+        <PlayitServerTunnels server={server} />
+        {tunnel.status === 'running' && !!tunnel.addresses?.length && (
+          <div className="mt-3 space-y-2"><p className="text-[12.5px] text-muted">Alle Tunnel deines playit.gg-Kontos:</p>
+            {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(a.address) }}>Kopieren</Button></div>)}</div>
+        )}
         {tunnel.lines.length > 0 && <pre className="mt-3 max-h-32 select-text overflow-auto rounded-ctl bg-black/40 p-3 font-mono text-[11.5px] leading-relaxed text-muted">{tunnel.lines.slice(-8).join('\n')}</pre>}
       </Card>
 
