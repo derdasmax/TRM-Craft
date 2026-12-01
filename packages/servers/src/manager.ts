@@ -21,7 +21,9 @@ import { cpuPercent, defaultStatReader, LowTpsDetector, parseTps, StatsStore, ty
 import { geyserConfig } from './providers/geyser'
 import { exportWorld, importWorldZip, listWorlds, resetWorld, WORLD_NAME } from './worlds'
 import { parseProperties, updateProperties } from './properties'
-import { ServerProcess, type LaunchSpec } from './process'
+import { parseListOutput, ServerProcess, type LaunchSpec } from './process'
+import { rconCommand, rconPassword } from './rcon'
+import { serverListPing } from './ping'
 
 export type EmitFn = <K extends 'servers.status' | 'servers.removed' | 'servers.log' | 'servers.progress' | 'servers.stats'>(event: K, payload: AppEvents[K]) => void
 
@@ -56,6 +58,11 @@ interface Runtime {
   known: Set<string>
   lastTps?: number
   tpsPending?: NodeJS.Timeout
+  /** Lokaler RCON-Zugang (nur 127.0.0.1, Passwort gilt nur für diesen Start). */
+  rcon?: { port: number; password: string }
+  /** Bedrock: Antwort auf `list` wird gerade erwartet. */
+  listWait?: { until: number; header?: number }
+  rconFails: number
 }
 
 const LOG_LIMIT = 2000
@@ -88,6 +95,7 @@ export class ServerManager {
   private readonly lowTps = new LowTpsDetector()
   private prevStat = new Map<string, { t: number; s: ProcStat }>()
   private monitor: NodeJS.Timeout | null = null
+  private reconciler: NodeJS.Timeout | null = null
   private monitorTicks = 0
   private readonly backups = new BackupService()
 
@@ -145,7 +153,7 @@ export class ServerManager {
   private rt(id: string): Runtime {
     let r = this.runtimes.get(id)
     if (!r) {
-      r = { proc: new ServerProcess(), logs: [], restarts: 0, restartWindowStart: Date.now(), known: new Set() }
+      r = { proc: new ServerProcess(), logs: [], restarts: 0, restartWindowStart: Date.now(), known: new Set(), rconFails: 0 }
       this.runtimes.set(id, r)
       this.wire(id, r)
     }
@@ -298,6 +306,13 @@ export class ServerManager {
       this.push(id)
     })
     p.on('line', (line) => {
+      // Die Abfragen von TRM-Craft (RCON-Verbindungen, `list` bei Bedrock) sollen die Konsole nicht zumüllen.
+      if (/RCON (Client|Listener)|Rcon connection from|Thread RCON/i.test(line)) return
+      if (rt.listWait && Date.now() < rt.listWait.until) {
+        const l = parseListOutput(line)
+        if (l) { if (l.names.length === 0 && l.online > 0) rt.listWait.header = l.online; else { rt.listWait = undefined; if (p.status === 'running') p.setPlayers(l.names) }; return }
+        if (rt.listWait.header !== undefined) { const names = line.replace(/^\[[^\]]*\]\s*/, '').split(/,\s*/).map((x) => x.trim()).filter(Boolean); rt.listWait = undefined; if (p.status === 'running') p.setPlayers(names); return }
+      }
       if (rt.tpsPending) {
         const v = parseTps(line)
         if (v !== null) {
@@ -359,6 +374,17 @@ export class ServerManager {
       : ''
     rt.lastCrash = undefined
     rt.logs.length = 0
+    // Java: RCON nur lokal einschalten (zufälliges Passwort bei jedem Start). Darüber fragt TRM-Craft die echten Spieler ab.
+    rt.rcon = undefined; rt.rconFails = 0
+    if (!proxy && LOADER_INFO[r.loader].edition === 'java' && r.launch.type === 'jar') {
+      try {
+        const file = join(dir, 'server.properties')
+        const rport = await findFreePort(25575, new Set([...this.usedPorts(), r.port]), (p) => this.portFree(p, false))
+        const pw = rconPassword()
+        writeFileSync(file, updateProperties(existsSync(file) ? readFileSync(file, 'utf8') : '', { 'enable-rcon': 'true', 'rcon.port': String(rport), 'rcon.password': pw, 'broadcast-rcon-to-ops': 'false' }))
+        rt.rcon = { port: rport, password: pw }
+      } catch { /* ohne RCON: Abgleich über Ping und Log */ }
+    }
     const spec = this.d.launcher?.(r, java, dir) ?? (r.launch.type === 'exe' ? { command: join(dir, r.launch.exe), args: [], cwd: dir } : { command: java, args: jvmArgs(r, this.d.platform), cwd: dir })
     rt.proc.start(spec)
     this.applyPriority(rt.proc.pid, r.limits.priority)
@@ -424,11 +450,15 @@ export class ServerManager {
   getProperties(id: string): Record<string, string> {
     this.rec(id)
     const f = join(this.serverDir(id), 'server.properties')
-    return existsSync(f) ? parseProperties(readFileSync(f, 'utf8')) : {}
+    const all = existsSync(f) ? parseProperties(readFileSync(f, 'utf8')) : {}
+    // Der lokale RCON-Zugang gehört TRM-Craft: Passwort und Port erscheinen weder in der Oberfläche noch in der Fernsteuerung.
+    for (const k of ['enable-rcon', 'rcon.port', 'rcon.password', 'broadcast-rcon-to-ops']) delete all[k]
+    return all
   }
 
   setProperties(id: string, values: Record<string, string>): void {
     this.rec(id)
+    for (const k of Object.keys(values)) if (/^(enable-rcon|rcon\..*|broadcast-rcon-to-ops)$/.test(k)) delete values[k]
     const f = join(this.serverDir(id), 'server.properties')
     writeFileSync(f, updateProperties(existsSync(f) ? readFileSync(f, 'utf8') : '', values))
   }
@@ -651,11 +681,42 @@ export class ServerManager {
   startMonitoring(intervalMs = 5000): void {
     if (this.monitor) return
     this.monitor = setInterval(() => void this.sample(), intervalMs)
+    this.reconciler = setInterval(() => void this.reconcilePlayers(), 10_000)
+  }
+
+  /**
+   * Gleicht die Spielerliste alle 10 s mit dem echten Stand ab (Java: RCON `list`, danach Ping; Bedrock: `list`).
+   * Die Logzeilen liefern nur sofortige Ereignisse, die Abfrage stellt sicher, dass die Liste stimmt.
+   */
+  async reconcilePlayers(): Promise<void> {
+    for (const [id, rt] of this.runtimes) {
+      const p = rt.proc
+      if (p.status !== 'running' || Date.now() - p.lastPlayerEventAt < 2500) continue
+      const r = this.rec(id)
+      try {
+        if (rt.rcon) {
+          const l = parseListOutput(await rconCommand(rt.rcon.port, rt.rcon.password, 'list'))
+          rt.rconFails = 0
+          if (l && Date.now() - p.lastPlayerEventAt >= 2500 && p.status === 'running') p.setPlayers(l.names)
+        } else if (LOADER_INFO[r.loader].edition === 'bedrock') {
+          rt.listWait = { until: Date.now() + 4000 }
+          p.send('list')
+        } else {
+          const ping = await serverListPing(r.port)
+          if (ping.online === 0 && p.players.size > 0) p.setPlayers([])
+        }
+      } catch {
+        // Server startet gerade oder ist beschäftigt. Nach 3 Fehlschlägen hilft wenigstens der Ping bei „niemand online“.
+        if (rt.rcon && ++rt.rconFails >= 3) { try { if ((await serverListPing(r.port)).online === 0 && p.players.size > 0) p.setPlayers([]) } catch { /* ignorieren */ } }
+      }
+    }
   }
 
   stopMonitoring(): void {
     if (this.monitor) clearInterval(this.monitor)
+    if (this.reconciler) clearInterval(this.reconciler)
     this.monitor = null
+    this.reconciler = null
   }
 
   async sample(now = Date.now()): Promise<void> {
