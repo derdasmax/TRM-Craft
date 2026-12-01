@@ -65,14 +65,11 @@ export const ServerCard = memo(function ServerCard({ s, index, focused, onFocus 
   const open = useStore((x) => x.openServer)
   const up = s.status === 'running'
   return (
-    <motion.div
-      // Einblenden nur beim ersten Erscheinen. Kein `layout`: Live-Zahlen dürfen keine Layout-Animation auslösen.
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 6) * 0.04, duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+    <div
+      // Einblenden per CSS (.page-in), nur beim ersten Erscheinen. Kein `layout`: Live-Zahlen dürfen keine Layout-Animation auslösen.
       onClick={() => { onFocus?.(s.id); open(s.id) }}
       className={clsx(
-        'group flex cursor-pointer flex-col rounded-card border p-4 transition-[border-color,box-shadow] duration-200 ease-out hover:border-accent/40',
+        'page-in group flex cursor-pointer flex-col rounded-card border p-4 transition-[border-color,box-shadow] duration-200 ease-out hover:border-accent/40',
         up ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface',
         focused && 'ring-1 ring-accent/40',
       )}
@@ -87,6 +84,6 @@ export const ServerCard = memo(function ServerCard({ s, index, focused, onFocus 
       </div>
       <Live s={s} />
       <div className="mt-4"><ServerActions s={s} compact wide /></div>
-    </motion.div>
+    </div>
   )
 })

@@ -81,6 +81,9 @@ export function Settings() {
             try { await navigator.clipboard.writeText(await captureFlickerReport()); useStore.getState().notify(t('settings.report.done')) } catch { useStore.getState().notify(t('settings.report.fail')) } finally { setReporting(false) }
           }}>{reporting ? t('settings.report.running') : t('settings.report.start')}</Button>
         </Row>
+        <Row title="Protokolle" hint="Fehlerprotokolle (main.log, renderer.log) für die Fehlersuche. Entwicklerwerkzeuge öffnest du mit Strg+Umschalt+I.">
+          <Button variant="ghost" onClick={() => void invoke('app.openLogs')}>Protokolle öffnen</Button>
+        </Row>
         <Row title={t('settings.gpu')} hint={t('settings.gpu.hint')}>
           <div className="flex items-center gap-3">
             <Switch label={t('settings.gpu')} checked={s.hardwareAcceleration} onChange={(hardwareAcceleration) => update({ hardwareAcceleration })} />

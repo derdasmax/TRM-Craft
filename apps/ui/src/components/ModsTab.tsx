@@ -7,6 +7,8 @@ import { Button, Segmented, Switch } from './ui'
 import { act } from '../lib/act'
 import { invoke, pathForFile } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 
 const HANGAR_LOADERS = ['paper', 'purpur', 'folia', 'spigot', 'velocity', 'waterfall', 'bungeecord']
@@ -15,7 +17,6 @@ export function ModsTab({ server }: { server: ServerView }) {
   const t = useT()
   const notify = useStore((s) => s.notify)
   const kind = extensionKind(server.loader) ?? 'mod'
-  const [installed, setInstalled] = useState<InstalledMod[]>([])
   const [updates, setUpdates] = useState<ModUpdate[] | null>(null)
   const [source, setSource] = useState<ModSource>('modrinth')
   const [query, setQuery] = useState('')
@@ -33,8 +34,9 @@ export function ModsTab({ server }: { server: ServerView }) {
     ...(HANGAR_LOADERS.includes(server.loader) ? [{ value: 'hangar' as const, label: 'Hangar' }] : []),
   ]
 
-  const refresh = useCallback(async () => setInstalled((await act(() => invoke('mods.installed', server.id))) ?? []), [server.id])
-  useEffect(() => { void refresh() }, [refresh])
+  const qi = useLoad(() => invoke('mods.installed', server.id), [server.id], 'Installierte Mods laden')
+  const installed: InstalledMod[] = qi.data ?? []
+  const refresh = () => qi.reload()
 
   const search = useCallback(async (offset: number) => {
     const id = ++reqId.current
@@ -116,9 +118,9 @@ export function ModsTab({ server }: { server: ServerView }) {
           <Segmented id="src" value={source} onChange={(v) => { setSource(v); setHits([]) }} options={sources} />
         </div>
         {source === 'curseforge' && <p className="mb-2 text-[12px] text-muted">{t('mods.cfKey')}</p>}
-        <motion.ul layout className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-3 md:grid-cols-2">
           {hits.map((h, i) => (
-            <motion.li key={`${h.source}:${h.id}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.025, duration: 0.22 }} className="hairline flex gap-3 rounded-card bg-surface p-3.5">
+            <li key={`${h.source}:${h.id}`} className="page-in hairline flex gap-3 rounded-card bg-surface p-3.5">
               {icon(h.iconUrl, h.title)}
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2"><span className="truncate font-display text-[14.5px] font-semibold">{h.title}</span></div>
@@ -126,9 +128,9 @@ export function ModsTab({ server }: { server: ServerView }) {
                 <span className="mt-1 block font-mono text-[11.5px] tabular-nums text-muted">{Intl.NumberFormat('de-DE', { notation: 'compact' }).format(h.downloads)} {t('mods.downloads')}{h.author ? ` · ${h.author}` : ''}</span>
               </div>
               {installedIds.has(h.id) ? <span className="self-start text-[12.5px] text-accent">{t('mods.installedBadge')}</span> : <Button variant="ghost" className="self-start" disabled={busy === h.id} onClick={() => install(h)}>{busy === h.id ? '…' : t('mods.install')}</Button>}
-            </motion.li>
+            </li>
           ))}
-        </motion.ul>
+        </ul>
         {!loading && hits.length === 0 && <p className="py-8 text-center text-[13px] text-muted">{t('mods.noResults')}</p>}
         {hits.length < total && <div className="mt-4 text-center"><Button variant="ghost" disabled={loading} onClick={() => void search(hits.length)}>{t('mods.more')}</Button></div>}
       </section>
@@ -139,7 +141,7 @@ export function ModsTab({ server }: { server: ServerView }) {
             <h3 className="font-display text-[15px] font-semibold">{t('mods.installed')} <span className="font-mono text-[12px] text-muted">({installed.length})</span></h3>
             {updCount > 0 ? <span className="rounded-full border border-[#23402F] bg-[#121C16] px-2.5 py-0.5 text-[11.5px] text-accent">{updCount} Updates</span> : <Button variant="ghost" className="h-8 px-3 text-[12px]" onClick={checkUpdates}><ArrowUpCircle size={13} strokeWidth={1.75} />{t('mods.updates')}</Button>}
           </div>
-          {installed.length === 0 ? <p className="py-4 text-center text-[13px] text-muted">{t('mods.empty')}</p> : (
+          {qi.status !== 'ready' ? <LoadState q={qi} /> : installed.length === 0 ? <p className="py-4 text-center text-[13px] text-muted">{t('mods.empty')}</p> : (
             <ul className="space-y-3">
               {installed.map((m) => {
                 const upd = updates?.find((u) => u.file === m.file)

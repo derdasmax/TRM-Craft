@@ -92,3 +92,13 @@ body {
 
 /* Ruhige Darstellung (Einstellungen): keine Dauer-Animationen, keine Übergänge. */
 html[data-calm='1'] *, html[data-calm='1'] *::before, html[data-calm='1'] *::after { animation: none !important; transition: none !important; }
+
+/* Seitenübergang rein per CSS: Läuft die Animation nicht (reduzierte Bewegung, ruhige Darstellung, hängende Animation), ist der Inhalt trotzdem da. */
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.page-in { animation: page-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }
+/* Notbremse: Der Wächter setzt dieses Attribut, wenn etwas länger als 250 ms unsichtbar bleibt. */
+[data-force-visible] { opacity: 1 !important; transform: none !important; animation: none !important; visibility: visible !important; }
+@keyframes skeleton { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+.skeleton { background: rgb(var(--raised) / 0.55); animation: skeleton 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

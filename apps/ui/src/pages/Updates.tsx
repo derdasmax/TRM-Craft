@@ -47,7 +47,7 @@ function StateIcon({ s }: { s: ItemState }) {
 
 function ItemRow({ icon: I, title, sub, badge, action, state, error }: { icon: typeof Server; title: string; sub?: string; badge?: { text: string; tone: 'ok' | 'new' }; action?: React.ReactNode; state: ItemState; error?: string }) {
   return (
-    <motion.li layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 py-3">
+    <li className="page-in flex items-center gap-3 py-3">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-ctl bg-raised/70 text-dim"><I size={16} strokeWidth={1.75} /></span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13.5px] font-medium">{title}</div>
@@ -56,7 +56,7 @@ function ItemRow({ icon: I, title, sub, badge, action, state, error }: { icon: t
       <StateIcon s={state} />
       {badge && <span className={clsx('rounded-full px-2.5 py-0.5 text-[11.5px]', badge.tone === 'new' ? 'border border-[#23402F] bg-[#121C16] text-accent' : 'text-muted')}>{badge.text}</span>}
       {action}
-    </motion.li>
+    </li>
   )
 }
 
@@ -139,7 +139,7 @@ export function UpdatesPage() {
       </div>
 
       {/* App */}
-      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="hairline relative mb-5 overflow-hidden rounded-card bg-surface p-6">
+      <section className="page-in hairline relative mb-5 overflow-hidden rounded-card bg-surface p-6">
         <Aurora still={still} />
         <div className="relative">
           <div className="flex flex-wrap items-center gap-4">
@@ -173,7 +173,7 @@ export function UpdatesPage() {
             <p className="mt-2 flex items-center gap-1.5 text-[12px] text-muted"><Coffee size={12} />{settings.installMode === 'idle' ? t('uc.when.idle.hint') : settings.installMode === 'night' ? t('uc.when.night.hint') : t('uc.when.manual.hint')}</p>
           </div>
         </div>
-      </motion.section>
+      </section>
 
       {/* Server, Mods, Java */}
       <section className="hairline mb-5 rounded-card bg-surface p-5">
@@ -237,7 +237,7 @@ export function UpdatesPage() {
         {relError ? <p className="text-[13px] text-muted">{t('uc.timeline.error')}</p> : !releases ? <Loader2 className="animate-spin text-muted" size={16} /> : (
           <ol className="relative space-y-4 border-l border-line/[0.12] pl-5">
             {releases.map((r, i) => (
-              <motion.li key={r.version} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(i, 8) * 0.03 }} className="relative">
+              <li key={r.version} className="page-in relative">
                 <span className={clsx('absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface', r.current ? 'bg-accent shadow-[0_0_10px_rgb(var(--accent)/0.7)]' : 'bg-line/30')} />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[13.5px] font-medium">v{r.version}</span>
@@ -247,7 +247,7 @@ export function UpdatesPage() {
                   {!r.current && <Button variant="ghost" className="ml-auto h-7 px-2.5 text-[12px]" onClick={async () => { if (!window.confirm(t('uc.rollback.confirm', { v: r.version }))) return; await act(() => invoke('updater.rollback', r.version)) }}>{t('uc.rollback')}</Button>}
                 </div>
                 {r.notes && <p className="mt-1 line-clamp-2 text-[12.5px] text-muted">{r.notes.replace(/^#+\s*/gm, '').replace(/^[-*]\s*/gm, '· ').replace(/\n+/g, ' ')}</p>}
-              </motion.li>
+              </li>
             ))}
           </ol>
         )}

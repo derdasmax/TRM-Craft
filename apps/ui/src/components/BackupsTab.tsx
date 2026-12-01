@@ -5,6 +5,8 @@ import { Button } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 
 const size = (n: number) => (n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : `${(n / 1048576).toFixed(1)} MB`)
@@ -12,11 +14,11 @@ const size = (n: number) => (n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB
 export function BackupsTab({ server }: { server: ServerView }) {
   const t = useT()
   const notify = useStore((s) => s.notify)
-  const [list, setList] = useState<BackupInfo[]>([])
   const [busy, setBusy] = useState(false)
   const stopped = server.status === 'stopped' || server.status === 'crashed'
-  const load = useCallback(async () => setList((await act(() => invoke('backups.list', server.id))) ?? []), [server.id])
-  useEffect(() => { void load() }, [load])
+  const q = useLoad(() => invoke('backups.list', server.id), [server.id], 'Sicherungen laden')
+  const list: BackupInfo[] = q.data ?? []
+  const load = () => q.reload()
   const patch = (backup: ServerView['backup']) => act(() => invoke('servers.update', { id: server.id, patch: { backup } }))
 
   return (
@@ -36,7 +38,7 @@ export function BackupsTab({ server }: { server: ServerView }) {
         <div className="mb-3 flex justify-end">
           <Button disabled={busy} onClick={async () => { setBusy(true); const r = await act(() => invoke('backups.create', { id: server.id })); setBusy(false); if (r) { notify(t('bk.done')); void load() } }}><Archive size={14} />{busy ? t('bk.running') : t('bk.create')}</Button>
         </div>
-        {list.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('bk.empty')}</div> : (
+        {q.status !== 'ready' ? <LoadState q={q} /> : list.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('bk.empty')}</div> : (
           <ul className="divide-y divide-line/[0.08]">
             {list.map((b) => (
               <li key={b.file} className="flex items-center gap-3 py-3">

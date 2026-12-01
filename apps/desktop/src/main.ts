@@ -18,6 +18,7 @@ import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
 import { join } from 'node:path'
 import { SecretStore } from './secrets'
+import { logDir, writeLog } from './logger'
 
 const DEV_URL = process.env.TRM_DEV_URL
 let win: BrowserWindow | null = null
@@ -104,6 +105,8 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   }),
   'app.relaunch': () => { app.relaunch(); app.quit() },
   'window.uiReady': () => onUiReady(),
+  'app.log': ({ level, msg }) => writeLog('renderer', level === 'error' ? 'ERROR' : level === 'warn' ? 'WARN' : 'INFO', String(msg).slice(0, 4000)),
+  'app.openLogs': () => { void shell.openPath(logDir()) },
   'debug.report': () => ({
     version: app.getVersion(),
     electron: process.versions.electron,
@@ -292,12 +295,40 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   },
 }
 
+/**
+ * Fehlersimulation für die automatischen Tests (nur in nicht gepackten Builds): TRM_SIMULATE="befehl=hang,anderer=fail,dritter=slow:3000".
+ * hang: antwortet nie. fail: wirft einen Fehler. slow:N: antwortet N ms später.
+ */
+const SIM = new Map<string, string>()
+if (process.env.TRM_SIMULATE) for (const part of process.env.TRM_SIMULATE.split(',')) { const [k, v] = part.split('='); if (k && v) SIM.set(k.trim(), v.trim()) }
+function simulation(command: string): (() => Promise<void>) | null {
+  if (app.isPackaged) return null
+  const mode = SIM.get(command)
+  if (!mode) return null
+  if (mode === 'hang') return () => new Promise<void>(() => {})
+  if (mode === 'fail') return () => Promise.reject(new Error(`Simulierter Fehler: ${command}`))
+  const slow = /^slow:(\d+)$/.exec(mode)
+  return slow ? () => new Promise<void>((r) => setTimeout(r, Number(slow[1]))) : null
+}
+
 function registerIpc() {
   ipcMain.handle(IPC_CHANNEL, async (event, command: string, args: unknown) => {
     if (!win || event.sender !== win.webContents) throw new Error('Unerlaubter Absender')
     const h = handlers[command as CommandName]
     if (!h) throw new Error(`Unbekannter Befehl: ${command}`)
-    return h(args)
+    const t0 = Date.now()
+    try {
+      const sim = simulation(command)
+      if (sim) await sim()
+      return await h(args)
+    } catch (e) {
+      // Fehlgeschlagene Befehle protokollieren (ohne Argumente, die Geheimnisse enthalten könnten).
+      if (command !== 'app.log') writeLog('main', 'WARN', `Befehl ${command} fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`)
+      throw e
+    } finally {
+      const ms = Date.now() - t0
+      if (ms > 8000 && command !== 'app.log') writeLog('main', 'WARN', `Befehl ${command} war langsam: ${ms} ms`)
+    }
   })
 }
 
@@ -313,6 +344,8 @@ function setupSecurity() {
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
     cb({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } })
   })
+  session.defaultSession.webRequest.onErrorOccurred((d) => { if (d.error !== 'net::ERR_ABORTED') writeLog('main', 'WARN', `Netzwerkanfrage fehlgeschlagen: ${d.error} ${d.method} ${d.url.slice(0, 160)}`) })
+  session.defaultSession.webRequest.onCompleted((d) => { if (d.statusCode >= 400) writeLog('main', 'WARN', `Netzwerkanfrage ${d.statusCode}: ${d.method} ${d.url.slice(0, 160)}`) })
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
 }
 
@@ -330,6 +363,44 @@ function createSplash() {
   })
   splash.loadFile(join(__dirname, 'splash.html'))
   splash.once('ready-to-show', () => splash?.show())
+}
+
+/** Protokolliert alles, was zu einer leeren Seite führen kann, und schaltet DevTools frei (Strg+Umschalt+I, F12 oder TRM_DEBUG=1). */
+const rendererCrashes: number[] = []
+function attachDiagnostics(w: BrowserWindow) {
+  const wc = w.webContents
+  wc.on('render-process-gone', (_e, d) => {
+    writeLog('main', 'ERROR', `Renderer-Prozess beendet: ${d.reason} (Code ${d.exitCode})`)
+    if (d.reason === 'clean-exit') return
+    // Selbstheilung: Seite neu laden statt leer stehen zu lassen (höchstens 3-mal pro Minute).
+    rendererCrashes.push(Date.now())
+    if (rendererCrashes.filter((t) => Date.now() - t < 60_000).length <= 3 && !w.isDestroyed()) setTimeout(() => { if (!w.isDestroyed()) wc.reload() }, 300)
+  })
+  wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (code !== -3) writeLog('main', 'ERROR', `Laden fehlgeschlagen${isMain ? '' : ' (Teilressource)'}: ${desc} (${code}) ${url}`) })
+  // Wächter im Hauptprozess: Steht 10 s nach dem Laden nichts im Fenster (kein Menü, kein Startbild, keine Fehlermeldung), wird neu geladen.
+  let blankReloads = 0
+  wc.on('did-finish-load', () => {
+    setTimeout(async () => {
+      if (w.isDestroyed()) return
+      try {
+        const alive = await wc.executeJavaScript(`!!document.querySelector('nav, [data-boot], [role="alert"], [role="dialog"]')`)
+        if (!alive && blankReloads < 2) { blankReloads++; writeLog('main', 'ERROR', `Oberfläche war 10 s nach dem Laden leer: Seite wird neu geladen (${blankReloads}/2)`); wc.reload() }
+      } catch (e) { writeLog('main', 'WARN', `Wächter konnte die Oberfläche nicht prüfen: ${e instanceof Error ? e.message : String(e)}`) }
+    }, 10_000)
+  })
+  wc.on('did-finish-load', () => writeLog('main', 'INFO', `Oberfläche geladen (${wc.getURL().replace(/^file:\/\/\/.*[\\/]/, '')})`))
+  wc.on('unresponsive', () => writeLog('main', 'WARN', 'Oberfläche reagiert nicht'))
+  wc.on('responsive', () => writeLog('main', 'INFO', 'Oberfläche reagiert wieder'))
+  wc.on('preload-error', (_e, path, err) => writeLog('main', 'ERROR', `Preload-Fehler ${path}: ${err.message}`))
+  // Konsole der Oberfläche (Warnungen und Fehler, darunter window.onerror, unhandledrejection, Error-Boundaries, fehlgeschlagene Chunks).
+  wc.on('console-message', (_e, level, message, line, source) => {
+    if (level >= 2) writeLog('renderer', level >= 3 ? 'ERROR' : 'WARN', `${message} (${String(source).replace(/^.*[\\/]/, '')}:${line})`)
+  })
+  wc.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) { e.preventDefault(); wc.toggleDevTools() }
+  })
+  if (process.env.TRM_DEBUG === '1') wc.once('did-finish-load', () => wc.openDevTools({ mode: 'detach' }))
 }
 
 function createWindow() {
@@ -351,6 +422,7 @@ function createWindow() {
     },
   })
 
+  attachDiagnostics(win)
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url)
     return { action: 'deny' }
@@ -413,6 +485,9 @@ async function runCrashGuard(): Promise<string | undefined> {
   return undefined
 }
 
+process.on('uncaughtException', (e) => writeLog('main', 'ERROR', `Unbehandelter Fehler: ${e.stack ?? e.message}`))
+process.on('unhandledRejection', (e) => writeLog('main', 'ERROR', `Unbehandelte Zusage: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`))
+
 // Grafikprozess überwachen. Stürzt er wiederholt ab, flackert die Oberfläche oft grün oder bunt. Dann schaltet die App die Beschleunigung selbst ab.
 const gpuCrashes: number[] = []
 const gpuLog = (msg: string) => {
@@ -441,6 +516,7 @@ app.whenReady().then(async () => {
   if (!app.isPackaged && process.platform === 'linux' && process.env.TRM_TEST_WEAK_ENCRYPTION === '1') safeStorage.setUsePlainTextEncryption(true)
   settings = new SettingsStore(settingsFile())
   gpuLog(`Start v${app.getVersion()}, Grafik: ${JSON.stringify(app.getGPUFeatureStatus())}`)
+  writeLog('main', 'INFO', `Start v${app.getVersion()} (${process.platform}, Electron ${process.versions.electron})`)
   const rolledBackFrom = await runCrashGuard()
   notifier = new Notifier({
     desktopEnabled: () => settings.get().notifications.desktop,

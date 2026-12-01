@@ -6,6 +6,8 @@ import { Button, Switch } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 
 const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
@@ -20,7 +22,6 @@ function describe(t: ReturnType<typeof useT>, lang: string, s: ScheduleTask): st
 export function SchedulesTab({ server }: { server: ServerView }) {
   const t = useT()
   const lang = useStore((s) => s.settings.language)
-  const [tasks, setTasks] = useState<ScheduleTask[]>([])
   const [form, setForm] = useState(false)
   const [name, setName] = useState('')
   const [kind, setKind] = useState<ScheduleSpec['kind']>('daily')
@@ -31,8 +32,9 @@ export function SchedulesTab({ server }: { server: ServerView }) {
   const [warn, setWarn] = useState(60)
   const [text, setText] = useState('')
 
-  const load = useCallback(async () => setTasks(((await act(() => invoke('schedules.list'))) ?? []).filter((x) => x.serverId === server.id)), [server.id])
-  useEffect(() => { void load() }, [load])
+  const q = useLoad(async () => (await invoke('schedules.list')).filter((x) => x.serverId === server.id), [server.id], 'Zeitpläne laden')
+  const tasks: ScheduleTask[] = q.data ?? []
+  const load = () => q.reload()
 
   const save = async () => {
     const spec: ScheduleSpec = kind === 'interval' ? { kind, everyMinutes: minutes } : kind === 'daily' ? { kind, time } : { kind, days, time }
@@ -62,7 +64,7 @@ export function SchedulesTab({ server }: { server: ServerView }) {
           <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setForm(false)}>{t('sc.cancel')}</Button><Button onClick={save}>{t('sc.save')}</Button></div>
         </section>
       )}
-      {tasks.length === 0 ? <div className="pixel-grid hairline grid place-items-center gap-2 rounded-card px-6 py-10 text-center text-[13px] text-muted"><CalendarClock size={22} strokeWidth={1.5} />{t('sc.empty')}</div> : (
+      {q.status !== 'ready' ? <LoadState q={q} /> : tasks.length === 0 ? <div className="pixel-grid hairline grid place-items-center gap-2 rounded-card px-6 py-10 text-center text-[13px] text-muted"><CalendarClock size={22} strokeWidth={1.5} />{t('sc.empty')}</div> : (
         <ul className="divide-y divide-line/[0.08]">
           {tasks.map((s) => (
             <li key={s.id} className="flex items-center gap-3 py-3">

@@ -1,14 +1,17 @@
 import { ChevronRight, FileText, Folder, FolderPlus, Trash2, Upload, Pencil, PackageOpen, X } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
+import { LazyHost, lazyRetry } from '../lib/lazy'
 import clsx from 'clsx'
 import type { FileEntry, ServerView } from '@trm/core'
 import { Button } from './ui'
 import { act } from '../lib/act'
 import { invoke, pathForFile } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 
-const CodeEditor = lazy(() => import('./CodeEditor'))
+const CodeEditor = lazyRetry(() => import('./CodeEditor'))
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 
 export function FilesTab({ server }: { server: ServerView }) {
@@ -16,13 +19,13 @@ export function FilesTab({ server }: { server: ServerView }) {
   const notify = useStore((s) => s.notify)
   const dark = document.documentElement.dataset.theme !== 'light'
   const [path, setPath] = useState('')
-  const [entries, setEntries] = useState<FileEntry[]>([])
   const [open, setOpen] = useState<{ file: string; text: string; saved: string } | null>(null)
   const [drag, setDrag] = useState(false)
   const join = (n: string) => (path ? `${path}/${n}` : n)
 
-  const load = useCallback(async () => setEntries((await act(() => invoke('files.list', { id: server.id, path }))) ?? []), [server.id, path])
-  useEffect(() => { void load() }, [load])
+  const q = useLoad(() => invoke('files.list', { id: server.id, path }), [server.id, path], 'Dateien laden')
+  const entries: FileEntry[] = q.data ?? []
+  const load = () => q.reload()
 
   const openFile = async (name: string) => {
     const f = join(name)
@@ -53,7 +56,7 @@ export function FilesTab({ server }: { server: ServerView }) {
         </div>
         <div className="min-h-0 flex-1">
           <Suspense fallback={<div className="text-[13px] text-muted">…</div>}>
-            <CodeEditor key={open.file} name={open.file} value={open.text} dark={dark} onChange={(v) => setOpen((o) => (o ? { ...o, text: v } : o))} onSave={save} />
+            <LazyHost of={CodeEditor} key={open.file} name={open.file} value={open.text} dark={dark} onChange={(v: string) => setOpen((o) => (o ? { ...o, text: v } : o))} onSave={save} />
           </Suspense>
         </div>
       </div>
@@ -77,7 +80,7 @@ export function FilesTab({ server }: { server: ServerView }) {
           <Button variant="ghost" onClick={async () => { const p = await invoke('dialog.open', {}); if (p) void upload([p]) }}><Upload size={14} />{t('fi.upload')}</Button>
         </div>
       </div>
-      {entries.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('fi.empty')}</div> : (
+      {q.status !== 'ready' ? <LoadState q={q} /> : entries.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('fi.empty')}</div> : (
         <ul className="divide-y divide-line/[0.08]">
           {entries.map((e) => (
             <li key={e.name} className="group flex items-center gap-3 py-2">

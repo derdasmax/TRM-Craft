@@ -1,6 +1,6 @@
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Onboarding } from './components/Onboarding'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
@@ -10,10 +10,10 @@ import { Dashboard } from './pages/Dashboard'
 import { UpdatesPage } from './pages/Updates'
 import { Settings } from './pages/Settings'
 import { ServerPage } from './pages/ServerPage'
-import { Suspense } from 'react'
-import { lazyNamed } from './lib/lazy'
-const Wizard = lazyNamed(() => import('./components/Wizard'), 'Wizard')
-const CommandPalette = lazyNamed(() => import('./components/CommandPalette'), 'CommandPalette')
+import { Wizard } from './components/Wizard'
+import { CommandPalette } from './components/CommandPalette'
+import { ErrorState, Skeleton } from './components/LoadState'
+import { useBlankGuard } from './lib/blankGuard'
 import { captureFlickerReport } from './lib/flickerReport'
 import { invoke } from './lib/bridge'
 import { RenderDebugOverlay } from './lib/renderDebug'
@@ -35,6 +35,17 @@ function useTheme() {
   useEffect(() => { document.documentElement.dataset.calm = calmMode ? '1' : '0' }, [calmMode])
 }
 
+/** Wird gezeigt, solange die App startet. Nie ein leeres Fenster: Nach spätestens 10 s steht hier Inhalt oder ein Fehler. */
+function BootScreen() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-6 p-10" data-boot>
+      <div className="font-display text-[22px] font-semibold tracking-tight">TRM-Craft</div>
+      <div className="w-full max-w-sm"><Skeleton rows={3} /></div>
+      <p className="text-[13px] text-muted">Wird gestartet …</p>
+    </div>
+  )
+}
+
 export default function App() {
   const ready = useStore((s) => s.ready)
   const init = useStore((s) => s.init)
@@ -42,6 +53,13 @@ export default function App() {
   const tab = useStore((s) => s.serverTab)
   const wizardOpen = useStore((s) => s.wizardOpen)
   const toast = useStore((s) => s.toast)
+  const bootError = useStore((s) => s.bootError)
+  const loadCore = useStore((s) => s.loadCore)
+  // Wächter: Bleibt eine Seite leer, wird sie einmal neu aufgebaut und sonst als Fehler angezeigt.
+  const [pageKey, setPageKey] = useState(0)
+  const [blank, setBlank] = useState<string | null>(null)
+  useEffect(() => { setBlank(null) }, [page, tab])
+  useBlankGuard(`${page}:${tab}`, ready, (stage, why) => { if (stage === 'retry') setPageKey((k) => k + 1); else setBlank(why) })
   const onboardingDone = useStore((s) => s.settings.onboardingDone)
   useEffect(() => { void init() }, [init])
   const paletteOpen = useStore((s) => s.paletteOpen)
@@ -67,33 +85,34 @@ export default function App() {
   useTheme()
   // Meldet dem Hauptprozess, dass die Oberfläche steht. Erst dann blendet er das Fenster ein (kein leerer Frame beim Start).
   useEffect(() => {
-    if (!ready) return
     const id = requestAnimationFrame(() => requestAnimationFrame(() => void invoke('window.uiReady').catch(() => {})))
     return () => cancelAnimationFrame(id)
-  }, [ready])
-  if (!ready) return null
+  }, [])
+  if (!ready) return <BootScreen />
   return (
     // reducedMotion="user": Bewegung entfällt bei aktivierter Systemeinstellung
     <MotionConfig reducedMotion="user">
       <div className="flex h-full flex-col">
-        <TitleBar />
+        <ErrorBoundary variant="inline" fallback={<header className="drag h-10 shrink-0" />}><TitleBar /></ErrorBoundary>
         <div className="flex min-h-0 flex-1">
-          <Sidebar />
+          <ErrorBoundary variant="inline" fallback={<nav className="w-[220px] shrink-0" />}><Sidebar /></ErrorBoundary>
           <main className="min-w-0 flex-1 overflow-y-auto">
-            {/* Nur Einblenden, kein Ausblenden: Eine Ausblende-Animation, die hängen bleibt, ließ die alte Seite stehen. */}
-            <motion.div key={page} data-page={page} data-tab={page === 'server' ? tab : undefined} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>
+            {/* Seitenübergang per CSS (.page-in): Er kann den Inhalt höchstens 180 ms verzögern und nie unsichtbar hängen lassen. */}
+            <div key={`${page}:${pageKey}`} data-page={page} data-tab={page === 'server' ? tab : undefined} className="page-in min-h-full">
+              {bootError && (page === 'dashboard' || page === 'server') && <div className="px-8 pt-8"><ErrorState title="Die Serverliste konnte nicht geladen werden" message={bootError} onRetry={() => void loadCore()} /></div>}
               <ErrorBoundary variant="page" resetKey={`${page}:${tab}`}>
-                {page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : <Settings />}
+                {blank ? <div className="p-10"><ErrorState title="Diese Seite ist leer geblieben" message={`Die Seite konnte nicht angezeigt werden (${blank}). Die Ursache steht im Protokoll (Einstellungen → Protokolle öffnen).`} onRetry={() => { setBlank(null); setPageKey((k) => k + 1) }} /></div>
+                  : page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : <Settings />}
               </ErrorBoundary>
-            </motion.div>
+            </div>
           </main>
         </div>
         <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>
         <RenderDebugOverlay />
         {onboardingDone && <UpdateDialog />}
         {onboardingDone && <WelcomeDialog />}
-        <Suspense fallback={null}><ErrorBoundary onClose={() => useStore.getState().setWizard(false)}><AnimatePresence>{wizardOpen && <Wizard />}</AnimatePresence></ErrorBoundary>
-        {paletteOpen && <CommandPalette />}</Suspense>
+        <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}><AnimatePresence>{wizardOpen && <Wizard />}</AnimatePresence></ErrorBoundary>
+        <ErrorBoundary onClose={() => useStore.getState().setPalette(false)}>{paletteOpen && <CommandPalette />}</ErrorBoundary>
         <AnimatePresence>
           {toast && (
             <motion.div key={toast} role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }} className="glass fixed bottom-6 left-1/2 z-50 max-w-md -translate-x-1/2 rounded-ctl px-4 py-3 text-[13px]">{toast}</motion.div>

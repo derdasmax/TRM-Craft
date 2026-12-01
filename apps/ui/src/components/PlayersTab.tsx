@@ -5,6 +5,8 @@ import type { PlayerAction, PlayerEntry, ServerView } from '@trm/core'
 import { Button } from './ui'
 import { act, formatUptime } from '../lib/act'
 import { invoke } from '../lib/bridge'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 import { useT } from '../lib/i18n'
 
 const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50 disabled:opacity-50'
@@ -22,7 +24,6 @@ function ActionBtn({ icon: I, label, disabled, onClick }: { icon: typeof Ban; la
 
 export function PlayersTab({ server }: { server: ServerView }) {
   const t = useT()
-  const [list, setList] = useState<PlayerEntry[]>([])
   const [target, setTarget] = useState('')
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -30,13 +31,14 @@ export function PlayersTab({ server }: { server: ServerView }) {
   const [tpTo, setTpTo] = useState('')
   const live = server.status === 'running'
 
+  const q = useLoad(() => invoke('players.list', server.id), [server.id, server.players.length], 'Spielerliste laden')
+  const list: PlayerEntry[] = q.data ?? []
+  // Alle 5 s aktualisieren, solange die Liste da ist (nicht im Fehlerzustand, damit „Erneut versuchen“ nicht flackert).
   useEffect(() => {
-    let alive = true
-    const load = async () => { const r = await invoke('players.list', server.id).catch(() => []); if (alive) setList(r) }
-    void load()
-    const i = setInterval(load, 5000)
-    return () => { alive = false; clearInterval(i) }
-  }, [server.id, server.players.length])
+    if (q.status !== 'ready') return
+    const i = setInterval(q.reload, 5000)
+    return () => clearInterval(i)
+  }, [q.status, q.reload])
 
   const run = (action: PlayerAction, name: string, arg?: string) => act(() => invoke('players.action', { id: server.id, action, name, arg }))
   return (
@@ -69,7 +71,7 @@ export function PlayersTab({ server }: { server: ServerView }) {
         </form>
       </section>
 
-      {list.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('pl.empty')}</div> : (
+      {q.status !== 'ready' ? <LoadState q={q} /> : list.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('pl.empty')}</div> : (
         <ul className="divide-y divide-line/[0.08]">
           {list.map((p) => (
             <li key={p.name}>

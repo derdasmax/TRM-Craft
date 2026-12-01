@@ -11,7 +11,10 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "node e2e/navigation.e2e.mjs"
+    "e2e": "node e2e/navigation.e2e.mjs && node e2e/blank.e2e.mjs && node e2e/blank.faults.e2e.mjs",
+    "e2e:faults": "node e2e/blank.faults.e2e.mjs",
+    "e2e:nav": "node e2e/navigation.e2e.mjs",
+    "e2e:blank": "node e2e/blank.e2e.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"

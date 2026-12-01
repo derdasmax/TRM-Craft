@@ -1,6 +1,5 @@
-import { motion } from 'framer-motion'
 import { ArrowLeft, Trash2, TriangleAlert } from 'lucide-react'
-import { Suspense, useEffect, useState } from 'react'
+import { useState } from 'react'
 import clsx from 'clsx'
 import { extensionKind, type ServerView } from '@trm/core'
 import { Console } from '../components/Console'
@@ -8,16 +7,15 @@ import { ErrorBoundary } from '../components/ErrorBoundary'
 import { IconRow, LimitsSection, NotifySection, PropertiesForm, SoftwareSection } from '../components/ServerExtras'
 import { LOADER_INFO } from '@trm/core'
 import { supportsMods } from '../lib/ext'
-import { lazyNamed } from '../lib/lazy'
-const BackupsTab = lazyNamed(() => import('../components/BackupsTab'), 'BackupsTab')
-const FilesTab = lazyNamed(() => import('../components/FilesTab'), 'FilesTab')
-const NetworkTab = lazyNamed(() => import('../components/NetworkTab'), 'NetworkTab')
-const NetworkGlobal = lazyNamed(() => import('../components/NetworkGlobal'), 'NetworkGlobal')
-const PerfTab = lazyNamed(() => import('../components/PerfTab'), 'PerfTab')
-const PlayersTab = lazyNamed(() => import('../components/PlayersTab'), 'PlayersTab')
-const SchedulesTab = lazyNamed(() => import('../components/SchedulesTab'), 'SchedulesTab')
-const WorldsTab = lazyNamed(() => import('../components/WorldsTab'), 'WorldsTab')
-const ModsTab = lazyNamed(() => import('../components/ModsTab'), 'ModsTab')
+import { BackupsTab } from '../components/BackupsTab'
+import { FilesTab } from '../components/FilesTab'
+import { NetworkTab } from '../components/NetworkTab'
+import { NetworkGlobal } from '../components/NetworkGlobal'
+import { PerfTab } from '../components/PerfTab'
+import { PlayersTab } from '../components/PlayersTab'
+import { SchedulesTab } from '../components/SchedulesTab'
+import { WorldsTab } from '../components/WorldsTab'
+import { ModsTab } from '../components/ModsTab'
 import { NoServer } from '../components/NoServer'
 import { ServerActions } from '../components/ServerActions'
 import { StatusPill } from '../components/StatusPill'
@@ -91,7 +89,7 @@ export function ServerPage() {
   const tab = useStore((x) => x.serverTab)
   const setTab = useStore((x) => x.setServerTab)
   // Ohne Server: schöner leerer Zustand statt stillem Rückfall auf das Dashboard.
-  if (!s) return <Suspense fallback={null}>{tab === 'network' ? <NetworkGlobal /> : <NoServer tab={tab} />}</Suspense>
+  if (!s) return tab === 'network' ? <NetworkGlobal /> : <NoServer tab={tab} />
   return (
     <div className="flex h-full flex-col p-8">
       <div className="mb-4 flex items-center gap-3">
@@ -113,10 +111,10 @@ export function ServerPage() {
         <ServerActions s={s} />
       </div>
       {s.status === 'crashed' && s.lastCrash && (
-        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mb-4 flex gap-3 rounded-card bg-danger/10 p-4 text-[13px]" role="alert">
+        <div className="page-in mb-4 flex gap-3 rounded-card bg-danger/10 p-4 text-[13px]" role="alert">
           <TriangleAlert size={18} className="mt-0.5 shrink-0 text-danger" strokeWidth={1.75} />
           <div><div className="font-semibold text-danger">{t('srv.crash')}</div><div className="mt-0.5">{s.lastCrash.message}</div>{s.lastCrash.hint && <div className="mt-0.5 text-muted">{s.lastCrash.hint}</div>}</div>
-        </motion.div>
+        </div>
       )}
       <div className="mb-4 max-w-full overflow-x-auto pb-1">
         <Segmented id="srvtab" value={tab} onChange={setTab} options={[
@@ -132,7 +130,7 @@ export function ServerPage() {
           { value: 'settings' as const, label: t('srv.tab.settings') },
         ]} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto"><ErrorBoundary variant="page" resetKey={`${s.id}:${tab}`}><Suspense fallback={null}>{tab === 'console' ? <Console server={s} />
+      <div className="min-h-0 flex-1 overflow-y-auto"><ErrorBoundary variant="page" resetKey={`${s.id}:${tab}`}>{tab === 'console' ? <Console server={s} />
           : tab === 'players' ? <PlayersTab key={s.id} server={s} />
           : tab === 'files' ? <FilesTab key={s.id} server={s} />
           : tab === 'worlds' ? <WorldsTab key={s.id} server={s} />
@@ -140,7 +138,7 @@ export function ServerPage() {
           : tab === 'schedules' ? <SchedulesTab key={s.id} server={s} />
           : tab === 'perf' ? <PerfTab key={s.id} server={s} />
           : tab === 'network' ? <NetworkTab key={s.id} server={s} />
-          : tab === 'mods' ? <ModsTab key={s.id} server={s} /> : <SettingsTab key={s.id} s={s} />}</Suspense></ErrorBoundary></div>
+          : tab === 'mods' ? <ModsTab key={s.id} server={s} /> : <SettingsTab key={s.id} s={s} />}</ErrorBoundary></div>
     </div>
   )
 }

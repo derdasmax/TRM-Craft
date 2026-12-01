@@ -59,12 +59,40 @@ function browserBridge(): TrmBridge {
   }
 }
 
-const bridge: TrmBridge = window.trm ?? browserBridge()
+/**
+ * Im Programm (Electron) gibt es immer `window.trm`. Fehlt es dort, ist der Preload-Teil nicht geladen worden. Dann nicht
+ * stillschweigend die Browser-Attrappe nehmen (sie täuscht „keine Server“ vor), sondern laut scheitern.
+ */
+const inElectron = typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent)
+export const bridgeMissing = inElectron && !window.trm
+const bridge: TrmBridge = window.trm ?? (bridgeMissing ? { invoke: () => Promise.reject(new Error('Die Verbindung zum Programm fehlt (Preload nicht geladen).')), on: () => () => {} } : browserBridge())
 export const isElectron = !!window.trm
 export const pathForFile = (f: File): string | null => bridge.pathForFile?.(f) || null
 
+/**
+ * Lesende Befehle bekommen ein Zeitlimit. Antwortet der Hauptprozess nicht, endet der Aufruf mit einem Fehler,
+ * statt dass eine Seite ewig im Ladezustand bleibt. Aktionen (Installieren, Sichern, Dialoge …) laufen ohne Limit.
+ */
+const TIMEOUT_MS: Record<string, number> = {
+  'app.info': 10_000, 'settings.get': 10_000, 'updater.getState': 10_000, 'servers.list': 10_000, 'system.memory': 10_000,
+  'servers.logs': 10_000, 'servers.properties.get': 10_000, 'servers.getIcon': 10_000, 'mods.installed': 10_000, 'players.list': 10_000,
+  'files.list': 10_000, 'worlds.list': 10_000, 'backups.list': 10_000, 'schedules.list': 10_000, 'stats.history': 10_000,
+  'net.join': 10_000, 'net.firewall.status': 15_000, 'net.domain.get': 10_000, 'net.tunnel.state': 10_000, 'secrets.has': 10_000,
+  'remote.status': 10_000, 'remote.devices': 10_000, 'remote.uploads': 10_000, 'java.list': 10_000,
+  // Diese brauchen das Netzwerk und dürfen länger dauern.
+  'net.info': 20_000, 'net.upnp.status': 20_000, 'versions.list': 25_000, 'updater.releases': 25_000, 'servers.softwareStatus': 25_000,
+}
 export function invoke<K extends CommandName>(command: K, ...args: CommandArgs<K> extends void ? [] : [CommandArgs<K>]): Promise<CommandResult<K>> {
-  return bridge.invoke(command, args[0]) as Promise<CommandResult<K>>
+  const p = bridge.invoke(command, args[0]) as Promise<CommandResult<K>>
+  const ms = TIMEOUT_MS[command]
+  if (!ms) return p
+  return new Promise<CommandResult<K>>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      console.error(`IPC-Zeitüberschreitung: ${command} nach ${ms} ms`)
+      reject(new Error(`Zeitüberschreitung nach ${Math.round(ms / 1000)} Sekunden („${command}“). Die App antwortet nicht.`))
+    }, ms)
+    p.then((v) => { clearTimeout(timer); resolve(v) }, (e) => { clearTimeout(timer); reject(e) })
+  })
 }
 export function onEvent<K extends EventName>(event: K, cb: (payload: AppEvents[K]) => void): () => void {
   return bridge.on(event, cb as (p: unknown) => void)

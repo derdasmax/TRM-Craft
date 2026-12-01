@@ -28,7 +28,7 @@ export function NoServer({ tab }: { tab: ServerTab }) {
   return (
     <div className="mx-auto max-w-3xl p-8" data-empty="server">
       <h1 className="mb-6 font-display text-[28px] font-semibold tracking-tight">{t(m.title)}</h1>
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="pixel-grid hairline grid place-items-center rounded-card px-6 py-16 text-center">
+      <div className="page-in pixel-grid hairline grid place-items-center rounded-card px-6 py-16 text-center">
         <div className="max-w-sm">
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-ctl bg-accent/10 text-accent"><Icon size={22} strokeWidth={1.5} /></div>
           <h2 className="font-display text-[17px] font-semibold">{t('ns.title')}</h2>
@@ -38,7 +38,7 @@ export function NoServer({ tab }: { tab: ServerTab }) {
             <Button variant="ghost" onClick={() => setPage('dashboard')}>{t('ns.dashboard')}</Button>
           </div>
         </div>
-      </motion.div>
+      </div>
     </div>
   )
 }

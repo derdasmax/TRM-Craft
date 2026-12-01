@@ -2,9 +2,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Copy, FolderInput, Package, Plus, QrCode as QrIcon, Search, Server } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { JoinInfo } from '@trm/core'
-import { lazyNamed } from '../lib/lazy'
-const ImportDialog = lazyNamed(() => import('../components/ImportDialog'), 'ImportDialog')
-const ModpackDialog = lazyNamed(() => import('../components/ModpackDialog'), 'ModpackDialog')
+import { ImportDialog } from '../components/ImportDialog'
+import { ModpackDialog } from '../components/ModpackDialog'
 import { Button } from '../components/ui'
 import { Console } from '../components/Console'
 import { Counter } from '../components/Counter'
@@ -19,10 +18,10 @@ const EASE = [0.23, 1, 0.32, 1] as const
 
 function Kpi({ label, children, tone, delay }: { label: string; children: React.ReactNode; tone?: 'accent'; delay: number }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.3, ease: EASE }} className="hairline rounded-card bg-surface p-4">
+    <div className="page-in hairline rounded-card bg-surface p-4">
       <div className="text-[12px] text-muted">{label}</div>
       <div className={`mt-1.5 font-display text-[30px] font-semibold leading-none tabular-nums ${tone === 'accent' ? 'text-accent' : ''}`}>{children}</div>
-    </motion.div>
+    </div>
   )
 }
 
@@ -121,14 +120,14 @@ export function Dashboard() {
       </div>
 
       {stopped ? (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12, duration: 0.3, ease: EASE }} className="pixel-grid hairline grid place-items-center rounded-card px-6 py-16 text-center">
+        <div className="page-in pixel-grid hairline grid place-items-center rounded-card px-6 py-16 text-center">
           <div className="max-w-sm">
             <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-ctl bg-accent/10 text-accent"><Server size={22} strokeWidth={1.5} /></div>
             <h2 className="font-display text-[17px] font-semibold">{t('dash.empty.title')}</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted">{t('dash.empty.body')}</p>
             <Button className="mt-5" onClick={() => setWizard(true)}><Plus size={15} strokeWidth={2} />{t('srv.new')}</Button>
           </div>
-        </motion.div>
+        </div>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

@@ -41,12 +41,16 @@ interface State {
   notify: (msg: string) => void
   update: (patch: DeepPartial<Settings>) => Promise<void>
   init: () => Promise<void>
+  /** Lädt Einstellungen, App-Info, Update-Stand und Serverliste. Jeder Teil darf einzeln scheitern, die Oberfläche startet trotzdem. */
+  loadCore: () => Promise<void>
+  bootError: string | null
 }
 
 let initStarted = false
 
 export const useStore = create<State>((set, get) => ({
   ready: false,
+  bootError: null,
   settings: defaultSettings,
   info: null,
   updater: null,
@@ -88,12 +92,29 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ settings: mergeSettings(s.settings, patch) }))
     set({ settings: await invoke('settings.update', patch) })
   },
+  loadCore: async () => {
+    const errors: string[] = []
+    // Jeder Aufruf hat ein Zeitlimit (siehe bridge.ts) und fällt bei Fehlern auf einen sicheren Wert zurück.
+    const take = async <T,>(name: string, fn: () => Promise<T>): Promise<T | undefined> => {
+      try { return await fn() } catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); return undefined }
+    }
+    const [settings, info, updater, list] = await Promise.all([take('Einstellungen', () => invoke('settings.get')), take('App-Info', () => invoke('app.info')), take('Update-Stand', () => invoke('updater.getState')), take('Serverliste', () => invoke('servers.list'))])
+    if (errors.length) console.error(`Start: ${errors.join(' | ')}`)
+    set((s) => ({
+      settings: settings ?? s.settings,
+      info: info ?? s.info,
+      updater: updater ?? s.updater,
+      servers: list ? Object.fromEntries(list.map((v) => [v.id, v])) : s.servers,
+      // Ohne Serverliste wissen wir nicht, ob es Server gibt: Fehler zeigen statt „Noch kein Server“ zu behaupten.
+      bootError: list ? null : errors.join('\n'),
+      ready: true,
+    }))
+  },
   init: async () => {
     // Nur einmal: Ein zweiter Aufruf (z. B. React-StrictMode im Entwicklungsmodus) würde jeden Event-Listener doppelt anlegen.
     if (initStarted) return
     initStarted = true
-    const [settings, info, updater, list] = await Promise.all([invoke('settings.get'), invoke('app.info'), invoke('updater.getState'), invoke('servers.list')])
-    set({ settings, info, updater, servers: Object.fromEntries(list.map((s) => [s.id, s])), ready: true })
+    void get().loadCore()
     onEvent('settings.changed', (s) => set({ settings: s }))
     onEvent('updater.state', (u) => set({ updater: u }))
     onEvent('servers.status', (v) => set((s) => ({ servers: { ...s.servers, [v.id]: v } })))

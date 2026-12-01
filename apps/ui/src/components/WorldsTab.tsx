@@ -5,6 +5,8 @@ import { Button } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 
 const gb = (n: number) => (n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : `${(n / 1048576).toFixed(1)} MB`)
@@ -12,10 +14,10 @@ const gb = (n: number) => (n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` 
 export function WorldsTab({ server }: { server: ServerView }) {
   const t = useT()
   const notify = useStore((s) => s.notify)
-  const [worlds, setWorlds] = useState<WorldInfo[]>([])
   const stopped = server.status === 'stopped' || server.status === 'crashed'
-  const load = useCallback(async () => setWorlds((await act(() => invoke('worlds.list', server.id))) ?? []), [server.id])
-  useEffect(() => { void load() }, [load])
+  const q = useLoad(() => invoke('worlds.list', server.id), [server.id], 'Welten laden')
+  const worlds: WorldInfo[] = q.data ?? []
+  const load = () => q.reload()
   const done = async (fn: () => Promise<unknown>, msg = t('wo.done')) => { if ((await act(async () => { await fn(); return true })) ) { notify(msg); void load() } }
   const canMap = ['paper', 'purpur', 'spigot', 'folia', 'fabric', 'forge', 'neoforge', 'quilt'].includes(server.loader)
 
@@ -26,7 +28,7 @@ export function WorldsTab({ server }: { server: ServerView }) {
         <div className="mb-3 flex justify-end">
           <Button variant="ghost" disabled={!stopped} onClick={async () => { const p = await invoke('dialog.open', { filters: [{ name: 'ZIP', extensions: ['zip'] }] }); if (p) void done(() => invoke('worlds.import', { id: server.id, zipPath: p })) }}><Upload size={14} />{t('wo.import')}</Button>
         </div>
-        {worlds.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('wo.empty')}</div> : (
+        {q.status !== 'ready' ? <LoadState q={q} /> : worlds.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('wo.empty')}</div> : (
           <ul className="divide-y divide-line/[0.08]">
             {worlds.map((w) => (
               <li key={w.name} className="flex flex-wrap items-center gap-3 py-3">

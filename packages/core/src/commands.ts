@@ -26,6 +26,8 @@ export interface CommandMap {
   'app.info': { args: void; result: AppInfo }
   'app.relaunch': { args: void; result: void }
   'debug.report': { args: void; result: Record<string, unknown> }
+  'app.log': { args: { level: 'info' | 'warn' | 'error'; msg: string }; result: void }
+  'app.openLogs': { args: void; result: void }
   'settings.get': { args: void; result: Settings }
   'settings.update': { args: DeepPartial<Settings>; result: Settings }
   'window.uiReady': { args: void; result: void }
@@ -150,6 +152,8 @@ export const commandRoles: Record<CommandName, Role> = {
   'app.info': 'viewer',
   'app.relaunch': 'owner',
   'debug.report': 'owner',
+  'app.log': 'owner',
+  'app.openLogs': 'owner',
   'settings.get': 'viewer',
   'settings.update': 'admin',
   'window.uiReady': 'owner',

@@ -10,6 +10,8 @@ import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
+import { LoadState } from './LoadState'
+import { useLoad } from '../lib/load'
 
 const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
 export const Card = ({ icon: I, title, children, className }: { icon: typeof Globe; title: string; children: React.ReactNode; className?: string }) => (
@@ -50,14 +52,20 @@ export function NetworkTab({ server }: { server: ServerView }) {
   const [hasToken, setHasToken] = useState(false)
   const [token, setToken] = useState('')
 
+  const [boot, setBoot] = useState<{ status: 'loading' | 'ready' | 'error'; error?: string }>({ status: 'loading' })
   const loadAll = useCallback(async () => {
-    setInfo((await act(() => invoke('net.info'))) ?? null)
-    setJoin((await act(() => invoke('net.join', server.id))) ?? {})
-    setDomain(await invoke('net.domain.get', server.id).catch(() => null))
-    setFw((await act(() => invoke('net.firewall.status', server.id))) ?? null)
-    setHasToken(await invoke('secrets.has', 'cloudflare').catch(() => false))
+    // Alles gleichzeitig, jeder Aufruf mit Zeitlimit. Ohne die Netzwerk-Infos zeigt der Reiter einen Fehler mit „Erneut versuchen“.
+    const [i, j, d, f, tk] = await Promise.allSettled([invoke('net.info'), invoke('net.join', server.id), invoke('net.domain.get', server.id), invoke('net.firewall.status', server.id), invoke('secrets.has', 'cloudflare')])
+    if (i.status === 'rejected') { setBoot({ status: 'error', error: i.reason instanceof Error ? i.reason.message : String(i.reason) }); return }
+    setInfo(i.value)
+    setJoin(j.status === 'fulfilled' ? j.value : {})
+    setDomain(d.status === 'fulfilled' ? d.value : null)
+    setFw(f.status === 'fulfilled' ? f.value : null)
+    setHasToken(tk.status === 'fulfilled' ? tk.value : false)
+    setBoot({ status: 'ready' })
   }, [server.id])
-  useEffect(() => { void loadAll() }, [loadAll])
+  useEffect(() => { setBoot({ status: 'loading' }); void loadAll() }, [loadAll])
+  const bootQ = { status: boot.status, data: undefined, error: boot.error, reload: () => { setBoot({ status: 'loading' }); void loadAll() } }
   useEffect(() => { invoke('net.upnp.status').then(setUpnp).catch(() => setUpnp({ available: false, mapped: [] })) }, [])
 
   const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
@@ -74,6 +82,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
   const mine = upnp?.mapped.some((m) => m.port === server.port)
 
   const reachOk = reach?.some((r) => r.online)
+  if (boot.status !== 'ready') return <LoadState q={bootQ} />
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="grid gap-4 sm:grid-cols-3 lg:col-span-3">
