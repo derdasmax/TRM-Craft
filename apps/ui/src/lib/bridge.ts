@@ -38,6 +38,8 @@ function browserBridge(): TrmBridge {
         case 'net.join': return {}
         case 'net.domain.get': return null
         case 'net.tunnel.state': return { status: 'stopped', lines: [] }
+        case 'sftp.status': return { enabled: false, running: false, port: 2022, access: 'local', connections: [], users: [], addresses: [], tailscale: { installed: false, running: false, ips: [] } }
+        case 'sftp.audit': return []
         case 'remote.status': return { enabled: false, listening: false, mode: 'tunnel', port: 47821, tunnel: { phase: 'none', serviceInstalled: false, lines: [] }, devices: 0, sessions: [] }
         case 'updater.releases': return [{ version: '0.1.6', date: new Date().toISOString(), notes: '### Neu\n- Update-Center', prerelease: false, current: true }, { version: '0.1.5', date: new Date(Date.now() - 864e5 * 2).toISOString(), notes: '### Fehlerbehebungen\n- Java-Download', prerelease: false, current: false }]
         case 'java.list': return [{ major: 21, path: 'C:\\Users\\Max\\AppData\\Local\\TRM-Craft\\runtimes\\java-21\\bin\\java.exe' }]
@@ -77,7 +79,7 @@ const TIMEOUT_MS: Record<string, number> = {
   'app.info': 10_000, 'settings.get': 10_000, 'updater.getState': 10_000, 'servers.list': 10_000, 'system.memory': 10_000,
   'servers.logs': 10_000, 'servers.properties.get': 10_000, 'servers.getIcon': 10_000, 'mods.installed': 10_000, 'players.list': 10_000,
   'files.list': 10_000, 'worlds.list': 10_000, 'backups.list': 10_000, 'schedules.list': 10_000, 'stats.history': 10_000,
-  'net.join': 10_000, 'net.firewall.status': 15_000, 'net.domain.get': 10_000, 'net.tunnel.state': 10_000, 'secrets.has': 10_000,
+  'net.join': 10_000, 'sftp.status': 15_000, 'sftp.audit': 10_000, 'sftp.tailscale': 15_000, 'net.firewall.status': 15_000, 'net.domain.get': 10_000, 'net.tunnel.state': 10_000, 'secrets.has': 10_000,
   'remote.status': 10_000, 'remote.devices': 10_000, 'remote.uploads': 10_000, 'java.list': 10_000,
   // Diese brauchen das Netzwerk und dürfen länger dauern.
   'net.info': 20_000, 'net.upnp.status': 20_000, 'versions.list': 25_000, 'updater.releases': 25_000, 'servers.softwareStatus': 25_000,

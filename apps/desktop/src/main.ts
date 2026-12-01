@@ -18,6 +18,7 @@ import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
 import { join } from 'node:path'
 import { SecretStore } from './secrets'
+import { SftpHost } from './sftp-host'
 import { logDir, writeLog } from './logger'
 
 const DEV_URL = process.env.TRM_DEV_URL
@@ -35,6 +36,7 @@ let remote: RemoteHost
 let stopUsage: (() => void) | null = null
 const eventPrev = new Map<string, { status: ServerView['status']; players: string[] }>()
 let tunnel: PlayitTunnel
+let sftp: SftpHost
 const upnp = new UpnpClient()
 let upnpReady = false
 const firewall = new Firewall()
@@ -122,9 +124,11 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'settings.get': () => settings.get(),
   'settings.update': (patch) => {
     const before = JSON.stringify(settings.get().remote)
+    const beforeSftp = JSON.stringify(settings.get().sftp)
     const next = settings.update(patch)
     updater?.applySettings()
     if (remote && JSON.stringify(next.remote) !== before) void remote.apply()
+    if (sftp && JSON.stringify(next.sftp) !== beforeSftp) void sftp.apply()
     emit('settings.changed', next)
     return next
   },
@@ -162,8 +166,34 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     if (mapped.has(id)) await upnp.deleteMapping(mapped.get(id)![0]!.port, 'TCP').catch(() => {})
     notifier.forget(id)
     secrets.delete(`discord:${id}`)
+    sftp.dropServer(id)
   },
   'servers.command': ({ id, command }) => servers.command(id, command),
+  'sftp.status': () => sftp.status(),
+  'sftp.setEnabled': async (enabled) => { const n = settings.update({ sftp: { enabled } }); emit('settings.changed', n); await sftp.apply(); return sftp.status() },
+  'sftp.setPort': async (port) => {
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Der Port muss zwischen 1024 und 65535 liegen.')
+    const n = settings.update({ sftp: { port } }); emit('settings.changed', n); await sftp.apply(); return sftp.status()
+  },
+  'sftp.setAccess': async (access) => { sftp.setAccess(access); emit('settings.changed', settings.get()); return sftp.status() },
+  'sftp.tailscale': () => sftp.tailscale(true),
+  'sftp.users.create': async (a) => { const u = await sftp.users.create(a); sftp.pushStatus(); return u },
+  'sftp.users.update': async (a) => {
+    const { name, ...patch } = a
+    const u = await sftp.users.update(name, patch)
+    // Rechte oder Zugang geändert: laufende Verbindungen dieses Benutzers neu aufbauen lassen.
+    if (patch.grants || patch.password !== undefined || patch.enabled === false || patch.clearKeys) sftp.kick(name)
+    sftp.pushStatus(); return u
+  },
+  'sftp.users.remove': (name) => { sftp.kick(name); sftp.users.remove(name); sftp.pushStatus() },
+  'sftp.generatePassword': () => sftp.generatePassword(),
+  'sftp.audit': () => sftp.audit.recent(300),
+  'sftp.disconnect': (id) => sftp.disconnect(id),
+  // Öffnet TRM-Connect über seinen Link (trm-connect://). Gibt false zurück, wenn kein Programm dafür registriert ist.
+  'sftp.openInConnect': async ({ host, port, user }) => {
+    if (!/^[\w.:-]{1,253}$/.test(host) || !Number.isInteger(port) || !/^[a-z0-9._-]{1,32}$/.test(user)) throw new Error('Ungültige Verbindungsdaten.')
+    try { await shell.openExternal(`trm-connect://connect?protocol=sftp&host=${encodeURIComponent(host)}&port=${port}&user=${encodeURIComponent(user)}`); return true } catch { return false }
+  },
   'servers.logs': (id) => servers.logs(id),
   'servers.properties.get': (id) => servers.getProperties(id),
   'servers.properties.set': ({ id, values }) => servers.setProperties(id, values),
@@ -564,6 +594,14 @@ app.whenReady().then(async () => {
     decrypt: (d) => safeStorage.decryptString(d),
   })
   mods = new ModManager({ servers, curseKey: () => secrets.get('curseforge') })
+  sftp = new SftpHost({
+    dir: dataDir(),
+    settings: () => settings.get(),
+    patchSettings: (p) => { const n = settings.update(p); emit('settings.changed', n); return n },
+    secrets: () => secrets,
+    servers: () => servers.list().map((v) => ({ id: v.id, name: v.name, dir: servers.serverDir(v.id), status: v.status })),
+    emit: (e, p) => emit(e, p),
+  })
   remote = new RemoteHost({
     dir: dataDir(), appVersion: app.getVersion(),
     settings: () => settings.get(),
@@ -601,6 +639,7 @@ app.whenReady().then(async () => {
   servers.startMonitoring()
   ddns.start()
   void remote.apply()
+  void sftp.apply()
   scheduler.start()
   stopUsage = startUsageSampler((u) => { if (win && win.isVisible() && !win.isMinimized()) emit('system.usage', u) })
 })
@@ -613,6 +652,7 @@ app.on('before-quit', (e) => {
   servers?.stopMonitoring()
   ddns?.stop()
   void remote?.shutdown()
+  void sftp?.shutdown()
   stopUsage?.()
   tunnel?.stop()
   // Server sauber stoppen, dann endgültig beenden.

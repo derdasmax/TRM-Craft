@@ -32,11 +32,18 @@ const log = (level: 'warn' | 'error', msg: string) => { console[level === 'warn'
 export function useBlankGuard(watch: string, enabled: boolean, onBlank: (stage: 'retry' | 'failed', why: string) => void) {
   useEffect(() => {
     if (!enabled) return
+    const force = (v: Visibility) => {
+      document.querySelector<HTMLElement>('main [data-page]')?.setAttribute('data-force-visible', '')
+      log('warn', `Seite „${watch}“ war noch unsichtbar (${v.why}): sichtbar erzwungen`)
+    }
+    let t1b: ReturnType<typeof setTimeout> | undefined
     const t1 = setTimeout(() => {
       const v = checkPageVisible()
       if (v.ok || v.opacity >= 0.99) return
-      document.querySelector<HTMLElement>('main [data-page]')?.setAttribute('data-force-visible', '')
-      log('warn', `Seite „${watch}“ war nach 250 ms noch unsichtbar (${v.why}): sichtbar erzwungen`)
+      // Läuft die Einblendung noch (z. B. weil der Start den Rechner kurz auslastet), bekommt sie genau noch ihre eigene Dauer. Sonst sofort erzwingen.
+      const running = document.querySelector<HTMLElement>('main [data-page]')?.getAnimations().some((a) => a.playState === 'running')
+      if (!running) return force(v)
+      t1b = setTimeout(() => { const w = checkPageVisible(); if (!w.ok && w.opacity < 0.99) force(w) }, 220)
     }, 250)
     const t2 = setTimeout(() => {
       const v = checkPageVisible()
@@ -48,7 +55,7 @@ export function useBlankGuard(watch: string, enabled: boolean, onBlank: (stage: 
         if (!w.ok) { log('error', `Seite „${watch}“ blieb nach dem Neuaufbau leer (${w.why})`); onBlank('failed', w.why) }
       }, 1200)
     }, 1200)
-    return () => { clearTimeout(t1); clearTimeout(t2) }
+    return () => { clearTimeout(t1); clearTimeout(t2); if (t1b) clearTimeout(t1b) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watch, enabled])
 }

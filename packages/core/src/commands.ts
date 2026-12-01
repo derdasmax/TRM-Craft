@@ -1,6 +1,7 @@
 import type { DeepPartial, Settings } from './settings'
 import type { ReleaseInfo, UpdaterState } from './updater'
 import type { DeviceInfo, RemoteStatus, UploadRecord } from './remote'
+import type { SftpAccess, SftpAuditView, SftpChangeEvent, SftpGrantView, SftpStatus, SftpUserView, TailscaleInfo } from './sftp'
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
 import type { BackupInfo, FileContent, FileEntry, PlayerAction, PlayerEntry, ScheduleTask, StatsSample, WorldInfo } from './ops'
 import type { InstalledMod, ModInstallResult, ModpackInstallArgs, ModSearchArgs, ModSearchResult, ModSource, ModUpdate } from './mods'
@@ -116,6 +117,18 @@ export interface CommandMap {
   'net.domain.set': { args: { id: string; domain: string; sub: string; srv: boolean }; result: DomainConfig }
   'net.domain.remove': { args: string; result: void }
   'net.ddns.run': { args: void; result: void }
+  'sftp.status': { args: void; result: SftpStatus }
+  'sftp.setEnabled': { args: boolean; result: SftpStatus }
+  'sftp.setPort': { args: number; result: SftpStatus }
+  'sftp.setAccess': { args: SftpAccess; result: SftpStatus }
+  'sftp.tailscale': { args: void; result: TailscaleInfo }
+  'sftp.users.create': { args: { name: string; password?: string; publicKey?: string; grants: SftpGrantView[] }; result: SftpUserView }
+  'sftp.users.update': { args: { name: string; password?: string; addPublicKey?: string; clearKeys?: boolean; grants?: SftpGrantView[]; enabled?: boolean }; result: SftpUserView }
+  'sftp.users.remove': { args: string; result: void }
+  'sftp.generatePassword': { args: void; result: string }
+  'sftp.audit': { args: void; result: SftpAuditView[] }
+  'sftp.disconnect': { args: string; result: void }
+  'sftp.openInConnect': { args: { host: string; port: number; user: string }; result: boolean }
   'net.tunnel.state': { args: void; result: TunnelState }
   'net.tunnel.start': { args: void; result: void }
   'net.tunnel.stop': { args: void; result: void }
@@ -242,6 +255,18 @@ export const commandRoles: Record<CommandName, Role> = {
   'net.domain.set': 'owner',
   'net.domain.remove': 'owner',
   'net.ddns.run': 'admin',
+  'sftp.status': 'owner',
+  'sftp.setEnabled': 'owner',
+  'sftp.setPort': 'owner',
+  'sftp.setAccess': 'owner',
+  'sftp.tailscale': 'owner',
+  'sftp.users.create': 'owner',
+  'sftp.users.update': 'owner',
+  'sftp.users.remove': 'owner',
+  'sftp.generatePassword': 'owner',
+  'sftp.audit': 'owner',
+  'sftp.disconnect': 'owner',
+  'sftp.openInConnect': 'owner',
   'net.tunnel.state': 'admin',
   'net.tunnel.start': 'owner',
   'net.tunnel.stop': 'owner',
@@ -282,6 +307,8 @@ export interface AppEvents {
   'servers.progress': ProgressEvent
   'servers.stats': { id: string; sample: StatsSample }
   'net.tunnel': TunnelState
+  'sftp.status': SftpStatus
+  'sftp.change': SftpChangeEvent
   'remote.status': RemoteStatus
   'remote.upload': UploadRecord
   'system.usage': SystemUsage

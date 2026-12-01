@@ -13,6 +13,15 @@ export const SettingsSchema = z.object({
   calmMode: z.boolean().default(false),
   /** Grafikbeschleunigung der App. Bei Darstellungsfehlern probeweise aus (Neustart nötig). */
   hardwareAcceleration: z.boolean().default(true),
+  /** Eingebauter SFTP-Server. Standardmäßig aus. */
+  sftp: z
+    .object({
+      enabled: z.boolean().default(false),
+      port: z.number().int().min(1024).max(65535).default(2022),
+      /** Welche Adresse in der App angezeigt wird: nur Heimnetz, Tailscale oder playit.gg. */
+      access: z.enum(['local', 'tailscale', 'playit']).default('local'),
+    })
+    .default({}),
   updates: z
     .object({
       channel: z.enum(['stable', 'beta']).default('stable'),
@@ -78,6 +87,7 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     updates: { ...current.updates, ...(patch.updates ?? {}) },
     notifications: { ...current.notifications, ...(patch.notifications ?? {}) },
     remote: { ...current.remote, ...(patch.remote ?? {}) },
+    sftp: { ...current.sftp, ...(patch.sftp ?? {}) },
   }
   return parseSettings(merged)
 }

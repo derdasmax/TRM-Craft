@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Accent } from '@trm/core'
 import { Button, Row, Section, Segmented, Switch } from '../components/ui'
 import { RemoteSection } from '../components/RemoteSection'
+import { SftpSection } from '../components/SftpSection'
 import { invoke } from '../lib/bridge'
 import { captureFlickerReport } from '../lib/flickerReport'
 import { useStore } from '../lib/store'
@@ -103,6 +104,7 @@ export function Settings() {
 
       <Integrations />
 
+      <SftpSection />
       <RemoteSection />
 
       <Section title={t('upd.title')}>

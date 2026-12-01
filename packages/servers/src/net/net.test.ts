@@ -10,6 +10,7 @@ import { isPrivateIPv4, localIps, publicIp } from './ip'
 import { buildJoinInfo } from './join'
 import { checkReachable } from './reach'
 import { PlayitTunnel, parseClaimUrl, parseTunnelAddresses, pickPlayitAsset } from './tunnel'
+import { detectTailscale, parseTailscaleStatus } from './tailscale'
 import { assertLan, parseDescription, soapEnvelope, UpnpClient } from './upnp'
 
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status })
@@ -250,5 +251,27 @@ describe('Tunnel (playit.gg)', () => {
     expect(states.some((s) => s.claimUrl === 'https://playit.gg/claim/xyz')).toBe(true)
     expect(states.some((s) => s.status === 'running')).toBe(true)
     expect(t.state.status).toBe('stopped')
+  })
+})
+
+describe('Tailscale', () => {
+  const RUNNING = JSON.stringify({ BackendState: 'Running', Self: { TailscaleIPs: ['100.101.102.103', 'fd7a:115c:a1e0::1'], DNSName: 'mein-pc.tail1234.ts.net.' } })
+  it('liest Adresse und Namen aus der Statusausgabe', async () => {
+    const t = await detectTailscale(async () => ({ code: 0, stdout: RUNNING, stderr: '' }), 'linux')
+    expect(t).toMatchObject({ installed: true, running: true, ips: ['100.101.102.103', 'fd7a:115c:a1e0::1'], dnsName: 'mein-pc.tail1234.ts.net' })
+  })
+  it('erkennt „nicht installiert“, wenn überall ENOENT kommt', async () => {
+    expect(await detectTailscale(async () => ({ code: 1, stdout: '', stderr: '', missing: true }), 'win32')).toEqual({ installed: false, running: false, ips: [] })
+  })
+  it('sucht unter Windows auch im Programme-Ordner', async () => {
+    const tried: string[] = []
+    const t = await detectTailscale(async (cmd) => { tried.push(cmd); return cmd.startsWith('C:\\Program Files\\') ? { code: 0, stdout: RUNNING, stderr: '' } : { code: 1, stdout: '', stderr: '', missing: true } }, 'win32')
+    expect(t.running).toBe(true)
+    expect(tried).toEqual(['tailscale', 'C:\\Program Files\\Tailscale\\tailscale.exe'])
+  })
+  it('meldet „nicht angemeldet“ und „ausgeschaltet“ verständlich', () => {
+    expect(parseTailscaleStatus(JSON.stringify({ BackendState: 'NeedsLogin' }))).toMatchObject({ installed: true, running: false, error: expect.stringMatching(/nicht angemeldet/) })
+    expect(parseTailscaleStatus(JSON.stringify({ BackendState: 'Stopped', Self: { TailscaleIPs: [] } }))).toMatchObject({ running: false, error: expect.stringMatching(/ausgeschaltet/) })
+    expect(parseTailscaleStatus('kaputt')).toMatchObject({ installed: true, running: false })
   })
 })

@@ -10,6 +10,7 @@ import { useT } from '../lib/i18n'
 import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
+import { SftpServerCard } from './SftpSection'
 
 const CodeEditor = lazyRetry(() => import('./CodeEditor'))
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`)
@@ -23,7 +24,8 @@ export function FilesTab({ server }: { server: ServerView }) {
   const [drag, setDrag] = useState(false)
   const join = (n: string) => (path ? `${path}/${n}` : n)
 
-  const q = useLoad(() => invoke('files.list', { id: server.id, path }), [server.id, path], 'Dateien laden')
+  const tick = useStore((x) => x.sftpTick)
+  const q = useLoad(() => invoke('files.list', { id: server.id, path }), [server.id, path, tick], 'Dateien laden')
   const entries: FileEntry[] = q.data ?? []
   const load = () => q.reload()
 
@@ -70,6 +72,7 @@ export function FilesTab({ server }: { server: ServerView }) {
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); const p = [...e.dataTransfer.files].map((f) => pathForFile(f)).filter((x): x is string => !!x); if (p.length) void upload(p) }}
     >
+      <SftpServerCard serverId={server.id} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <nav className="flex min-w-0 items-center gap-1 text-[13px]" aria-label="Pfad">
           <button onClick={() => setPath('')} className="no-drag font-medium hover:text-accent">{t('fi.root')}</button>

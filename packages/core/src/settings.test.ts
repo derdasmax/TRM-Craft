@@ -45,3 +45,15 @@ describe('roles', () => {
     expect(roleAllows('admin', 'shell.openExternal')).toBe(false)
   })
 })
+
+describe('SFTP-Einstellungen', () => {
+  it('ist standardmäßig aus, Port 2022, Zugang nur Heimnetz', () => {
+    expect(defaultSettings.sftp).toEqual({ enabled: false, port: 2022, access: 'local' })
+  })
+  it('ein Teil-Update verändert die übrigen SFTP-Werte nicht', () => {
+    const a = mergeSettings(defaultSettings, { sftp: { enabled: true } })
+    const b = mergeSettings(a, { sftp: { port: 2300 } })
+    expect(b.sftp).toEqual({ enabled: true, port: 2300, access: 'local' })
+    expect(mergeSettings(b, { sftp: { access: 'tailscale' } }).sftp).toEqual({ enabled: true, port: 2300, access: 'tailscale' })
+  })
+})

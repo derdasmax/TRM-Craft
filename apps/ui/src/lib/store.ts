@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { defaultSettings, mergeSettings, type AppInfo, type DeepPartial, type ProgressEvent, type ServerView, type Settings, type StatsSample, type TunnelState, type RemoteStatus, type DeviceInfo, type SystemUsage, type UploadRecord, type UpdaterState } from '@trm/core'
+import { defaultSettings, mergeSettings, type AppInfo, type DeepPartial, type ProgressEvent, type ServerView, type Settings, type StatsSample, type TunnelState, type RemoteStatus, type DeviceInfo, type SystemUsage, type UploadRecord, type UpdaterState, type SftpStatus } from '@trm/core'
 import { invoke, onEvent } from './bridge'
 
 const LOG_CAP = 1500
@@ -18,6 +18,10 @@ interface State {
   progress: Record<string, ProgressEvent>
   stats: Record<string, StatsSample[]>
   tunnel: TunnelState
+  /** Zustand des SFTP-Servers (null, bis er geladen ist). */
+  sftp: SftpStatus | null
+  /** Zählt hoch, wenn per SFTP Dateien geändert wurden: Mod- und Dateilisten laden dann neu. */
+  sftpTick: number
   remote: RemoteStatus | null
   devices: DeviceInfo[]
   usage: SystemUsage | null
@@ -60,6 +64,8 @@ export const useStore = create<State>((set, get) => ({
   progress: {},
   stats: {},
   tunnel: { status: 'stopped', lines: [] },
+  sftp: null,
+  sftpTick: 0,
   remote: null,
   devices: [],
   usage: null,
@@ -149,6 +155,27 @@ export const useStore = create<State>((set, get) => ({
     })
     onEvent('servers.stats', ({ id, sample }) => set((s) => ({ stats: { ...s.stats, [id]: [...(s.stats[id] ?? []).slice(-359), sample] } })))
     onEvent('net.tunnel', (tunnel) => set({ tunnel }))
+    onEvent('sftp.status', (sftp) => set({ sftp }))
+    invoke('sftp.status').then((sftp) => set({ sftp })).catch(() => {})
+    // Dateien per SFTP geändert: Listen neu laden, Mods melden, bei laufendem Server nach einem Neustart fragen (gesammelt, höchstens einmal je Server).
+    const changes = new Map<string, { name: string; files: Set<string>; mods: boolean; timer: ReturnType<typeof setTimeout> }>()
+    onEvent('sftp.change', (ev) => {
+      set((s) => ({ sftpTick: s.sftpTick + 1 }))
+      if (ev.isMod && !ev.needsRestart) get().notify(`„${ev.rel.split('/').pop()}“ wurde per SFTP hochgeladen und steht jetzt im Mod-Bereich.`)
+      if (!ev.needsRestart) return
+      const cur = changes.get(ev.serverId) ?? { name: ev.serverName, files: new Set<string>(), mods: false, timer: setTimeout(() => {}, 0) }
+      clearTimeout(cur.timer)
+      cur.files.add(ev.rel.split('/').pop() ?? ev.rel)
+      cur.mods ||= ev.isMod
+      cur.timer = setTimeout(() => {
+        changes.delete(ev.serverId)
+        const list = [...cur.files].slice(0, 5).join(', ') + (cur.files.size > 5 ? ' …' : '')
+        const text = `Per SFTP wurde geändert: ${list}.\nDer Server „${cur.name}“ läuft und braucht einen Neustart, damit ${cur.mods ? 'die neue Mod oder das Plugin' : 'die Änderung'} wirkt.\n\nJetzt neu starten?`
+        if (window.confirm(text)) void invoke('servers.restart', ev.serverId).catch((e: Error) => get().notify(e.message))
+        else get().notify(`Hinweis: „${cur.name}“ muss neu gestartet werden, damit die Änderung wirkt.`)
+      }, 3000)
+      changes.set(ev.serverId, cur)
+    })
     invoke('net.tunnel.state').then((tunnel) => set({ tunnel })).catch(() => {})
     const loadDevices = () => invoke('remote.devices').then((devices) => set({ devices })).catch(() => {})
     onEvent('system.usage', (usage) => set({ usage }))

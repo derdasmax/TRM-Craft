@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
+// Die Oberfläche hängt mehr als 10 Ereignis-Zuhörer an (jeder `on` ein eigener): Das ist gewollt, die Warnung wäre nur Lärm im Protokoll.
+ipcRenderer.setMaxListeners(100)
+
 const INVOKE = 'trm:invoke'
 const EVENT = 'trm:event'
 

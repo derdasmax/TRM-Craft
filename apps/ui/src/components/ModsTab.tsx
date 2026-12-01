@@ -34,7 +34,8 @@ export function ModsTab({ server }: { server: ServerView }) {
     ...(HANGAR_LOADERS.includes(server.loader) ? [{ value: 'hangar' as const, label: 'Hangar' }] : []),
   ]
 
-  const qi = useLoad(() => invoke('mods.installed', server.id), [server.id], 'Installierte Mods laden')
+  const tick = useStore((x) => x.sftpTick)
+  const qi = useLoad(() => invoke('mods.installed', server.id), [server.id, tick], 'Installierte Mods laden')
   const installed: InstalledMod[] = qi.data ?? []
   const refresh = () => qi.reload()
 
