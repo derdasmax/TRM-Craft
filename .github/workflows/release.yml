@@ -7,6 +7,8 @@ name: Release
 on:
   push:
     branches: [main, beta]
+  # Manueller Start (Actions → Release → Run workflow), falls GitHub ein Push-Ereignis nicht zustellt.
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref }}
