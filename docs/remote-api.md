@@ -54,6 +54,14 @@ Der Tunnel-Token liegt verschlüsselt im Windows-Anmeldeinformations-Speicher de
 - **Widerruf:** In der App lässt sich jedes Gerät widerrufen. Dabei enden seine Sitzungen sofort und WebSocket-Verbindungen werden geschlossen (`4401`).
   Ein Neustart der App beendet alle Sitzungen.
 
+### Welche Befehle aus der Ferne gehen (seit Version 1.1)
+
+Mit Rolle `admin` sind erreichbar: Fehler-Assistent (`problems.*`), Diagnose (`diagnose.run`), Gesundheit (`health.all`), Speicher-Aufräumer inkl. Papierkorb (`storage.*`),
+Mod-Sicherheitscheck und Quarantäne (`security.*`), Benchmark (`bench.*`), Live-Positionen und Spielerprofile (`players.positions`, `players.profile`),
+SFTP-Verwaltung (`sftp.*`), Domain/Cloudflare (`net.domain.*`, `net.cf.verify`), Server löschen und Welt zurücksetzen (`servers.delete`, `worlds.reset`).
+Die Webseite fragt bei gefährlichen Aktionen vorher nach. Wer das nicht will, setzt in der App die **Obergrenze der Rolle** auf `moderator`.
+Weiterhin **nur lokal** (nie aus der Ferne): Fenster, Dialoge, Geheimnisse, lokale Dateipfade, Firewall, Installation von App-Updates und Rollback, App-Neustart.
+
 ## 3. Fehlerformat und Codes
 
 Jeder Fehler ist JSON mit passendem HTTP-Status:

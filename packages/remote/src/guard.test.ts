@@ -21,8 +21,11 @@ describe('Remote-Schutz', () => {
     expect(ok('files.write', { id: 's', path: 'a', content: 'x' }, 'admin')).not.toThrow()
   })
   it('kappt die Rolle an der lokalen Obergrenze', () => {
-    expect(ok('servers.delete', 's', 'owner')).toThrow(/Berechtigung/) // Owner-Befehl, Obergrenze admin
+    expect(ok('app.relaunch', undefined, 'owner')).toThrow(/Berechtigung/) // Owner-Befehl, Obergrenze admin
+    expect(ok('servers.delete', 's', 'owner')).not.toThrow() // seit 1.1 für die Webseite freigegeben (admin)
+    expect(ok('storage.cleanup', [], 'admin')).not.toThrow()
     expect(ok('servers.kill', 's', 'owner', { enabled: true, maxRole: 'moderator' })).toThrow(/Berechtigung/)
+    expect(ok('sftp.users.create', {}, 'owner', { enabled: true, maxRole: 'moderator' })).toThrow(/Berechtigung/)
   })
   it('lehnt unbekannte Befehle und ausgeschalteten Fernzugriff ab', () => {
     expect(ok('nope.nope', {}, 'owner')).toThrow(/Unbekannt/)
