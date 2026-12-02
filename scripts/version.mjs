@@ -38,7 +38,24 @@ export function bump(version, level) {
  * @param existingBetaTags  vorhandene Beta-Versionen (z. B. ["1.5.0-beta.1"])
  * @returns Version oder null, wenn kein Release nötig ist
  */
+/** `Release-As: 1.0.0` in einer Commit-Message erzwingt diese Version (nur wenn sie höher ist als die letzte stabile). */
+export function forcedVersion(messages, lastStable) {
+  const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] }
+  let best = null
+  for (const m of messages) {
+    const f = /^Release-As:\s*(\d+\.\d+\.\d+)\s*$/im.exec(m)
+    if (f && (!lastStable || cmp(f[1], lastStable) > 0) && (!best || cmp(f[1], best) > 0)) best = f[1]
+  }
+  return best
+}
+
 export function nextVersion({ lastStable, messages, channel, existingBetaTags = [] }) {
+  const forced = forcedVersion(messages, lastStable)
+  if (forced) {
+    if (channel === 'stable') return forced
+    const n = existingBetaTags.filter((t) => t.startsWith(`${forced}-beta.`)).map((t) => Number(t.split('-beta.')[1])).reduce((a, b) => Math.max(a, b), 0)
+    return `${forced}-beta.${n + 1}`
+  }
   const commits = messages.map(parseCommit)
   if (lastStable === null) {
     return channel === 'beta' ? '0.1.0-beta.1' : '0.1.0'

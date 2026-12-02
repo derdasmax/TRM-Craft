@@ -37,3 +37,18 @@ describe('bump & changelog', () => {
     expect(c).not.toContain('chore')
   })
 })
+
+describe('Release-As', () => {
+  const base = { lastStable: '0.10.0', channel: 'stable', existingBetaTags: [] }
+  it('erzwingt die genannte Version', () => {
+    expect(nextVersion({ ...base, messages: ['feat: v1\n\nRelease-As: 1.0.0', 'fix: a'] })).toBe('1.0.0')
+  })
+  it('wirkt auch bei „nur docs“-Commits und im Beta-Kanal', () => {
+    expect(nextVersion({ ...base, messages: ['docs: x\n\nRelease-As: 1.0.0'] })).toBe('1.0.0')
+    expect(nextVersion({ ...base, channel: 'beta', messages: ['docs: x\n\nRelease-As: 1.0.0'], existingBetaTags: ['1.0.0-beta.1'] })).toBe('1.0.0-beta.2')
+  })
+  it('ignoriert niedrigere oder schon veröffentlichte Versionen', () => {
+    expect(nextVersion({ ...base, messages: ['fix: a\n\nRelease-As: 0.9.0'] })).toBe('0.10.1')
+    expect(nextVersion({ ...base, lastStable: '1.0.0', messages: ['fix: a\n\nRelease-As: 1.0.0'] })).toBe('1.0.1')
+  })
+})
