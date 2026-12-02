@@ -56,3 +56,27 @@ describe('playerCommand', () => {
     expect(playerCommand('java', 'say', 'Hallo\nstop')).toBe('say Hallo stop')
   })
 })
+
+describe('Spielerprofil', () => {
+  it('berechnet Sitzungen, Rang, Anteil und Verteilung nach Stunde und Wochentag', async () => {
+    const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path')
+    const { PlayerTracker } = await import('./players')
+    const dir = mkdtempSync(join(tmpdir(), 'prof-'))
+    let now = new Date('2026-06-08T20:00:00').getTime() // Montag
+    const t = new PlayerTracker(join(dir, 'p.json'), () => now)
+    t.join('Alice'); now += 90 * 60_000; t.leave('Alice') // 20:00–21:30
+    t.join('Bob'); now += 30 * 60_000; t.leave('Bob')
+    now += 24 * 3600_000; t.join('Alice'); now += 60 * 60_000; t.leave('Alice') // Dienstag 21:30–22:30
+    const p = t.profile('Alice')!
+    expect(p.entry.sessions).toBe(2)
+    expect(p.avgMs).toBe(75 * 60_000); expect(p.longestMs).toBe(90 * 60_000)
+    expect(p.rank).toBe(1); expect(p.share).toBeCloseTo(150 / 180, 2)
+    expect(p.byHour[20]).toBe(60); expect(p.byHour[21]).toBe(30); expect(p.byHour[22]).toBe(60)
+    expect(p.byWeekday[0]).toBe(90); expect(p.byWeekday[1]).toBe(60)
+    expect(p.recent).toHaveLength(2); expect(p.recent[0]!.end).toBeGreaterThan(p.recent[1]!.end)
+    expect(t.profile('Unbekannt')).toBeNull()
+    // übersteht einen Neustart der App
+    const again = new PlayerTracker(join(dir, 'p.json'), () => now)
+    expect(again.profile('Alice')!.recent).toHaveLength(2)
+  })
+})

@@ -1,9 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { PlayerAction, PlayerEntry } from '@trm/core'
+import type { PlayerAction, PlayerEntry, PlayerProfile } from '@trm/core'
 
 interface Rec { firstSeen: number; lastSeen: number; sessions: number; playMs: number }
-interface Data { version: 1; players: Record<string, Rec> }
+interface Data { version: 1; players: Record<string, Rec>; sessions?: Record<string, [number, number][]> }
 
 export const PLAYER_NAME = /^[A-Za-z0-9_. ]{1,32}$/
 
@@ -40,6 +40,9 @@ export class PlayerTracker {
     if (start === undefined || !r) return
     const t = this.now()
     r.playMs += Math.max(0, t - start)
+    const log = ((this.data.sessions ??= {})[name] ??= [])
+    if (t - start >= 1000) log.push([start, t])
+    if (log.length > 300) log.splice(0, log.length - 300)
     r.lastSeen = t
     this.online.delete(name)
     this.save()
@@ -50,6 +53,10 @@ export class PlayerTracker {
     for (const n of [...this.online.keys()]) this.leave(n)
   }
 
+  sessionsOf(name: string): [number, number][] { return this.data.sessions?.[name] ?? [] }
+
+  profile(name: string): PlayerProfileBase | null { return buildProfile(this.list(), this.sessionsOf(name), name, this.now()) }
+
   list(): PlayerEntry[] {
     const t = this.now()
     return Object.entries(this.data.players)
@@ -58,6 +65,37 @@ export class PlayerTracker {
         return { name, online: start !== undefined, firstSeen: r.firstSeen, lastSeen: start !== undefined ? t : r.lastSeen, sessions: r.sessions, playMs: r.playMs + (start !== undefined ? t - start : 0) }
       })
       .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen - a.lastSeen)
+  }
+}
+
+export type PlayerProfileBase = Omit<PlayerProfile, 'flags'>
+
+/** Zerlegt eine Sitzung in Minuten je Stunde/Wochentag (lokale Zeit). */
+function spread(start: number, end: number, hour: number[], wk: number[]) {
+  let t = start
+  while (t < end) {
+    const d = new Date(t)
+    const next = Math.min(end, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime())
+    const min = (next - t) / 60000
+    hour[d.getHours()]! += min
+    wk[(d.getDay() + 6) % 7]! += min
+    t = next
+  }
+}
+
+export function buildProfile(entries: PlayerEntry[], sessions: [number, number][], name: string, now: number): PlayerProfileBase | null {
+  const entry = entries.find((e) => e.name === name)
+  if (!entry) return null
+  const byHour = new Array<number>(24).fill(0); const byWeekday = new Array<number>(7).fill(0)
+  for (const [a, b] of sessions) spread(a, b, byHour, byWeekday)
+  const lens = sessions.map(([a, b]) => b - a)
+  const total = entries.reduce((n, e) => n + e.playMs, 0)
+  const rank = [...entries].sort((a, b) => b.playMs - a.playMs).findIndex((e) => e.name === name) + 1
+  void now
+  return {
+    entry, avgMs: lens.length ? Math.round(lens.reduce((a, b) => a + b, 0) / lens.length) : 0, longestMs: lens.length ? Math.max(...lens) : 0,
+    share: total > 0 ? entry.playMs / total : 0, rank, byHour: byHour.map((x) => Math.round(x)), byWeekday: byWeekday.map((x) => Math.round(x)),
+    recent: [...sessions].reverse().slice(0, 12).map(([start, end]) => ({ start, end })),
   }
 }
 

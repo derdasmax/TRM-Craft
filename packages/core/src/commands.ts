@@ -8,7 +8,7 @@ import type { BenchProgress, BenchResult } from './bench'
 import type { DoctorState, PreflightWarning, Problem, ProblemDbInfo } from './problems'
 import type { SftpAccess, SftpAuditView, SftpChangeEvent, SftpGrantView, SftpStatus, SftpUserView, TailscaleInfo } from './sftp'
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
-import type { BackupInfo, FileContent, FileEntry, PlayerAction, PlayerEntry, ScheduleTask, StatsSample, WorldInfo } from './ops'
+import type { BackupInfo, FileContent, FileEntry, PlayerAction, PlayerEntry, PlayerProfile, ScheduleTask, StatsSample, WorldInfo } from './ops'
 import type { InstalledMod, ModInstallResult, ModpackInstallArgs, ModSearchArgs, ModSearchResult, ModSource, ModUpdate } from './mods'
 import type { ImportServerInput, SoftwareStatus, CreateServerInput, LogEvent, ProgressEvent, ServerRecord, ServerView, SystemMemory, SystemUsage, Loader, VersionInfo } from './servers'
 
@@ -87,6 +87,7 @@ export interface CommandMap {
   'servers.setIcon': { args: { id: string; png: string }; result: void }
   'servers.getIcon': { args: string; result: string | null }
   'players.list': { args: string; result: PlayerEntry[] }
+  'players.profile': { args: { id: string; name: string }; result: PlayerProfile | null }
   'players.positions': { args: string; result: { name: string; x: number; y: number; z: number; dim: string }[] }
   'players.action': { args: { id: string; action: PlayerAction; name: string; arg?: string }; result: void }
   'files.list': { args: { id: string; path: string }; result: FileEntry[] }
@@ -263,6 +264,7 @@ export const commandRoles: Record<CommandName, Role> = {
   'servers.getIcon': 'viewer',
   'players.list': 'viewer',
   'players.positions': 'viewer',
+  'players.profile': 'viewer',
   'players.action': 'moderator',
   'files.list': 'admin',
   'files.read': 'admin',

@@ -1,6 +1,7 @@
 import { Activity, ExternalLink } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { recommendRamMb, type ServerView, type StatsSample } from '@trm/core'
+import { PerfAdvisor } from './PerfAdvisor'
 import { Button } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
@@ -66,6 +67,7 @@ export function PerfTab({ server }: { server: ServerView }) {
 
   return (
     <div className="space-y-6">
+      <PerfAdvisor server={server} samples={data} />
       {data.length === 0 ? <div className="pixel-grid hairline grid place-items-center gap-2 rounded-card px-6 py-12 text-center text-[13px] text-muted"><Activity size={22} strokeWidth={1.5} />{t('pf.noData')}</div> : (
         <div className="grid gap-4 md:grid-cols-2">
           <Chart title={t('pf.cpu')} unit="%" data={data.map((s) => s.cpu)} max={cores * 100} />

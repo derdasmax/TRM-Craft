@@ -6,6 +6,7 @@ import { Button } from './ui'
 import { act, formatUptime } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { LiveMap } from './LiveMap'
+import { PlayerProfileDialog } from './PlayerProfileDialog'
 import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
 import { useT } from '../lib/i18n'
@@ -31,6 +32,7 @@ export function PlayersTab({ server }: { server: ServerView }) {
   const [mode, setMode] = useState('survival')
   const [tpTo, setTpTo] = useState('')
   const live = server.status === 'running'
+  const [profile, setProfile] = useState<string | null>(null)
 
   const q = useLoad(() => invoke('players.list', server.id), [server.id, server.players.length], 'Spielerliste laden')
   const list: PlayerEntry[] = q.data ?? []
@@ -76,8 +78,8 @@ export function PlayersTab({ server }: { server: ServerView }) {
       {q.status !== 'ready' ? <LoadState q={q} /> : list.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('pl.empty')}</div> : (
         <ul className="divide-y divide-line/[0.08]">
           {list.map((p) => (
-            <li key={p.name}>
-              <button onClick={() => setTarget(p.name)} className="no-drag flex w-full items-center gap-3 py-2.5 text-left transition-colors hover:bg-raised/30">
+            <li key={p.name} className="flex items-center">
+              <button onClick={() => setTarget(p.name)} className="no-drag flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left transition-colors hover:bg-raised/30">
                 <Head name={p.name} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[13.5px] font-medium">{p.name}{p.online && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] text-accent">{t('pl.online')}</span>}</div>
@@ -85,10 +87,12 @@ export function PlayersTab({ server }: { server: ServerView }) {
                 </div>
                 <div className="text-right font-mono text-[12px] tabular-nums text-muted">{t('pl.playtime')}<br />{formatUptime(p.playMs)}</div>
               </button>
+              <button aria-label={`Profil von ${p.name}`} data-open-profile={p.name} onClick={() => setProfile(p.name)} className="no-drag shrink-0 rounded-ctl px-2.5 py-1.5 text-[12px] text-accent hover:bg-accent/10">Profil</button>
             </li>
           ))}
         </ul>
       )}
+      {profile && <PlayerProfileDialog server={server} name={profile} onClose={() => setProfile(null)} />}
     </div>
   )
 }

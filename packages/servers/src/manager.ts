@@ -5,7 +5,7 @@ import os from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import {
   CreateServerInputSchema, ImportServerInputSchema, LOADER_INFO, SERVER_ID, ServerRecordSchema,
-  type AppEvents, type BackupInfo, type PlayerAction, type PlayerEntry, type StatsSample, type WorldInfo, type CreateServerInput, type CrashReport, type ServerRecord, type ImportServerInput, type SoftwareStatus, type ServerStatus, type ServerView, type SystemMemory, type VersionInfo, type Loader,
+  type AppEvents, type BackupInfo, type PlayerAction, type PlayerEntry, type PlayerProfile, type StatsSample, type WorldInfo, type CreateServerInput, type CrashReport, type ServerRecord, type ImportServerInput, type SoftwareStatus, type ServerStatus, type ServerView, type SystemMemory, type VersionInfo, type Loader,
 } from '@trm/core'
 import { analyzeCrash } from './crash'
 import { downloadFile, type FetchLike } from './download'
@@ -654,6 +654,18 @@ export class ServerManager {
   playersList(id: string): PlayerEntry[] {
     this.rec(id)
     return this.tracker(id).list()
+  }
+
+  /** Profil eines Spielers: Statistik aus dem Verlauf plus OP/Bann/Whitelist aus den Server-Dateien. */
+  playerProfile(id: string, name: string): PlayerProfile | null {
+    this.rec(id)
+    const base = this.tracker(id).profile(name)
+    if (!base) return null
+    const dir = this.serverDir(id)
+    const has = (file: string) => {
+      try { const j = JSON.parse(readFileSync(join(dir, file), 'utf8')) as { name?: string }[]; return j.some((e) => e.name?.toLowerCase() === name.toLowerCase()) } catch { return false }
+    }
+    return { ...base, flags: { op: has('ops.json'), banned: has('banned-players.json'), whitelisted: has('whitelist.json') } }
   }
 
   playerAction(id: string, action: PlayerAction, name: string, arg?: string): void {

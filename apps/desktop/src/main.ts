@@ -341,6 +341,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
       { curseKey: () => secrets.get('curseforge'), progress: (label, percent) => emit('servers.progress', { token: args.token, label, percent }) },
     ),
   'players.list': (id) => servers.playersList(id),
+  'players.profile': ({ id, name }) => servers.playerProfile(id, name),
   'players.positions': (id) => servers.playerPositions(id),
   'players.action': ({ id, action, name, arg }) => servers.playerAction(id, action, name, arg),
   'files.list': ({ id, path }) => servers.files(id).list(path),

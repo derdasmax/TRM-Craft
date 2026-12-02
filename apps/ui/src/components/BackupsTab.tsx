@@ -1,10 +1,11 @@
-import { Archive, FolderOpen, History, Trash2 } from 'lucide-react'
+import { Archive, FolderOpen } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { BackupInfo, ServerView } from '@trm/core'
 import { Button } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { TimeMachine } from './TimeMachine'
 import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
@@ -39,15 +40,7 @@ export function BackupsTab({ server }: { server: ServerView }) {
           <Button disabled={busy} onClick={async () => { setBusy(true); const r = await act(() => invoke('backups.create', { id: server.id })); setBusy(false); if (r) { notify(t('bk.done')); void load() } }}><Archive size={14} />{busy ? t('bk.running') : t('bk.create')}</Button>
         </div>
         {q.status !== 'ready' ? <LoadState q={q} /> : list.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('bk.empty')}</div> : (
-          <ul className="divide-y divide-line/[0.08]">
-            {list.map((b) => (
-              <li key={b.file} className="flex items-center gap-3 py-3">
-                <div className="min-w-0 flex-1"><div className="text-[13.5px] font-medium">{new Date(b.created).toLocaleString()}{b.label && <span className="ml-2 rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{b.label}</span>}</div><div className="font-mono text-[12px] text-muted">{b.file} · {size(b.size)}</div></div>
-                <Button variant="ghost" disabled={!stopped} title={stopped ? undefined : t('wo.stopFirst')} onClick={async () => { if (!window.confirm(t('bk.restore.confirm', { n: b.file }))) return; setBusy(true); const ok = await act(async () => { await invoke('backups.restore', { id: server.id, file: b.file }); return true }); setBusy(false); if (ok) { notify(t('bk.restored')); void load() } }}><History size={14} />{t('bk.restore')}</Button>
-                <button aria-label={t('bk.delete')} title={t('bk.delete')} onClick={async () => { await act(() => invoke('backups.delete', { id: server.id, file: b.file })); void load() }} className="no-drag grid h-8 w-8 place-items-center rounded-ctl text-muted hover:bg-danger/10 hover:text-danger"><Trash2 size={15} /></button>
-              </li>
-            ))}
-          </ul>
+          <TimeMachine server={server} list={list} onChanged={() => void load()} />
         )}
       </section>
     </div>

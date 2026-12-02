@@ -10,6 +10,19 @@ export interface PlayerEntry {
   playMs: number
 }
 
+export interface PlayerProfile {
+  entry: PlayerEntry
+  avgMs: number
+  longestMs: number
+  share: number
+  rank: number
+  byHour: number[]
+  byWeekday: number[]
+  recent: { start: number; end: number }[]
+  /** Aus den Server-Dateien: OP, gebannt, auf der Whitelist (nur Java). */
+  flags: { op: boolean; banned: boolean; whitelisted: boolean }
+}
+
 export type PlayerAction = 'kick' | 'ban' | 'pardon' | 'op' | 'deop' | 'whitelistAdd' | 'whitelistRemove' | 'gamemode' | 'tp' | 'say'
 
 export interface FileEntry {
