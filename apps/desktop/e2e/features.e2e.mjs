@@ -94,6 +94,23 @@ try {
   await page.getByRole('button', { name: 'Verstanden' }).click()
   ok((await inv('app.crash.get')) === null, 'Bericht ist danach weg')
 
+  // ---- Kleiner Bildschirm: Seitenleiste darf unten nichts abschneiden ----
+  for (const [w, h] of [[1280, 600], [1000, 600], [1280, 720]]) {
+    await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(250)
+    const g = await page.evaluate(() => {
+      const nav = document.querySelector('nav[aria-label=Navigation]'); const set = document.querySelector('nav [data-nav="settings"]').getBoundingClientRect()
+      const sc = document.querySelector('[data-nav-scroll]')
+      return { navBottom: nav.getBoundingClientRect().bottom, setBottom: set.bottom, setTop: set.top, winH: innerHeight, scrolls: sc.scrollHeight > sc.clientHeight, usageShown: !!document.querySelector('.side-usage') && getComputedStyle(document.querySelector('.side-usage')).display !== 'none' }
+    })
+    ok(g.setBottom <= g.winH + 0.5 && g.setTop >= 0, `${w}×${h}: „Einstellungen“ ist vollständig sichtbar`)
+    ok(g.navBottom <= g.winH + 0.5, `${w}×${h}: Seitenleiste ragt nicht über das Fenster`)
+    if (h <= 820) ok(!g.usageShown, `${w}×${h}: PC-Auslastung weicht dem Platzmangel`)
+    // Jeder Eintrag ist erreichbar (scrollen), auch der letzte der Liste.
+    await page.locator('nav [data-nav="updates"]').scrollIntoViewIfNeeded(); await page.locator('nav [data-nav="updates"]').click()
+    ok(await page.locator('[data-page="updates"]').waitFor({ timeout: 4000 }).then(() => true).catch(() => false), `${w}×${h}: letzter Eintrag „Updates“ lässt sich erreichen`)
+  }
+  await page.setViewportSize({ width: 1300, height: 860 })
+
   const errs = readLog(dataDir, 'main').split('\n').filter((l) => /\bERROR\b/.test(l) && !/Unbehandelt/.test(l))
   ok(errs.length === 0, `Protokolle ohne Fehlerzeilen${errs.length ? ': ' + errs[0] : ''}`)
 } catch (e) { failures.push(`Test abgebrochen: ${e.message}`); console.log(`  ✗ Test abgebrochen: ${e.stack?.split('\n').slice(0, 3).join(' | ')}`) }

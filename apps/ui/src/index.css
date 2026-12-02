@@ -141,3 +141,6 @@ html[data-motion='off'] .popup-in, html[data-motion='reduced'] .popup-in { anima
 .nav-group { padding: 14px 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--muted) / 0.8); }
 .glass { box-shadow: var(--elev-2); }
 button, [role='button'] { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 140ms; }
+
+/* Kleine Bildschirme: Die Seitenleiste scrollt, die PC-Auslastung weicht, Einstellungen bleiben immer sichtbar. */
+@media (max-height: 820px) { .side-usage { display: none !important; } .nav-group { padding-top: 8px; padding-bottom: 4px; } }

@@ -48,7 +48,7 @@ const Usage = memo(function Usage() {
   if (cpu === null || ramUsed === null || ramTotal === null) return null
   const ramPct = Math.round((ramUsed / ramTotal) * 100)
   return (
-    <div className="hairline mx-3 mb-2 hidden rounded-card bg-surface/70 p-3 lg:block" role="status" aria-label={`CPU ${cpu}%, RAM ${ramPct}%`}>
+    <div className="side-usage hairline mx-3 mb-2 hidden shrink-0 rounded-card bg-surface/70 p-3 lg:block" role="status" aria-label={`CPU ${cpu}%, RAM ${ramPct}%`}>
       <div className="mb-2 flex items-center gap-1.5 text-[11.5px] text-muted"><Cpu size={12} strokeWidth={1.75} />{t('side.usage')}</div>
       <div className="flex items-baseline justify-between text-[12px]"><span className="font-medium">CPU</span><span className="font-mono tabular-nums"><Counter value={cpu} /> %</span></div>
       <Bar v={cpu} />
@@ -89,8 +89,8 @@ export const Sidebar = memo(function Sidebar() {
   const go = useCallback((it: Item) => (it.tab ? navTab(it.tab) : setPage(it.page)), [navTab, setPage])
   const isActive = (it: Item) => (it.tab ? page === 'server' && tab === it.tab : page === it.page)
   return (
-    <nav className="flex w-[60px] shrink-0 flex-col items-center border-r border-line/[0.06] bg-side py-3 lg:w-[220px] lg:items-stretch" aria-label="Navigation">
-      <div className="flex flex-1 flex-col items-center gap-1 lg:items-stretch lg:px-3">
+    <nav className="flex h-full min-h-0 w-[60px] shrink-0 flex-col items-center overflow-hidden border-r border-line/[0.06] bg-side py-3 lg:w-[220px] lg:items-stretch" aria-label="Navigation">
+      <div data-nav-scroll className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden lg:items-stretch lg:px-3">
         <div className="mb-2 hidden items-center gap-2.5 px-2.5 pb-1 pt-1 lg:flex" data-brand><img src="./logo.svg" alt="" width={26} height={26} className="rounded-[7px]" draggable={false} /><span className="font-display text-[15px] font-semibold tracking-tight">TRM-Craft</span></div>
         {items.map((it, i) => (
           <Fragment key={it.id}>
@@ -101,7 +101,7 @@ export const Sidebar = memo(function Sidebar() {
         ))}
       </div>
       <Usage />
-      <div className="flex flex-col items-center lg:items-stretch lg:px-3"><NavButton it={settingsItem} active={isActive(settingsItem)} onGo={go} /></div>
+      <div className="flex shrink-0 flex-col items-center pt-1 lg:items-stretch lg:px-3"><NavButton it={settingsItem} active={isActive(settingsItem)} onGo={go} /></div>
     </nav>
   )
 })
