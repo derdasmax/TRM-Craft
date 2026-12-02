@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, powerMonitor, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Notification, powerMonitor, safeStorage, session, shell } from 'electron'
 import { defaultSettings, IPC_CHANNEL, IPC_EVENT_CHANNEL, LOADER_INFO, onHealthy, onStart, type CommandName, type ServerView } from '@trm/core'
 import { dataDir, settingsFile } from './paths'
 import { SettingsStore } from './settings-store'
@@ -169,6 +169,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   }),
   'app.crash.get': () => loadCrash(crashFile(dataDir())),
   'app.crash.clear': () => clearCrash(crashFile(dataDir())),
+  'app.clipboard': ({ text }) => clipboard.writeText(String(text).slice(0, 200_000)),
   'popup.resize': () => undefined,
   'popup.close': () => popups?.hideAll(),
   'tray.action': ({ action, id }) => trayAction(action, id),

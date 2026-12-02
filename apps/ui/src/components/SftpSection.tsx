@@ -1,4 +1,5 @@
 import { Check, Copy, Dices, ExternalLink, Eye, EyeOff, KeyRound, Plug, ShieldAlert, Trash2, Unplug, UserPlus } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import type { SftpAddress, SftpAuditView, SftpGrantView, SftpStatus, SftpUserView } from '@trm/core'
@@ -14,7 +15,7 @@ const KIND_TEXT: Record<SftpAuditView['kind'], string> = {
 }
 
 function copy(text: string, what = 'Kopiert.') {
-  void navigator.clipboard.writeText(text).then(() => useStore.getState().notify(what), () => useStore.getState().notify('Kopieren nicht möglich.'))
+  void copyText(text).then(() => useStore.getState().notify(what), () => useStore.getState().notify('Kopieren nicht möglich.'))
 }
 
 /** Adresse so zeigen, wie man sie in WinSCP/FileZilla einträgt. Hinter einem Tunnel sieht der Server nur „127.0.0.1“. */

@@ -1,4 +1,5 @@
 import { Bug, Copy } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import { useEscape } from '../lib/useEscape'
 import { useEffect, useState } from 'react'
 import { Button } from './ui'
@@ -23,7 +24,7 @@ export function CrashDialog() {
         <p className="mb-3 mt-1 text-[13px] text-muted">Deine Server und Welten sind nicht betroffen. Wenn das öfter passiert, kopiere den Bericht und schick ihn weiter – persönliche Pfade, IP-Adressen und Passwörter sind bereits entfernt.</p>
         <pre className="min-h-0 flex-1 select-text overflow-auto rounded-ctl bg-raised/60 p-3 font-mono text-[11.5px] leading-relaxed">{body}</pre>
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => void navigator.clipboard.writeText(body).then(() => useStore.getState().notify('Bericht kopiert.'))}><Copy size={14} strokeWidth={1.75} />Bericht kopieren</Button>
+          <Button variant="ghost" onClick={() => void copyText(body).then(() => useStore.getState().notify('Bericht kopiert.'))}><Copy size={14} strokeWidth={1.75} />Bericht kopieren</Button>
           <Button onClick={close}>Verstanden</Button>
         </div>
       </div>

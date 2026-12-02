@@ -32,6 +32,7 @@ export interface CommandMap {
   'app.info': { args: void; result: AppInfo }
   'app.crash.get': { args: void; result: { when: string; version: string; platform: string; kind: string; text: string } | null }
   'app.crash.clear': { args: void; result: void }
+  'app.clipboard': { args: { text: string }; result: void }
   'popup.resize': { args: { height: number }; result: void }
   'popup.close': { args: void; result: void }
   'tray.action': { args: { action: 'open-app' | 'open-flyout' | 'open-menu' | 'settings' | 'check-updates' | 'stop-all' | 'quit' | 'open-server'; id?: string }; result: void }
@@ -206,6 +207,7 @@ export type CommandResult<K extends CommandName> = CommandMap[K]['result']
 /** Mindestrolle pro Command (für die Remote-API). Lokale UI ist immer Owner. */
 export const commandRoles: Record<CommandName, Role> = {
   'app.info': 'viewer',
+  'app.clipboard': 'owner',
   'popup.resize': 'owner',
   'popup.close': 'owner',
   'tray.action': 'owner',

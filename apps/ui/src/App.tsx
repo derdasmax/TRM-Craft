@@ -1,4 +1,5 @@
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { copyText } from './lib/clipboard'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { Onboarding } from './components/Onboarding'
@@ -81,7 +82,7 @@ export default function App() {
       if (e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         st.notify('Aufzeichnung läuft (10 s) …')
-        void captureFlickerReport().then((r) => navigator.clipboard.writeText(r)).then(() => useStore.getState().notify('Bericht in der Zwischenablage. Im Chat einfügen.')).catch(() => useStore.getState().notify('Der Bericht konnte nicht erstellt werden.'))
+        void captureFlickerReport().then((r) => copyText(r)).then(() => useStore.getState().notify('Bericht in der Zwischenablage. Im Chat einfügen.')).catch(() => useStore.getState().notify('Der Bericht konnte nicht erstellt werden.'))
         return
       }
       if (e.key.toLowerCase() === 'k') { e.preventDefault(); st.setPalette(!st.paletteOpen) }

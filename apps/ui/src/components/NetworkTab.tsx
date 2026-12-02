@@ -1,4 +1,5 @@
 import { AnimatePresence } from 'framer-motion'
+import { copyText } from '../lib/clipboard'
 import { BookOpen, Copy, Globe, Network, Radar, ShieldCheck, Waypoints } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
@@ -77,7 +78,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
     void loadAll()
     return ok
   }
-  const copy = (text: string) => { void navigator.clipboard.writeText(text); notify(t('net.copied')) }
+  const copy = (text: string) => { void copyText(text); notify(t('net.copied')) }
   const ports = [{ port: server.port, protocol: server.edition === 'bedrock' ? 'UDP' : 'TCP' }, ...(server.bedrockPort ? [{ port: server.bedrockPort, protocol: 'UDP' }] : [])]
   const qrText = join.java?.address ?? (join.bedrock ? `${join.bedrock.address}:${join.bedrock.port}` : '')
   const mine = upnp?.mapped.some((m) => m.port === server.port)
@@ -155,7 +156,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
         <PlayitServerTunnels server={server} />
         {tunnel.status === 'running' && !!tunnel.addresses?.length && (
           <div className="mt-3 space-y-2"><p className="text-[12.5px] text-muted">Alle Tunnel deines playit.gg-Kontos:</p>
-            {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => { void navigator.clipboard.writeText(a.address) }}>Kopieren</Button></div>)}</div>
+            {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => { void copyText(a.address) }}>Kopieren</Button></div>)}</div>
         )}
         {tunnel.lines.length > 0 && <pre className="mt-3 max-h-32 select-text overflow-auto rounded-ctl bg-black/40 p-3 font-mono text-[11.5px] leading-relaxed text-muted">{tunnel.lines.slice(-8).join('\n')}</pre>}
       </Card>

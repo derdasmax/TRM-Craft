@@ -1,4 +1,5 @@
 import { Copy, ExternalLink, RotateCw, ShieldAlert } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import clsx from 'clsx'
 import type { ServerView, TunnelEntry } from '@trm/core'
 import { Button, Switch } from './ui'
@@ -9,7 +10,7 @@ import { useStore } from '../lib/store'
 const PREMIUM_URL = 'https://playit.gg/support/playit-premium/'
 
 function copy(text: string, what = 'Kopiert.') {
-  void navigator.clipboard.writeText(text).then(() => useStore.getState().notify(what), () => useStore.getState().notify('Kopieren nicht möglich.'))
+  void copyText(text).then(() => useStore.getState().notify(what), () => useStore.getState().notify('Kopieren nicht möglich.'))
 }
 
 /** Eine Zeile pro Tunnel: Zustand und, wenn fertig, die Adresse zum Kopieren. */

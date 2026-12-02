@@ -1,4 +1,5 @@
 import { Check, Copy, Info, ShieldCheck, TriangleAlert, X, XCircle } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import type { Problem, ProblemSeverity } from '@trm/core'
@@ -47,7 +48,7 @@ export function ProblemDetails({ p, onClose }: { p: Problem; onClose: () => void
   useEffect(() => { const on = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on) }, [onClose])
   const report = async () => {
     const r = await act(() => invoke('problems.report', { serverId: p.serverId, key: p.key }))
-    if (r) { await navigator.clipboard.writeText(r).then(() => notify('Fehlerbericht kopiert. Er enthält keine persönlichen Daten.'), () => notify('Kopieren nicht möglich.')) }
+    if (r) { await copyText(r).then(() => notify('Fehlerbericht kopiert. Er enthält keine persönlichen Daten.'), () => notify('Kopieren nicht möglich.')) }
   }
   return (
     <div className="overlay-in fixed inset-0 z-40 grid place-items-center bg-bg/85 p-6" data-overlay="problem">

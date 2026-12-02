@@ -1,4 +1,5 @@
 import { AppWindow, Copy, LayoutPanelTop, Play, RefreshCw, Settings, Square, X, type LucideIcon } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { invoke } from '../lib/bridge'
@@ -43,7 +44,7 @@ export function TrayMenuView() {
       const j = await invoke('net.join', target.id)
       const addr = j.java?.address ?? (j.bedrock ? `${j.bedrock.address}:${j.bedrock.port}` : '')
       if (!addr) throw new Error('keine Adresse')
-      await navigator.clipboard.writeText(addr); setMsg(`Kopiert: ${addr}`)
+      await copyText(addr); setMsg(`Kopiert: ${addr}`)
       setTimeout(close, 700)
     } catch { setMsg('Keine Join-Adresse verfügbar') }
   }

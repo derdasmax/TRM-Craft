@@ -1,4 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion'
+import { copyText } from '../lib/clipboard'
 import { Copy, FolderInput, Package, Plus, QrCode as QrIcon, Search, Server } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { JoinInfo } from '@trm/core'
@@ -48,7 +49,7 @@ function JoinCard({ id }: { id: string }) {
       {join.bedrock && join.java && <p className="mt-2 text-[12px] text-muted">Bedrock: {t('dash.join.same')}, Port {join.bedrock.port}</p>}
       <AnimatePresence initial={false}>{qr && main && <motion.div className="mt-3 overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}><QrCode text={main} /></motion.div>}</AnimatePresence>
       <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
-        <Button variant="ghost" disabled={!main} onClick={() => { void navigator.clipboard.writeText(main); notify(t('net.copied')) }}><Copy size={14} />{t('net.copy')}</Button>
+        <Button variant="ghost" disabled={!main} onClick={() => { void copyText(main); notify(t('net.copied')) }}><Copy size={14} />{t('net.copy')}</Button>
         <Button variant="ghost" disabled={!main} onClick={() => setQr((v) => !v)}><QrIcon size={14} />{t('dash.join.qr')}</Button>
       </div>
     </div>

@@ -1,11 +1,12 @@
 import { TriangleAlert } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import { useStore } from '../lib/store'
 import type { Loaded } from '../lib/load'
 
 /** Kopiert Fehlerdetails in die Zwischenablage (für den Chat oder einen Fehlerbericht). */
 export async function copyDetails(text: string) {
   try {
-    await navigator.clipboard.writeText(text)
+    await copyText(text)
     useStore.getState().notify('Details kopiert.')
   } catch {
     useStore.getState().notify('Kopieren nicht möglich. Details stehen in der Protokolldatei (Einstellungen → Protokolle öffnen).')

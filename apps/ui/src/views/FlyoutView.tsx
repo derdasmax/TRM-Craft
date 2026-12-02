@@ -1,4 +1,5 @@
 import { AppWindow, Copy, Download, Play, RotateCw, Send, Square, TriangleAlert } from 'lucide-react'
+import { copyText } from '../lib/clipboard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import type { Problem } from '@trm/core'
@@ -17,7 +18,7 @@ function Join({ id }: { id: string }) {
   return (
     <div className="mt-2 flex items-center gap-2 rounded-[6px] bg-fg/[0.05] px-2 py-1 text-[12px]">
       <span className="min-w-0 flex-1 select-text truncate font-mono" data-join-address>{addr}</span>
-      <button className={iconBtn} aria-label="Join-Adresse kopieren" onClick={() => void navigator.clipboard.writeText(addr).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200) })}>
+      <button className={iconBtn} aria-label="Join-Adresse kopieren" onClick={() => void copyText(addr).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200) })}>
         {copied ? <span className="text-[11px] text-accent">✓</span> : <Copy size={14} strokeWidth={1.6} />}
       </button>
     </div>
