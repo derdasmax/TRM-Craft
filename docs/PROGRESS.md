@@ -20,14 +20,19 @@ Legende: [x] gebaut UND getestet · [ ] offen
 - [x] R8 Benchmark
 - [x] R9 Einstellungen neu
 - [x] R4a Befehle in normaler Sprache, Absturzmelder, Erststart-Assistent, Discord, Einladungskarte/QR, Diagnose, Gesundheitsampel, Laptop-Modus
-- [ ] R4b Zeitmaschine (eigene Ansicht)
-- [ ] R4c Spielerprofile (Statistik-Seite)
-- [ ] R4d Saubere Deinstallation (Rückfrage)
-- [ ] R4e Leistungs-Assistent
-- [ ] R5b Live-Karte auf dem Dashboard + Geländekacheln
-- [ ] R10 Redesign (Design-System v2, Dashboard, Seitenleiste, Hell-Modus), Logo-Entwürfe in docs/design
-- [ ] R11 Änderungsansicht, README
-- [ ] Abschluss: Platzhalter-Suche, Klick-Test aller Menüpunkte, Release
+- [x] R4b Zeitmaschine (eigene Ansicht)
+- [x] R4c Spielerprofile (Statistik-Seite)
+- [x] R4d Saubere Deinstallation (Rückfrage)
+- [x] R4e Leistungs-Assistent
+- [x] R5b Live-Karte auf dem Dashboard + Geländekacheln
+- [x] R10 Redesign (Design-System v2, Dashboard, Seitenleiste, Hell-Modus), Logo-Entwürfe in docs/design
+- [x] R11 Änderungsansicht, README
+- [x] Platzhalter-Suche (nur legitime `.catch(() => {})` und HTML-`placeholder`-Attribute), Klick-Test aller Menüpunkte (`e2e/clickall.e2e.mjs`, 355 Klicks)
+- [ ] Release
 
 ## Braucht Max
-(noch nichts)
+- **Tray unter echtem Windows 11 ansehen:** Position über dem Symbol bei verschiedenen Taskleisten-Seiten, Monitoren und 100–200 % Skalierung, Mica/Acrylic-Optik und das Verhalten beim Klick auf das Symbol konnten hier nicht gesehen werden (Linux, ohne Fenstermanager). Die Positionsrechnung ist mit Unit-Tests für alle Taskleisten-Seiten abgedeckt; die Tray-Bounds von Electron unter Windows (DIP/physisch) sind unbestätigt.
+- **Deinstaller:** Die Rückfrage (`apps/desktop/build/installer.nsh`) wird erst im Windows-Build kompiliert. Bitte einmal deinstallieren und prüfen.
+- **Icon-Cache von Windows:** Nach dem Update kann Explorer/Startmenü das alte Icon zeigen (Neustart hilft).
+- **Echtes Beitreten (Paper/Fabric/NeoForge/Bedrock)**, echtes playit.gg-Konto, Modrinth/CurseForge mit eigenen Schlüsseln: nur mit deinem Konto/Spiel prüfbar.
+- **Logo-Wahl:** Entwurf A (Würfel) gewählt und eingebaut; falls du B oder C willst, sag Bescheid (`docs/design/`).

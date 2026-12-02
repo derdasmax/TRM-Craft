@@ -21,7 +21,12 @@ Domain-Anbindung und einer Schnittstelle, über die später die TRM-Webseite die
 | **Befehlspalette** | Strg+K – auch in normaler Sprache: „starte Survival“, „bann Max“, „sag allen Hallo“, „mach es Tag“ (immer erst Vorschau, nichts wird geraten) |
 | **Absturzmelder** | Stürzt TRM-Craft selbst ab, zeigt es beim nächsten Start einen Bericht zum Kopieren – ohne Benutzernamen, Pfade, IPs und Passwörter |
 | **SFTP-Server & Fernzugriff** | Eingebauter SFTP-Server (Rollen, Verlauf, PROXY-Protokoll), Tailscale-Erkennung, playit.gg-Tunnel mit automatischer Einrichtung |
-| **Logo** | Neues Würfel-Logo in allen Formaten |
+| **Tray-Menü & Schnellansicht** | Rechtsklick auf das Tray-Symbol öffnet ein eigenes Menü im Windows-11-Stil (Mica/Acrylic, abgerundet, Tastatur-bedienbar, Server mit Start/Stopp, Beenden mit Rückfrage). Linksklick oder Strg+Alt+M (einstellbar) öffnet die Schnellansicht: Server, Spieler, RAM/CPU, Join-Adresse, Probleme, Update-Hinweis, Mini-Karte, Befehlsfeld. Tray-Symbol mit Status-Punkt (grün/gelb) für helle und dunkle Taskleiste |
+| **Zeitmaschine** | Sicherungen als Zeitleiste mit Größenänderung; „Zurückreisen“ erstellt vorher automatisch eine Sicherheits-Sicherung |
+| **Spielerprofile** | Spielzeit, Sitzungen, Rang, Anteil, Uhrzeit- und Wochentags-Verteilung, OP/Whitelist/Bann, Schnellaktionen |
+| **Leistungs-Assistent** | Konkrete Empfehlungen (RAM, Sichtweite, Startparameter) aus den Messwerten, jede mit einem Knopf zum Anwenden |
+| **Deinstallation** | Der Deinstaller fragt, ob Server, Welten und Backups behalten werden sollen |
+| **Redesign & Logo** | Neues Würfel-Logo (Entwurf A, Begründung in `docs/design/README.md`), neue Seitenleiste mit Gruppen, Bento-Dashboard mit Live-Karte |
 
 ## Funktionen
 
@@ -216,7 +221,7 @@ WebSocket, Chunk-Upload, CORS/Host-Abweisung, Widerruf) und visuell (Screenshots
 
 ## Für die nächste Version geplant (v1.1)
 
-- Komplettes Redesign (Bento-Dashboard, überarbeitete Seitenleiste), Live-Karte mit Geländekacheln, Zeitmaschine als eigene Ansicht (Wiederherstellen mit Sicherheits-Backup gibt es bereits im Tab „Backups“), Spielerprofile mit Statistik-Seite, Deinstallations-Rückfrage.
+- Live-Karte mit Geländekacheln (heute: Spielerpositionen ohne Gelände; Gelände zeigt die Dynmap).
 - Smart-Start gibt es nur für Java-Server ohne Proxy, nicht für Bedrock.
 - Live-Positionen brauchen Java 1.13+ (RCON-Befehl `data get entity`).
 - Dateien des Vorhandenen, die nur unter Windows gelten (Icon-Cache, Installer, Defender-Prüfung), konnten hier nicht geprüft werden.
