@@ -30,6 +30,8 @@ export interface AppInfo {
 
 export interface CommandMap {
   'app.info': { args: void; result: AppInfo }
+  'app.crash.get': { args: void; result: { when: string; version: string; platform: string; kind: string; text: string } | null }
+  'app.crash.clear': { args: void; result: void }
   'app.relaunch': { args: void; result: void }
   'debug.report': { args: void; result: Record<string, unknown> }
   'app.log': { args: { level: 'info' | 'warn' | 'error'; msg: string }; result: void }
@@ -199,6 +201,8 @@ export type CommandResult<K extends CommandName> = CommandMap[K]['result']
 /** Mindestrolle pro Command (für die Remote-API). Lokale UI ist immer Owner. */
 export const commandRoles: Record<CommandName, Role> = {
   'app.info': 'viewer',
+  'app.crash.get': 'viewer',
+  'app.crash.clear': 'viewer',
   'app.relaunch': 'owner',
   'debug.report': 'owner',
   'app.log': 'owner',

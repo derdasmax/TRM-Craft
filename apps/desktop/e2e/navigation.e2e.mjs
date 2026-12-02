@@ -46,6 +46,7 @@ async function launch(withServers) {
   if (!page) throw new Error('Hauptfenster nicht gefunden')
   await page.setViewportSize({ width: 1300, height: 860 })
   await page.getByText("Los geht's").click({ timeout: 10_000 }).catch(() => {})
+    await page.locator('[data-overlay="wizard"]').waitFor({ timeout: 1500 }).then(() => page.keyboard.press('Escape')).then(() => page.locator('[data-overlay="wizard"]').waitFor({ state: 'detached', timeout: 3000 })).catch(() => {})
   await page.waitForSelector('nav [data-nav="dashboard"]', { timeout: 15_000 })
   await page.waitForTimeout(800)
   const errors = []

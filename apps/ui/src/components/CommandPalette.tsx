@@ -5,6 +5,7 @@ import { LOADER_INFO, extensionKind } from '@trm/core'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { rank } from '../lib/fuzzy'
+import { interpret, type NlAction } from '../lib/nlCommand'
 import { useT, type Key } from '../lib/i18n'
 import { useStore, type ServerTab } from '../lib/store'
 
@@ -47,7 +48,22 @@ export function CommandPalette() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st.servers, st.page, st.selected, st.settings.language])
 
-  const shown = useMemo(() => rank(items, q, (i) => i.label).slice(0, 30), [items, q])
+  const runNl = (a: NlAction) => {
+    switch (a.kind) {
+      case 'start': return act(() => invoke('servers.start', a.id))
+      case 'stop': return act(() => invoke('servers.stop', a.id))
+      case 'restart': return act(() => invoke('servers.restart', a.id))
+      case 'backup': return act(() => invoke('backups.create', { id: a.id }))
+      case 'command': return act(() => invoke('servers.command', { id: a.id, command: a.command }))
+      case 'player': return act(() => invoke('players.action', { id: a.id, action: a.action, name: a.name }))
+    }
+  }
+  const shown = useMemo(() => {
+    const base = rank(items, q, (i) => i.label).slice(0, 30)
+    const nl = q.trim().length >= 3 ? interpret(q, Object.values(st.servers).map((s) => ({ id: s.id, name: s.name, status: s.status })), st.selected) : null
+    return nl ? [{ id: 'nl', label: `▶ ${nl.label}`, run: () => void runNl(nl.action) }, ...base] : base
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, q, st.servers, st.selected])
   useEffect(() => setIdx(0), [q])
   useEffect(() => { list.current?.children[idx]?.scrollIntoView({ block: 'nearest' }) }, [idx])
 

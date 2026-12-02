@@ -11,12 +11,13 @@ import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflar
 import { Notifier } from './notifier'
 import type { ServerSummary, UploadServer } from '@trm/remote'
 import { commandRoles } from '@trm/core'
-import { userInfo } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { appendFileSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { RemoteHost } from './remote-host'
 import { fetchReleases } from './releases'
 import { startUsageSampler } from './usage'
 import { join } from 'node:path'
+import { clearCrash, crashFile, loadCrash, redact, saveCrash } from './crashreport'
 import { SecretStore } from './secrets'
 import { SftpHost } from './sftp-host'
 import { AssistantHost } from './assistant-host'
@@ -113,6 +114,8 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     isPackaged: app.isPackaged,
     userName: userInfo().username,
   }),
+  'app.crash.get': () => loadCrash(crashFile(dataDir())),
+  'app.crash.clear': () => clearCrash(crashFile(dataDir())),
   'app.relaunch': () => { app.relaunch(); app.quit() },
   'window.uiReady': () => onUiReady(),
   'app.log': ({ level, msg }) => writeLog('renderer', level === 'error' ? 'ERROR' : level === 'warn' ? 'WARN' : 'INFO', String(msg).slice(0, 4000)),
@@ -571,6 +574,7 @@ function attachDiagnostics(w: BrowserWindow) {
   wc.on('render-process-gone', (_e, d) => {
     writeLog('main', 'ERROR', `Renderer-Prozess beendet: ${d.reason} (Code ${d.exitCode})`)
     if (d.reason === 'clean-exit') return
+    recordCrash('Oberfläche', `Renderer beendet: ${d.reason} (Code ${d.exitCode})`)
     // Selbstheilung: Seite neu laden statt leer stehen zu lassen (höchstens 3-mal pro Minute).
     rendererCrashes.push(Date.now())
     if (rendererCrashes.filter((t) => Date.now() - t < 60_000).length <= 3 && !w.isDestroyed()) setTimeout(() => { if (!w.isDestroyed()) wc.reload() }, 300)
@@ -685,7 +689,11 @@ async function runCrashGuard(): Promise<string | undefined> {
   return undefined
 }
 
-process.on('uncaughtException', (e) => writeLog('main', 'ERROR', `Unbehandelter Fehler: ${e.stack ?? e.message}`))
+/** Hält einen Absturz für den Start danach fest: Die App zeigt dann einen Bericht zum Kopieren (ohne persönliche Pfade). */
+function recordCrash(kind: string, text: string) {
+  try { saveCrash(crashFile(dataDir()), { when: new Date().toISOString(), version: app.getVersion(), platform: `${process.platform} ${process.arch}`, kind, text: redact(text, homedir(), userInfo().username) }) } catch { /* ignorieren */ }
+}
+process.on('uncaughtException', (e) => { writeLog('main', 'ERROR', `Unbehandelter Fehler: ${e.stack ?? e.message}`); recordCrash('Hauptprozess', e.stack ?? e.message) })
 process.on('unhandledRejection', (e) => writeLog('main', 'ERROR', `Unbehandelte Zusage: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`))
 
 // Grafikprozess überwachen. Stürzt er wiederholt ab, flackert die Oberfläche oft grün oder bunt. Dann schaltet die App die Beschleunigung selbst ab.

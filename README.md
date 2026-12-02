@@ -3,9 +3,25 @@
 Minecraft-Server hosten auf dem eigenen Windows-PC: Java Edition und Bedrock Edition, mit den gängigen Loadern, Mods, Backups,
 Domain-Anbindung und einer Schnittstelle, über die später die TRM-Webseite die App fernsteuern kann.
 
-> **Stand:** Alle zehn Meilensteine sind umgesetzt und getestet. Entwickelt und automatisch getestet wurde in einer Linux-Umgebung.
-> Was dort **nicht** geprüft werden konnte (Windows-Installer, echte Mojang/PaperMC/Modrinth-Antworten, Router, Firewall), steht
-> ehrlich im Abschnitt [Was noch zu prüfen ist](#was-noch-zu-prüfen-ist).
+> **Stand:** Entwickelt und automatisch getestet wurde in einer Linux-Umgebung (Unit-Tests und Oberflächen-Tests gegen den echten Produktions-Build, Windows zusätzlich in der CI).
+> Was dort **nicht** geprüft werden konnte (echtes Minecraft-Beitreten, Windows-Installer und Icon-Cache, Router, Firewall, echte Konten bei playit.gg/Modrinth/CurseForge), steht ehrlich im Abschnitt [Was noch zu prüfen ist](#was-noch-zu-prüfen-ist).
+
+## Neu in dieser Version
+
+| Bereich | Umfang |
+|---|---|
+| **Fehler-Assistent** | Über 90 bekannte Minecraft-/Java-/Mod-Fehler werden im Log erkannt und auf Deutsch erklärt – mit Lösungsschritten und Knöpfen zum automatischen Beheben (Port ändern, RAM anpassen, Java installieren, EULA, kaputtes Plugin deaktivieren …). Seite „Probleme“, Mod-Doktor (halbiert die Mods, bis der Übeltäter gefunden ist), Fehlerbericht zum Kopieren, Datenbank per Update erneuerbar, optionale KI-Erklärung (standardmäßig aus) |
+| **Spielerliste** | Zuverlässige Erkennung auf Paper, Fabric, Forge, NeoForge, Velocity/BungeeCord und Bedrock: Log, RCON und Server-List-Ping werden alle 10 s abgeglichen |
+| **Smart-Start** | Pro Server (standardmäßig aus): Läuft der Server leer, schläft er nach X Minuten ein und gibt RAM/CPU frei. Der erste Beitrittsversuch weckt ihn wieder auf |
+| **Live-Karte** | Im Tab „Spieler“: wo die Spieler gerade stehen (Draufsicht, je Dimension). Gelände zeigt weiterhin die Dynmap |
+| **Gesundheitsampel & Diagnose** | Grün/Gelb/Rot pro Server, Diagnose-Seite mit Prüfungen (Java, Ports, Platz, Firewall …) |
+| **Speicher-Aufräumer** | Findet alte Backups, Logs, Caches; alles geht erst in einen Papierkorb (7 Tage), geschützte Dateien werden nie angefasst |
+| **Mod-Sicherheitscheck** | Prüft Mods/Plugins per Hash (Modrinth, CurseForge), nach Verdachtsmustern im Jar und optional mit Windows Defender; Verdächtiges kommt in Quarantäne |
+| **Einstellungen** | 13 Bereiche, Suche mit Synonymen, Einfach/Experte, Rückgängig, Export/Import, Zurücksetzen je Bereich, Benchmark, Laptop-Modus |
+| **Befehlspalette** | Strg+K – auch in normaler Sprache: „starte Survival“, „bann Max“, „sag allen Hallo“, „mach es Tag“ (immer erst Vorschau, nichts wird geraten) |
+| **Absturzmelder** | Stürzt TRM-Craft selbst ab, zeigt es beim nächsten Start einen Bericht zum Kopieren – ohne Benutzernamen, Pfade, IPs und Passwörter |
+| **SFTP-Server & Fernzugriff** | Eingebauter SFTP-Server (Rollen, Verlauf, PROXY-Protokoll), Tailscale-Erkennung, playit.gg-Tunnel mit automatischer Einrichtung |
+| **Logo** | Neues Würfel-Logo in allen Formaten |
 
 ## Funktionen
 
@@ -181,7 +197,7 @@ Discord (nur mit eingetragenem Webhook) und, nur bei aktivem Fernzugriff, Cloudf
 
 Ehrlich getrennt nach "automatisch getestet" und "braucht deinen Windows-PC":
 
-**Automatisch getestet** (254 Tests, dazu 10 Live-Vertragstests gegen die echten APIs): Server-Lebenszyklus mit simuliertem Minecraft-Prozess, Downloads und Prüfsummen,
+**Automatisch getestet** (über 500 Unit-Tests, dazu 10 Live-Vertragstests gegen die echten APIs): Server-Lebenszyklus mit simuliertem Minecraft-Prozess, Downloads und Prüfsummen,
 Properties-Parser, Backups und Wiederherstellung, Welten, Zeitpläne, Mods und Modpacks, Pfad-Sicherheit, Rollen und Remote-Sperrliste,
 Upload mit Fortsetzen, UPnP/SOAP gegen Fake-Router, Cloudflare/DDNS gegen Fake-API, Versionierung und Changelog, Rollback-Logik,
 Updater-Countdown. Die echte Electron-App wurde zusätzlich headless gestartet und per IPC, mit `scripts/demo-site.mjs` gegen die laufende API (Kopplung, Sitzung, Befehle,
@@ -197,6 +213,13 @@ WebSocket, Chunk-Upload, CORS/Host-Abweisung, Widerruf) und visuell (Screenshots
 3. **Echtes Spiel.** Server erstellen und starten, Spieler joinen lassen (Java, Bedrock, Crossplay).
 4. **Router/Firewall/Cloudflare.** UPnP, Windows-Firewall-Regeln (UAC-Abfrage), Cloudflare-DNS, **Tunnel-Assistent und `cloudflared`** (gegen eine Fake-API getestet, nicht gegen Cloudflare), Windows-Dienst, playit.gg-Agent.
 5. **Windows-Details.** Die CPU/RAM-Messung nutzt PowerShell (`Get-Process`), das Erkennen von Prozessen und das Beenden unter Windows.
+
+## Für die nächste Version geplant (v1.1)
+
+- Komplettes Redesign (Bento-Dashboard, überarbeitete Seitenleiste), Live-Karte mit Geländekacheln, Zeitmaschine als eigene Ansicht (Wiederherstellen mit Sicherheits-Backup gibt es bereits im Tab „Backups“), Spielerprofile mit Statistik-Seite, Deinstallations-Rückfrage.
+- Smart-Start gibt es nur für Java-Server ohne Proxy, nicht für Bedrock.
+- Live-Positionen brauchen Java 1.13+ (RCON-Befehl `data get entity`).
+- Dateien des Vorhandenen, die nur unter Windows gelten (Icon-Cache, Installer, Defender-Prüfung), konnten hier nicht geprüft werden.
 
 ## Bewusst nicht enthalten
 

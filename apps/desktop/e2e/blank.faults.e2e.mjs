@@ -16,7 +16,7 @@ async function scenario(name, sim, body, opts = {}) {
   if (opts.log) { const l = readLog(dataDir, opts.log.file); ok(opts.log.re.test(l), `${name}: ${opts.log.msg}`) }
 }
 const noEmpty = async (page, label) => ok((await page.evaluate(() => (document.body.innerText || '').trim().length)) > 20, `${label}: Fenster ist nie leer`)
-const welcome = (page) => page.getByText("Los geht's").click({ timeout: 3000 }).catch(() => {})
+const welcome = async (page) => { await page.getByText("Los geht's").click({ timeout: 3000 }).catch(() => {}); await page.locator('[data-overlay="wizard"]').waitFor({ timeout: 1500 }).then(() => page.keyboard.press('Escape')).then(() => page.locator('[data-overlay="wizard"]').waitFor({ state: 'detached', timeout: 3000 })).catch(() => {}) }
 
 // 1. Start: Serverliste antwortet nie -> nach spätestens ~11 s Fehlerzustand mit „Erneut versuchen“, Menü bedienbar
 await scenario('Serverliste antwortet nie', 'servers.list=hang', async (page) => {

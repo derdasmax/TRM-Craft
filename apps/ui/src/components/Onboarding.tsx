@@ -16,6 +16,7 @@ export function Onboarding() {
       <motion.div role="dialog" aria-modal="true" aria-labelledby="onb-title" className="glass w-full max-w-md rounded-card p-8" initial={{ opacity: 0, scale: 0.96, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
         <h2 id="onb-title" className="font-display text-[22px] font-semibold tracking-tight">{t('onb.title')}</h2>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{t('onb.body')}</p>
+        <p className="mt-2 text-[12.5px] text-muted" data-onb-next>{t('onb.next')}</p>
         <div className="mt-6 flex flex-col gap-4">
           <Segmented id="onb-lang" value={s.language} onChange={(language) => update({ language })} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} />
           <div className="no-drag flex gap-2">
@@ -24,7 +25,7 @@ export function Onboarding() {
             ))}
           </div>
         </div>
-        <Button className="mt-8 w-full" onClick={() => update({ onboardingDone: true })}>{t('onb.start')}</Button>
+        <Button className="mt-8 w-full" onClick={() => { void update({ onboardingDone: true }); const st = useStore.getState(); if (Object.keys(st.servers).length === 0) st.setWizard(true) }}>{t('onb.start')}</Button>
       </motion.div>
     </motion.div>
   )

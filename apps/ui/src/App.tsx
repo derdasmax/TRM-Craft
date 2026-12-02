@@ -5,6 +5,7 @@ import { Onboarding } from './components/Onboarding'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import { WelcomeDialog } from './components/WelcomeDialog'
+import { CrashDialog } from './components/CrashDialog'
 import { UpdateDialog } from './components/UpdateDialog'
 import { Dashboard } from './pages/Dashboard'
 import { UpdatesPage } from './pages/Updates'
@@ -120,6 +121,7 @@ export default function App() {
         <ErrorBoundary variant="inline"><ProblemCard /></ErrorBoundary>
         {onboardingDone && <UpdateDialog />}
         {onboardingDone && <WelcomeDialog />}
+        {onboardingDone && <ErrorBoundary variant="inline"><CrashDialog /></ErrorBoundary>}
         <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}>{wizardOpen && <Wizard />}</ErrorBoundary>
         <ErrorBoundary onClose={() => useStore.getState().setPalette(false)}>{paletteOpen && <CommandPalette />}</ErrorBoundary>
         <AnimatePresence>

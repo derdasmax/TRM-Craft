@@ -78,6 +78,7 @@ async function startup() {
       }
       ok(seen, `Start ${r + 1}: nach ${Date.now() - t0} ms steht sichtbarer Inhalt`)
       await page.getByText("Los geht's").click({ timeout: 4000 }).catch(() => {})
+    await page.locator('[data-overlay="wizard"]').waitFor({ timeout: 1500 }).then(() => page.keyboard.press('Escape')).then(() => page.locator('[data-overlay="wizard"]').waitFor({ state: 'detached', timeout: 3000 })).catch(() => {})
       const v = await waitVisible(page, 4000)
       ok(v.ok, `Start ${r + 1}: Dashboard sichtbar${v.ok ? '' : ' – ' + v.why}`)
     } finally { await app.close() }
