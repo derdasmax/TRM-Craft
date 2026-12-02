@@ -21,3 +21,22 @@ const sizes = [16, 24, 32, 48, 64, 128, 256, 512]
   fs.copyFileSync(path.join(build, 'logo.svg'), path.join(__dirname, '../../ui/public/logo.svg'))
   fs.copyFileSync(path.join(dir, '32.png'), path.join(__dirname, '../../ui/public/favicon.png'))
 })()
+
+// Tray-Symbole: je Taskleisten-Thema (dark = dunkle Taskleiste) und Zustand (none/ok/warn) in 16/32/48 px.
+;(async () => {
+  const b = await chromium.launch()
+  const dir = path.join(build, 'tray'); fs.mkdirSync(dir, { recursive: true })
+  const dots = { none: '', ok: '#22c55e', warn: '#f5b301' }
+  for (const theme of ['dark', 'light']) for (const [state, color] of Object.entries(dots)) {
+    // Auf dunkler Taskleiste bekommt der Würfel einen hellen Rand, auf heller einen dunklen, damit er nie verschwindet.
+    const ring = `<rect x="6" y="6" width="244" height="244" rx="52" fill="none" stroke="${theme === 'dark' ? '#ffffff66' : '#00000055'}" stroke-width="8"/>`
+    const dot = color ? `<circle cx="204" cy="204" r="46" fill="${color}" stroke="${theme === 'dark' ? '#0b0f0d' : '#ffffff'}" stroke-width="12"/>` : ''
+    const s = svg.replace('</svg>', `${ring}${dot}</svg>`)
+    for (const px of [16, 32, 48]) {
+      const p = await b.newPage({ viewport: { width: px, height: px } })
+      await p.setContent(`<body style="margin:0;background:transparent"><img src="data:image/svg+xml;base64,${Buffer.from(s).toString('base64')}" width="${px}" height="${px}"></body>`)
+      await p.screenshot({ path: path.join(dir, `${theme}-${state}-${px}.png`), omitBackground: true }); await p.close()
+    }
+  }
+  await b.close()
+})()

@@ -27,7 +27,7 @@ export const NAV = [
 // Alle Reiter eines Servers, die über die Server-Seite erreichbar sind.
 export const TABS = ['console', 'players', 'files', 'worlds', 'backups', 'schedules', 'perf', 'network', 'mods', 'settings']
 
-export const rec = (id, name) => ({ id, name, edition: 'java', loader: 'paper', mcVersion: '1.21.4', port: 25565, ramMb: 1024, jvmPreset: 'aikar', javaMajor: 21, launch: { type: 'jar', jar: 'server.jar' }, crossplay: false, limits: { priority: 'normal' }, backup: { keep: 10 }, notify: { desktop: true, discord: false, joins: false }, autoRestart: true, autostart: false, eulaAcceptedAt: null, createdAt: new Date().toISOString() })
+export const rec = (id, name) => ({ id, name, edition: 'java', loader: 'paper', mcVersion: '1.21.4', port: 25565, ramMb: 1024, jvmPreset: 'aikar', javaMajor: 21, launch: { type: 'jar', jar: 'server.jar' }, crossplay: false, limits: { priority: 'normal' }, backup: { keep: 10 }, notify: { desktop: true, discord: false, joins: false }, autoRestart: true, smartStart: { enabled: false, idleMinutes: 15 }, autostart: false, eulaAcceptedAt: null, createdAt: new Date().toISOString() })
 
 /** Startet die echte App mit eigenem, leerem Datenordner. `extraEnv` z. B. für Fehlersimulation (TRM_SIMULATE). */
 export async function launch({ servers = 0, extraEnv = {}, skipWait = false } = {}) {
@@ -39,7 +39,7 @@ export async function launch({ servers = 0, extraEnv = {}, skipWait = false } = 
   const app = await _electron.launch({ executablePath: electronPath, args: process.platform === 'linux' ? ['--no-sandbox', appDir] : [appDir], env })
   let page
   for (let i = 0; i < 150 && !page; i++) {
-    for (const w of app.windows()) if (!w.isClosed() && !/splash/.test(w.url()) && w.url() !== 'about:blank') page = w
+    for (const w of app.windows()) if (!w.isClosed() && !/splash|view=/.test(w.url()) && w.url() !== 'about:blank') page = w
     if (!page) await new Promise((r) => setTimeout(r, 200))
   }
   if (!page) throw new Error('Hauptfenster nicht gefunden')

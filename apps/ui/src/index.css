@@ -112,3 +112,16 @@ html[data-calm='1'] *, html[data-calm='1'] *::before, html[data-calm='1'] *::aft
 html[data-motion='reduced'] .page-in, html[data-motion='reduced'] .overlay-in { animation-duration: 1ms; }
 html[data-compact='1'] main .p-8 { padding: 1.25rem; }
 html[data-compact='1'] main .py-3\.5 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+
+/* ---------- Tray-Menü und Schnellansicht (Windows-11-Stil) ---------- */
+html[data-popup], html[data-popup] body { background: transparent !important; }
+.popup-surface { border-radius: 8px; overflow: hidden; border: 1px solid rgb(var(--line) / 0.12); color: rgb(var(--fg)); font-size: 13px; }
+.popup-mica { background: rgb(var(--bg) / 0.32); }
+.popup-plain { background: rgb(var(--surface) / 0.95); box-shadow: 0 8px 28px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3); backdrop-filter: blur(24px); }
+[data-theme='light'] .popup-plain { box-shadow: 0 8px 28px rgb(0 0 0 / 0.18), 0 1px 3px rgb(0 0 0 / 0.12); }
+@keyframes popup-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+.popup-in { animation: popup-in 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+html[data-motion='off'] .popup-in, html[data-motion='reduced'] .popup-in { animation: none; }
+@media (prefers-reduced-motion: reduce) { .popup-in { animation: none; } }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: rgb(var(--fg) / 0.08); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.14); }
+.menu-item:active:not(:disabled) { background: rgb(var(--fg) / 0.12); }

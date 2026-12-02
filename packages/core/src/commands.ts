@@ -32,6 +32,10 @@ export interface CommandMap {
   'app.info': { args: void; result: AppInfo }
   'app.crash.get': { args: void; result: { when: string; version: string; platform: string; kind: string; text: string } | null }
   'app.crash.clear': { args: void; result: void }
+  'popup.resize': { args: { height: number }; result: void }
+  'popup.close': { args: void; result: void }
+  'tray.action': { args: { action: 'open-app' | 'open-flyout' | 'open-menu' | 'settings' | 'check-updates' | 'stop-all' | 'quit' | 'open-server'; id?: string }; result: void }
+  'tray.state': { args: void; result: { tooltip: string; state: 'none' | 'ok' | 'warn'; popup: 'menu' | 'flyout' | null } }
   'app.relaunch': { args: void; result: void }
   'debug.report': { args: void; result: Record<string, unknown> }
   'app.log': { args: { level: 'info' | 'warn' | 'error'; msg: string }; result: void }
@@ -201,6 +205,10 @@ export type CommandResult<K extends CommandName> = CommandMap[K]['result']
 /** Mindestrolle pro Command (für die Remote-API). Lokale UI ist immer Owner. */
 export const commandRoles: Record<CommandName, Role> = {
   'app.info': 'viewer',
+  'popup.resize': 'owner',
+  'popup.close': 'owner',
+  'tray.action': 'owner',
+  'tray.state': 'owner',
   'app.crash.get': 'viewer',
   'app.crash.clear': 'viewer',
   'app.relaunch': 'owner',
@@ -369,6 +377,8 @@ export const IPC_CHANNEL = 'trm:invoke'
 export const IPC_EVENT_CHANNEL = 'trm:event'
 
 export interface AppEvents {
+  'app.navigate': { page: 'settings' | 'server' | 'dashboard'; id?: string }
+  'popup.shown': { view: 'menu' | 'flyout' }
   'window.maximized': boolean
   'settings.changed': Settings
   'updater.state': UpdaterState

@@ -64,6 +64,32 @@ function Mark({ text, q }: { text: string; q: string }) {
   return <>{out}</>
 }
 
+/** Nimmt ein Tastenkürzel auf (Strg/Alt/Umschalt + Taste) und gibt es im Electron-Format zurück. */
+function ShortcutField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [rec, setRec] = useState(false)
+  const show = (v: string) => v.replace(/CommandOrControl/g, 'Strg').replace(/Shift/g, 'Umschalt')
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        data-shortcut-field
+        aria-label="Tastenkürzel ändern"
+        onClick={() => setRec(true)} onBlur={() => setRec(false)}
+        onKeyDown={(e) => {
+          if (!rec) return
+          e.preventDefault()
+          if (e.key === 'Escape') return setRec(false)
+          if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return
+          if (!(e.ctrlKey || e.altKey || e.metaKey)) return
+          const key = e.key.length === 1 ? e.key.toUpperCase() : e.key.replace('Arrow', '')
+          onChange([e.ctrlKey || e.metaKey ? 'CommandOrControl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', key].filter(Boolean).join('+')); setRec(false)
+        }}
+        className="no-drag hairline h-9 min-w-[150px] rounded-ctl bg-raised/60 px-3 font-mono text-[12.5px] outline-none focus-visible:border-accent/60"
+      >{rec ? 'Taste drücken …' : show(value) || 'Kein Kürzel'}</button>
+      {value && <Button variant="ghost" onClick={() => onChange('')}>Entfernen</Button>}
+    </div>
+  )
+}
+
 interface Entry { id: string; section: SectionId; title: string; hint?: string; keywords?: string; expert?: boolean; recommended?: boolean; scope?: 'all' | 'server'; risky?: string; control: () => ReactNode; wide?: boolean }
 
 // ---------- kleine Bausteine auf oberster Ebene ----------
@@ -185,6 +211,7 @@ export function Settings() {
   const entries: Entry[] = [
     { id: 'sprache', section: 'allgemein', title: t('settings.language'), hint: 'Sprache der App.', keywords: 'deutsch englisch', scope: 'all', control: () => <Segmented id="lang" value={s.language} onChange={(language) => change('Sprache', { language })} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} /> },
     { id: 'hintergrund', section: 'allgemein', title: t('settings.background'), hint: t('settings.background.hint'), keywords: 'tray taskleiste schließen', recommended: true, scope: 'all', control: () => <Switch label={t('settings.background')} checked={s.runInBackground} onChange={(runInBackground) => change('Im Hintergrund weiterlaufen', { runInBackground })} /> },
+    { id: 'tray-kuerzel', section: 'allgemein', title: 'Tastenkürzel für die Schnellansicht', hint: 'Öffnet die kleine Schnellansicht über der Taskleiste, auch wenn TRM-Craft im Hintergrund läuft. Klicke ins Feld und drücke das neue Kürzel.', keywords: 'tray schnellansicht flyout tastatur shortcut hotkey', scope: 'all', control: () => <ShortcutField value={s.tray.shortcut} onChange={(shortcut) => change('Tastenkürzel', { tray: { shortcut } })} /> },
     { id: 'speicherort', section: 'allgemein', title: t('settings.dataDir'), hint: 'Hier liegen Server, Welten, Backups und Einstellungen. Sie bleiben bei Updates erhalten.', keywords: 'ordner pfad daten', expert: true, control: () => <span className="max-w-[300px] select-text truncate font-mono text-[12px] text-muted">{info?.dataDir}</span> },
     { id: 'theme', section: 'darstellung', title: t('settings.theme'), hint: 'Dunkel, Hell oder wie Windows. Du siehst die Änderung sofort.', keywords: 'dunkel hell system farbe', scope: 'all', control: () => <Segmented id="theme" value={s.theme} onChange={(theme) => change('Design', { theme })} options={(['dark', 'light', 'system'] as const).map((v) => ({ value: v, label: t(`settings.theme.${v}` as Key) }))} /> },
     { id: 'akzent', section: 'darstellung', title: t('settings.accent'), hint: 'Die Hauptfarbe der App.', keywords: 'farbe grün', scope: 'all', control: () => (

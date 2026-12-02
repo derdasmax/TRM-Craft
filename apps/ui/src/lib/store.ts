@@ -154,6 +154,7 @@ export const useStore = create<State>((set, get) => ({
     void get().loadCore()
     onEvent('settings.changed', (s) => set({ settings: s }))
     onEvent('updater.state', (u) => set({ updater: u }))
+    onEvent('app.navigate', (n) => { if (n.page === 'server' && n.id) get().openServer(n.id); else get().setPage(n.page) })
     onEvent('servers.status', (v) => set((s) => ({ servers: { ...s.servers, [v.id]: v } })))
     onEvent('servers.removed', (id) =>
       set((s) => {

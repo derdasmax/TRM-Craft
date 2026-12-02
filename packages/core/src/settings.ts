@@ -35,6 +35,8 @@ export const SettingsSchema = z.object({
   performance: z.object({ laptopMode: z.enum(['off', 'warn', 'stop']).default('off') }).default({}),
   /** Oberfläche: Einfach zeigt nur die wichtigsten Optionen, Experte alles. */
   ui: z.object({ expert: z.boolean().default(false), compact: z.boolean().default(false), fontScale: z.number().min(0.85).max(1.3).default(1), animations: z.enum(['full', 'reduced', 'off']).default('full') }).default({}),
+  /** Tray-Menü und Schnellansicht. */
+  tray: z.object({ shortcut: z.string().max(40).default('CommandOrControl+Alt+M') }).default({}),
   /** Sicherheitscheck für Mods und Plugins. */
   security: z.object({ defender: z.boolean().default(false), autoQuarantine: z.boolean().default(true) }).default({}),
   /** Speicher: automatisch aufräumen (täglich, nur sichere Dinge, über den Papierkorb). Standardmäßig aus. */
@@ -119,6 +121,7 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     security: { ...current.security, ...(patch.security ?? {}) },
     performance: { ...current.performance, ...(patch.performance ?? {}) },
     ui: { ...current.ui, ...(patch.ui ?? {}) },
+    tray: { ...current.tray, ...(patch.tray ?? {}) },
     playit: { ...current.playit, ...(patch.playit ?? {}) },
   }
   return parseSettings(merged)

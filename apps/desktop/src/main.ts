@@ -1,11 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Notification, powerMonitor, safeStorage, session, shell } from 'electron'
 import { defaultSettings, IPC_CHANNEL, IPC_EVENT_CHANNEL, LOADER_INFO, onHealthy, onStart, type CommandName, type ServerView } from '@trm/core'
 import { dataDir, settingsFile } from './paths'
 import { SettingsStore } from './settings-store'
 import { UpdaterService } from './updater'
 import { loadGuard, saveGuard } from './guard-store'
 import { rollbackTo } from './rollback'
-import { createTray } from './tray'
+import { TrayController } from './tray'
+import { Popups } from './popups'
 import { registerShutdownHook, stopAll } from './lifecycle'
 import { activeWorld, buildJoinInfo, diffServerEvents, checkReachable, Cloudflare, Ddns, Firewall, installModpack, isDiscordWebhook, localIps, ModManager, PlayitTunnel, allowHost, SecurityService, computeHealth, applyCleanup, emptyTrash, restoreFromTrash, scanStorage, trashList, type CleanupInput, findFreePort, isPortFree, isUdpPortFree, publicIp, type WantedTunnel, ruleName, Scheduler, ServerManager, UpnpClient } from '@trm/servers'
 import { Notifier } from './notifier'
@@ -96,13 +97,65 @@ if (!gotLock) app.quit()
 /** Zähler je Ereignisart für den Flacker-Bericht (Einstellungen → Darstellung). */
 const eventCounts = new Map<string, number>()
 function emit(event: string, payload: unknown) {
+  if (event === 'settings.changed') applyShortcut()
   eventCounts.set(event, (eventCounts.get(event) ?? 0) + 1)
   win?.webContents.send(IPC_EVENT_CHANNEL, event, payload)
+  for (const w of popups?.all() ?? []) w.webContents.send(IPC_EVENT_CHANNEL, event, payload)
 }
 
 function isAllowedUrl(url: string): boolean {
   if (DEV_URL && url.startsWith(DEV_URL)) return true
   return url.startsWith('file://')
+}
+
+let popups: Popups | null = null
+let trayCtl: TrayController | null = null
+
+/** Zeigt das Hauptfenster (auch aus dem Tray) und holt es nach vorn. */
+function showMain() {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show(); win.focus()
+}
+
+function trayStatus() {
+  const list = servers?.list() ?? []
+  const running = list.filter((v) => v.status === 'running' || v.status === 'starting')
+  const counts = assistant?.counts() ?? {}
+  return { running: running.length, servers: list.length, players: list.reduce((n, v) => n + v.players.length, 0), problems: Object.values(counts).reduce((a, b) => a + b, 0) }
+}
+
+function trayAction(action: string, id?: string) {
+  popups?.hideAll()
+  switch (action) {
+    case 'open-app': return showMain()
+    case 'open-flyout': return popups?.show('flyout', trayCtl?.bounds())
+    case 'open-menu': return popups?.show('menu', trayCtl?.bounds())
+    case 'settings': showMain(); return emit('app.navigate', { page: 'settings' })
+    case 'open-server': showMain(); return emit('app.navigate', { page: 'server', id })
+    case 'check-updates': return void updater.check()
+    case 'stop-all': return void stopAll()
+    case 'quit': {
+      const n = servers?.activeCount() ?? 0
+      if (n === 0) return void app.quit()
+      const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Server stoppen und beenden', 'Abbrechen'], defaultId: 0, cancelId: 1, title: 'TRM-Craft beenden', message: n === 1 ? 'Ein Server läuft noch.' : `${n} Server laufen noch.`, detail: 'Die Server werden sauber gestoppt (Welt wird gespeichert), danach wird TRM-Craft beendet.' })
+      if (r === 0) app.quit()
+      return
+    }
+  }
+}
+
+/** Globales Tastenkürzel für die Schnellansicht. Ungültige oder belegte Kürzel werden protokolliert und ignoriert. */
+let registeredShortcut = ''
+function applyShortcut() {
+  const acc = settings.get().tray.shortcut
+  if (acc === registeredShortcut) return
+  if (registeredShortcut) { try { globalShortcut.unregister(registeredShortcut) } catch { /* ignorieren */ } registeredShortcut = '' }
+  if (!acc) return
+  try {
+    if (globalShortcut.register(acc, () => popups?.toggle('flyout', trayCtl?.bounds()))) registeredShortcut = acc
+    else writeLog('main', 'WARN', `Tastenkürzel ${acc} ist schon belegt.`)
+  } catch (e) { writeLog('main', 'WARN', `Tastenkürzel ${acc} ungültig: ${e instanceof Error ? e.message : String(e)}`) }
 }
 
 const handlers: Record<CommandName, (args: any) => unknown> = {
@@ -116,6 +169,10 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   }),
   'app.crash.get': () => loadCrash(crashFile(dataDir())),
   'app.crash.clear': () => clearCrash(crashFile(dataDir())),
+  'popup.resize': () => undefined,
+  'popup.close': () => popups?.hideAll(),
+  'tray.action': ({ action, id }) => trayAction(action, id),
+  'tray.state': () => ({ ...(trayCtl?.current() ?? { tooltip: '', state: 'none' as const }), popup: popups?.isVisible('menu') ? ('menu' as const) : popups?.isVisible('flyout') ? ('flyout' as const) : null }),
   'app.relaunch': () => { app.relaunch(); app.quit() },
   'window.uiReady': () => onUiReady(),
   'app.log': ({ level, msg }) => writeLog('renderer', level === 'error' ? 'ERROR' : level === 'warn' ? 'WARN' : 'INFO', String(msg).slice(0, 4000)),
@@ -515,7 +572,9 @@ function cleanupInput(): CleanupInput {
 
 function registerIpc() {
   ipcMain.handle(IPC_CHANNEL, async (event, command: string, args: unknown) => {
-    if (!win || event.sender !== win.webContents) throw new Error('Unerlaubter Absender')
+    const popupView = popups?.viewOf(event.sender.id) ?? null
+    if (!win || (event.sender !== win.webContents && !popupView)) throw new Error('Unerlaubter Absender')
+    if (command === 'popup.resize') { if (popupView) popups?.resize(popupView, Number((args as { height: number }).height)); return }
     const h = handlers[command as CommandName]
     if (!h) throw new Error(`Unbekannter Befehl: ${command}`)
     const t0 = Date.now()
@@ -662,7 +721,7 @@ function createWindow() {
       win?.hide()
     }
   })
-  win.on('closed', () => (win = null))
+  win.on('closed', () => { win = null; if (!quitting && !settings.get().runInBackground) app.quit() })
 
   if (DEV_URL) win.loadURL(DEV_URL)
   else win.loadFile(join(__dirname, 'ui', 'index.html'))
@@ -846,7 +905,16 @@ app.whenReady().then(async () => {
   registerIpc()
   createSplash()
   createWindow()
-  createTray(() => win, () => void updater.check(), () => app.quit())
+  popups = new Popups({ preload: join(__dirname, 'preload.cjs'), indexHtml: join(__dirname, 'ui', 'index.html'), devUrl: DEV_URL, onLog: (m) => writeLog('main', 'WARN', `Popup ${m}`) })
+  trayCtl = new TrayController(join(__dirname, 'tray'), {
+    onLeftClick: (b) => popups?.toggle('flyout', b),
+    onRightClick: (b) => popups?.toggle('menu', b),
+    onDoubleClick: () => { popups?.hideAll(); showMain() },
+  })
+  setInterval(() => trayCtl?.update(trayStatus()), 2000)
+  trayCtl.update(trayStatus())
+  applyShortcut()
+  setTimeout(() => { popups?.warm('menu'); popups?.warm('flyout') }, 4000)
   if (rolledBackFrom && settings.get().notifications.desktop)
     new Notification({ title: 'TRM-Craft', body: `Version ${rolledBackFrom} ist abgestürzt. Die vorherige Version wurde wiederhergestellt.` }).show()
   setTimeout(() => void updater.check(), 8_000)
@@ -865,12 +933,14 @@ app.whenReady().then(async () => {
   setTimeout(housekeeping, 60_000); setInterval(housekeeping, 24 * 3600_000)
   syncPlayit()
   scheduler.start()
-  stopUsage = startUsageSampler((u) => { if (win && win.isVisible() && !win.isMinimized()) emit('system.usage', u) })
+  stopUsage = startUsageSampler((u) => { if ((win && win.isVisible() && !win.isMinimized()) || popups?.anyVisible()) emit('system.usage', u) })
 })
 
 app.on('before-quit', (e) => {
   if (quitting) return
   quitting = true
+  globalShortcut.unregisterAll()
+  popups?.destroy(); trayCtl?.destroy()
   e.preventDefault()
   scheduler?.stop()
   servers?.stopMonitoring()
