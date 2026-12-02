@@ -4,6 +4,7 @@ import type { DeviceInfo, RemoteStatus, UploadRecord } from './remote'
 import type { StorageReport, TrashEntry } from './storage'
 import type { DiagCheck, Health } from './diagnose'
 import type { ModVerdict, SecurityRulesInfo } from './security'
+import type { BenchProgress, BenchResult } from './bench'
 import type { DoctorState, PreflightWarning, Problem, ProblemDbInfo } from './problems'
 import type { SftpAccess, SftpAuditView, SftpChangeEvent, SftpGrantView, SftpStatus, SftpUserView, TailscaleInfo } from './sftp'
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
@@ -133,6 +134,11 @@ export interface CommandMap {
   'sftp.audit': { args: void; result: SftpAuditView[] }
   'sftp.disconnect': { args: string; result: void }
   'sftp.openInConnect': { args: { host: string; port: number; user: string }; result: boolean }
+  'bench.run': { args: { network: boolean }; result: BenchResult }
+  'bench.history': { args: void; result: BenchResult[] }
+  'settings.export': { args: string; result: void }
+  'settings.import': { args: string; result: Settings }
+  'settings.reset': { args: string[]; result: Settings }
   'security.scan': { args: { serverId: string }; result: ModVerdict[] }
   'security.list': { args: { serverId: string }; result: ModVerdict[] }
   'security.release': { args: { serverId: string; file: string }; result: void }
@@ -180,7 +186,7 @@ export interface CommandMap {
 }
 
 /** Namen der Geheimnisse, die verschlüsselt im Windows-Credential-Schutz (DPAPI) liegen. */
-export type SecretName = 'curseforge' | 'cloudflare' | `discord:${string}`
+export type SecretName = 'curseforge' | 'cloudflare' | 'anthropic' | `discord:${string}`
 
 /** Das Geräte-Token der Webseite wird nie über die UI gesetzt oder gelesen. */
 export type InternalSecret = 'remote'
@@ -296,6 +302,11 @@ export const commandRoles: Record<CommandName, Role> = {
   'sftp.audit': 'owner',
   'sftp.disconnect': 'owner',
   'sftp.openInConnect': 'owner',
+  'bench.run': 'owner',
+  'bench.history': 'owner',
+  'settings.export': 'owner',
+  'settings.import': 'owner',
+  'settings.reset': 'owner',
   'security.scan': 'admin',
   'security.list': 'viewer',
   'security.release': 'owner',
@@ -362,6 +373,7 @@ export interface AppEvents {
   'servers.stats': { id: string; sample: StatsSample }
   'net.tunnel': TunnelState
   'sftp.status': SftpStatus
+  'bench.progress': BenchProgress
   'problems.changed': { scope: string }
   'problems.new': Problem
   'problems.doctor': DoctorState

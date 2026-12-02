@@ -22,6 +22,9 @@ const NAV = [
   { id: 'console', page: 'server', tab: 'console' },
   { id: 'backups', page: 'server', tab: 'backups' },
   { id: 'network', page: 'server', tab: 'network' },
+  { id: 'problems', page: 'problems' },
+  { id: 'security', page: 'security' },
+  { id: 'diagnose', page: 'diagnose' },
   { id: 'updates', page: 'updates' },
   { id: 'settings', page: 'settings' },
 ]
@@ -97,6 +100,7 @@ async function run(withServers) {
     ok((await where(page)).page === 'updates', `${label}: „Nach Updates suchen“ lässt sich klicken`)
     await page.locator('nav [data-nav="settings"]').click()
     await waitFor(page, { page: 'settings' })
+    await page.getByLabel('Einstellungen durchsuchen').fill('Ruhige')
     const calm = page.getByRole('switch', { name: /Ruhige Darstellung/ })
     await calm.first().click({ timeout: 3000 }).catch(() => page.getByText('Ruhige Darstellung').first().click())
     ok(await page.evaluate(() => document.documentElement.dataset.calm === '1'), `${label}: Schalter „Ruhige Darstellung“ wirkt`)

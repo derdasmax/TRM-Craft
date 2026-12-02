@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, session, shell } from 'electron'
-import { IPC_CHANNEL, IPC_EVENT_CHANNEL, LOADER_INFO, onHealthy, onStart, type CommandName, type ServerView } from '@trm/core'
+import { app, BrowserWindow, dialog, ipcMain, Notification, powerMonitor, safeStorage, session, shell } from 'electron'
+import { defaultSettings, IPC_CHANNEL, IPC_EVENT_CHANNEL, LOADER_INFO, onHealthy, onStart, type CommandName, type ServerView } from '@trm/core'
 import { dataDir, settingsFile } from './paths'
 import { SettingsStore } from './settings-store'
 import { UpdaterService } from './updater'
@@ -22,6 +22,7 @@ import { SftpHost } from './sftp-host'
 import { AssistantHost } from './assistant-host'
 import { runDiagnose } from './diagnose'
 import { SecurityHost } from './security-host'
+import { loadHistory, runBenchmark, saveResult } from './benchmark'
 import { logDir, writeLog } from './logger'
 
 const DEV_URL = process.env.TRM_DEV_URL
@@ -41,6 +42,7 @@ const eventPrev = new Map<string, { status: ServerView['status']; players: strin
 let tunnel: PlayitTunnel
 let sftp: SftpHost
 let assistant: AssistantHost
+let benchRunning = false
 let security: SecurityHost
 let securityService: SecurityService
 const upnp = new UpnpClient()
@@ -178,6 +180,26 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
     syncPlayit()
   },
   'servers.command': ({ id, command }) => servers.command(id, command),
+  'bench.run': async ({ network }) => {
+    if (servers.activeCount() > 0) throw new Error('Stoppe zuerst alle Server: Sie würden das Ergebnis verfälschen (und der Benchmark bremst sie aus).')
+    if (benchRunning) throw new Error('Der Benchmark läuft schon.')
+    benchRunning = true
+    try { const r = await runBenchmark({ dir: join(dataDir(), 'bench-tmp'), network, ms: process.env.TRM_BENCH_FAST ? 250 : 3000, diskMb: process.env.TRM_BENCH_FAST ? 8 : 128, onProgress: (p) => emit('bench.progress', p) }); saveResult(join(dataDir(), 'benchmarks.json'), r); return r } finally { benchRunning = false }
+  },
+  'bench.history': () => loadHistory(join(dataDir(), 'benchmarks.json')),
+  // Export ohne Geheimnisse: Einstellungen enthalten keine Schlüssel (die liegen im Schlüsselspeicher), Gerätenamen und Kopplungsdaten bleiben aber hier.
+  'settings.export': (dest) => { const { remote, ...rest } = settings.get(); writeFileSync(dest, JSON.stringify({ trmcraft: 1, settings: { ...rest, remote: { ...remote, allowedOrigins: [], tlsCertPath: '', tlsKeyPath: '', publicHost: '', deviceName: '' } } }, null, 2)); },
+  'settings.import': (src) => {
+    const j = JSON.parse(readFileSync(src, 'utf8')) as { trmcraft?: number; settings?: unknown }
+    if (j.trmcraft !== 1 || !j.settings) throw new Error('Das ist keine TRM-Craft-Einstellungsdatei.')
+    const { remote: _remote, ...incoming } = (j.settings ?? {}) as Record<string, unknown>
+    const next = settings.update(incoming as never); updater?.applySettings(); emit('settings.changed', next); void sftp?.apply(); syncPlayit(); return next
+  },
+  'settings.reset': (keys) => {
+    const d = defaultSettings as unknown as Record<string, unknown>; const patch: Record<string, unknown> = {}
+    for (const k of keys) if (k in d && !['onboardingDone', 'remote'].includes(k)) patch[k] = d[k]
+    const next = settings.update(patch as never); updater?.applySettings(); emit('settings.changed', next); void sftp?.apply(); syncPlayit(); return next
+  },
   'security.scan': ({ serverId }) => security.scan(serverId),
   'security.list': ({ serverId }) => security.list(serverId),
   'security.release': ({ serverId, file }) => security.release(serverId, file),
@@ -368,13 +390,13 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'remote.uploads': () => remote.uploads.history(),
   'remote.undo': (id) => remote.uploads.undo(id),
   'secrets.set': ({ name, value }) => {
-    if (!/^(curseforge|cloudflare|discord:[a-z0-9][a-z0-9-]{0,39})$/.test(name)) throw new Error('Unbekanntes Geheimnis.')
+    if (!/^(curseforge|cloudflare|anthropic|discord:[a-z0-9][a-z0-9-]{0,39})$/.test(name)) throw new Error('Unbekanntes Geheimnis.')
     if (name.startsWith('discord:') && !isDiscordWebhook(value.trim())) throw new Error('Das ist keine gültige Discord-Webhook-URL.')
     secrets.set(name, value)
   },
-  'secrets.has': (name) => /^(curseforge|cloudflare|discord:[a-z0-9][a-z0-9-]{0,39})$/.test(name) && secrets.has(name),
+  'secrets.has': (name) => /^(curseforge|cloudflare|anthropic|discord:[a-z0-9][a-z0-9-]{0,39})$/.test(name) && secrets.has(name),
   'secrets.delete': (name) => {
-    if (!/^(curseforge|cloudflare|discord:[a-z0-9][a-z0-9-]{0,39})$/.test(name)) throw new Error('Unbekanntes Geheimnis.')
+    if (!/^(curseforge|cloudflare|anthropic|discord:[a-z0-9][a-z0-9-]{0,39})$/.test(name)) throw new Error('Unbekanntes Geheimnis.')
     secrets.delete(name)
   },
   'shell.openExternal': (url: string) => {

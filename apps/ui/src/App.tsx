@@ -25,7 +25,7 @@ import { RenderDebugOverlay } from './lib/renderDebug'
 import { useStore } from './lib/store'
 
 function useTheme() {
-  const { theme, accent, language, calmMode } = useStore((s) => s.settings)
+  const { theme, accent, language, calmMode, ui } = useStore((s) => s.settings)
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
@@ -38,6 +38,7 @@ function useTheme() {
   useEffect(() => { document.documentElement.dataset.accent = accent }, [accent])
   useEffect(() => { document.documentElement.lang = language }, [language])
   useEffect(() => { document.documentElement.dataset.calm = calmMode ? '1' : '0' }, [calmMode])
+  useEffect(() => { document.documentElement.dataset.compact = ui.compact ? '1' : '0'; document.documentElement.dataset.motion = ui.animations; document.body.style.zoom = String(ui.fontScale) }, [ui.compact, ui.animations, ui.fontScale])
 }
 
 /** Wird gezeigt, solange die App startet. Nie ein leeres Fenster: Nach spätestens 10 s steht hier Inhalt oder ein Fehler. */

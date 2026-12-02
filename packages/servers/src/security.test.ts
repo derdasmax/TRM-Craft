@@ -54,9 +54,9 @@ describe('Mod-Sicherheitscheck: Regeln', () => {
     const ok = await jar('new.jar', { 'META-INF/maven/org.apache.logging.log4j/log4j-core/pom.properties': 'version=2.17.1\n' })
     expect((await svc().check([ok]))[0]!.findings.map((f) => f.id)).not.toContain('log4j')
   })
-  it('eine beschädigte Datei ist rot', async () => {
+  it('eine beschädigte Datei ist gelb mit klarem Hinweis (kein Fehlalarm als Schadsoftware, keine Quarantäne)', async () => {
     const p = join(dir, 'kaputt.jar'); writeFileSync(p, 'das ist kein zip')
-    expect((await svc().check([p]))[0]!.verdict).toBe('red')
+    const v = (await svc().check([p]))[0]!; expect(v.verdict).toBe('yellow'); expect(v.summary).toMatch(/beschädigt/)
   })
   it('freigegebene Dateien werden nicht mehr als rot gezeigt (aber als gelb)', async () => {
     const p = await jar('frei.jar', { 'A.class': cls('files-8ie.pages.dev') })

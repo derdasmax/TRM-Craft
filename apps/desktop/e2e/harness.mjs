@@ -18,6 +18,9 @@ export const NAV = [
   { id: 'console', page: 'server', tab: 'console' },
   { id: 'backups', page: 'server', tab: 'backups' },
   { id: 'network', page: 'server', tab: 'network' },
+  { id: 'problems', page: 'problems' },
+  { id: 'security', page: 'security' },
+  { id: 'diagnose', page: 'diagnose' },
   { id: 'updates', page: 'updates' },
   { id: 'settings', page: 'settings' },
 ]

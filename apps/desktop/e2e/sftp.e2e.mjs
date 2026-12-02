@@ -28,6 +28,7 @@ writeFileSync(join(A, 'server.properties'), 'motd=Hallo\n'); writeFileSync(join(
 writeFileSync(join(dataDir, 'außerhalb.txt'), 'draußen')
 try {
   await page.locator('nav [data-nav="settings"]').click()
+  await page.locator('[data-section="netzwerk"]').click()
   const section = page.locator('[data-sftp="section"]')
   await section.waitFor({ timeout: 8000 })
   const sw = page.getByRole('switch', { name: 'SFTP-Server' })
@@ -85,6 +86,7 @@ try {
   await page.locator('nav [data-nav="mods"]').click()
   ok(await page.getByText('neu.jar').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), 'die hochgeladene Datei erscheint im Mod-Bereich')
   await page.locator('nav [data-nav="settings"]').click()
+  await page.locator('[data-section="netzwerk"]').click()
   await section.waitFor()
 
   // Aktive Verbindungen + Trennen
@@ -116,6 +118,7 @@ try {
 
   // Ausschalten: es lauscht nichts mehr
   await page.locator('nav [data-nav="settings"]').click()
+  await page.locator('[data-section="netzwerk"]').click()
   await page.getByRole('switch', { name: 'SFTP-Server' }).click()
   await page.getByText('aus', { exact: true }).first().waitFor({ timeout: 6000 })
   ok(await fails(connect(good, 'alice', pwAlice)), 'nach dem Ausschalten ist der Port zu')

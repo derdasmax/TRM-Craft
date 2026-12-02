@@ -31,6 +31,10 @@ export const SettingsSchema = z.object({
       servers: z.record(z.string().max(40), z.object({ java: z.boolean().default(false), bedrock: z.boolean().default(false) })).default({}),
     })
     .default({}),
+  /** Leistung: Verhalten im Akku-Betrieb (Laptop-Modus). `warn` meldet nur, `stop` stoppt die Server sicher. */
+  performance: z.object({ laptopMode: z.enum(['off', 'warn', 'stop']).default('off') }).default({}),
+  /** Oberfläche: Einfach zeigt nur die wichtigsten Optionen, Experte alles. */
+  ui: z.object({ expert: z.boolean().default(false), compact: z.boolean().default(false), fontScale: z.number().min(0.85).max(1.3).default(1), animations: z.enum(['full', 'reduced', 'off']).default('full') }).default({}),
   /** Sicherheitscheck für Mods und Plugins. */
   security: z.object({ defender: z.boolean().default(false), autoQuarantine: z.boolean().default(true) }).default({}),
   /** Speicher: automatisch aufräumen (täglich, nur sichere Dinge, über den Papierkorb). Standardmäßig aus. */
@@ -113,6 +117,8 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     assistant: { ...current.assistant, ...(patch.assistant ?? {}) },
     storage: { ...current.storage, ...(patch.storage ?? {}) },
     security: { ...current.security, ...(patch.security ?? {}) },
+    performance: { ...current.performance, ...(patch.performance ?? {}) },
+    ui: { ...current.ui, ...(patch.ui ?? {}) },
     playit: { ...current.playit, ...(patch.playit ?? {}) },
   }
   return parseSettings(merged)

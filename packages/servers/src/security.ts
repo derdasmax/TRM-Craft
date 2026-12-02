@@ -177,7 +177,7 @@ export class SecurityService {
       const origin = origins.get(it.sha1) ?? { kind: 'unbekannt' as const }
       let findings: SecurityFinding[] = []; let summary = ''; let verdict: SecurityVerdict
       try { findings = applyRules(await readJar(it.p), this.rules.rules); ({ verdict, summary } = decide(findings, origin)) }
-      catch { verdict = 'red'; summary = 'Die Datei ist keine gültige JAR/ZIP-Datei oder beschädigt.'; findings = [{ id: 'corrupt', title: 'Beschädigte oder keine JAR-Datei', detail: summary, weight: 8 }] }
+      catch { verdict = 'yellow'; summary = 'Die Datei ist keine gültige JAR/ZIP-Datei oder beschädigt. Der Server kann sie nicht laden. Lade sie neu herunter.'; findings = [{ id: 'corrupt', title: 'Beschädigte oder keine JAR-Datei', detail: summary, weight: 5 }] }
       const allowed = opt.allowed?.has(it.sha1)
       const v: ModVerdict = { file: basename(it.p), sha1: it.sha1, verdict: allowed && verdict === 'red' ? 'yellow' : verdict, origin, findings, summary: allowed && verdict === 'red' ? `Von dir freigegeben. ${summary}` : summary, scannedAt: Date.now(), allowed: allowed || undefined }
       if (this.d.defender && this.d.platform !== 'linux') v.defender = await defenderScan(it.p)
