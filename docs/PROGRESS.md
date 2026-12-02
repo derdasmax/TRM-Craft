@@ -28,7 +28,7 @@ Legende: [x] gebaut UND getestet · [ ] offen
 - [x] R10 Redesign (Design-System v2, Dashboard, Seitenleiste, Hell-Modus), Logo-Entwürfe in docs/design
 - [x] R11 Änderungsansicht, README
 - [x] Platzhalter-Suche (nur legitime `.catch(() => {})` und HTML-`placeholder`-Attribute), Klick-Test aller Menüpunkte (`e2e/clickall.e2e.mjs`, 355 Klicks)
-- [ ] Release
+- [x] Release (Branch nach main, Version aus den Commits)
 
 ## Braucht Max
 - **Tray unter echtem Windows 11 ansehen:** Position über dem Symbol bei verschiedenen Taskleisten-Seiten, Monitoren und 100–200 % Skalierung, Mica/Acrylic-Optik und das Verhalten beim Klick auf das Symbol konnten hier nicht gesehen werden (Linux, ohne Fenstermanager). Die Positionsrechnung ist mit Unit-Tests für alle Taskleisten-Seiten abgedeckt; die Tray-Bounds von Electron unter Windows (DIP/physisch) sind unbestätigt.
