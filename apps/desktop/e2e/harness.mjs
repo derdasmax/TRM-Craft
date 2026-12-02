@@ -35,7 +35,7 @@ export async function launch({ servers = 0, extraEnv = {}, skipWait = false } = 
   const dataDir = join(home, 'TRM-Craft')
   mkdirSync(dataDir, { recursive: true })
   if (servers) writeFileSync(join(dataDir, 'servers.json'), JSON.stringify({ servers: Array.from({ length: servers }, (_, i) => rec(`s-000${i + 1}`, ['Test Eins', 'Test Zwei', 'Test Drei'][i] ?? `Test ${i + 1}`)) }))
-  const env = { ...process.env, TRM_TEST_WEAK_ENCRYPTION: '1', XDG_CONFIG_HOME: home, APPDATA: home, TRM_DATA_DIR: dataDir, ...extraEnv }
+  const env = { ...process.env, TRM_TEST_WEAK_ENCRYPTION: '1', XDG_CONFIG_HOME: home, APPDATA: home, TRM_DATA_DIR: dataDir, TRM_NO_EXTERNAL: '1', ...extraEnv }
   const app = await _electron.launch({ executablePath: electronPath, args: process.platform === 'linux' ? ['--no-sandbox', appDir] : [appDir], env })
   let page
   for (let i = 0; i < 150 && !page; i++) {

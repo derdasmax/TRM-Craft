@@ -13,6 +13,8 @@ const ok = (cond, msg) => { if (!cond) { failures.push(msg); console.log(`  ✗ 
 const SKIP = /exportieren|ordner|wählen|durchsuchen|hochladen|speichern unter|protokoll|löschen|entfernen|zurücksetzen|beenden|schließen|minimier|maximier|kill|stoppen und|alle server stoppen|papierkorb leeren|quarantäne|deinstall|wiederherstell|zurückreisen|erstellen|neu starten|neustart|importieren|installieren|herunterladen|aktualisieren auf|jetzt neu|aufräumen|bereinigen|anwenden|übernehmen|bannen|rauswerfen|kicken|op$/i
 
 console.log('\n== Klick-Test aller Knöpfe ==')
+// Notbremse: Hängt etwas (z. B. ein natives Fenster), soll der Test scheitern statt ewig zu laufen.
+setTimeout(() => { console.log('  ✗ Zeitüberschreitung (10 Minuten)'); process.exit(2) }, 600_000).unref()
 const { app, page, errors } = await launch({ extraEnv: { TRM_FAKE_INSTALL: '1', TRM_FAKE_SERVER: fake } })
 page.on('dialog', (d) => void d.dismiss().catch(() => {}))
 const inv = (cmd, args) => page.evaluate(([c, a]) => window.trm.invoke(c, a), [cmd, args])

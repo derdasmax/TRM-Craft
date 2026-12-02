@@ -27,6 +27,11 @@ import { SecurityHost } from './security-host'
 import { loadHistory, runBenchmark, saveResult } from './benchmark'
 import { logDir, writeLog } from './logger'
 
+/** Öffnet Links/Ordner im Standardprogramm. In automatischen Tests (nur ungepackt, TRM_NO_EXTERNAL=1) wird nichts gestartet. */
+const NO_EXTERNAL = !app.isPackaged && process.env.TRM_NO_EXTERNAL === '1'
+const extOpenExternal = (url: string) => (NO_EXTERNAL ? Promise.resolve() : shell.openExternal(url))
+const extOpenPath = (p: string) => (NO_EXTERNAL ? Promise.resolve('') : shell.openPath(p))
+
 const DEV_URL = process.env.TRM_DEV_URL
 let win: BrowserWindow | null = null
 let onUiReady: () => void = () => {}
@@ -177,7 +182,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   'app.relaunch': () => { app.relaunch(); app.quit() },
   'window.uiReady': () => onUiReady(),
   'app.log': ({ level, msg }) => writeLog('renderer', level === 'error' ? 'ERROR' : level === 'warn' ? 'WARN' : 'INFO', String(msg).slice(0, 4000)),
-  'app.openLogs': () => { void shell.openPath(logDir()) },
+  'app.openLogs': () => { void extOpenPath(logDir()) },
   'debug.report': () => ({
     version: app.getVersion(),
     electron: process.versions.electron,
@@ -318,7 +323,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   // Öffnet TRM-Connect über seinen Link (trm-connect://). Gibt false zurück, wenn kein Programm dafür registriert ist.
   'sftp.openInConnect': async ({ host, port, user }) => {
     if (!/^[\w.:-]{1,253}$/.test(host) || !Number.isInteger(port) || !/^[a-z0-9._-]{1,32}$/.test(user)) throw new Error('Ungültige Verbindungsdaten.')
-    try { await shell.openExternal(`trm-connect://connect?protocol=sftp&host=${encodeURIComponent(host)}&port=${port}&user=${encodeURIComponent(user)}`); return true } catch { return false }
+    try { await extOpenExternal(`trm-connect://connect?protocol=sftp&host=${encodeURIComponent(host)}&port=${port}&user=${encodeURIComponent(user)}`); return true } catch { return false }
   },
   'servers.logs': (id) => servers.logs(id),
   'servers.properties.get': (id) => servers.getProperties(id),
@@ -464,7 +469,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
   },
   'shell.openExternal': (url: string) => {
     // Nur https-Links nach außen öffnen.
-    if (typeof url === 'string' && url.startsWith('https://')) return shell.openExternal(url)
+    if (typeof url === 'string' && url.startsWith('https://')) return extOpenExternal(url)
     throw new Error('Nur https-Links erlaubt')
   },
 }
@@ -689,7 +694,7 @@ function createWindow() {
 
   attachDiagnostics(win)
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) shell.openExternal(url)
+    if (url.startsWith('https://')) extOpenExternal(url)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e, url) => {
@@ -829,7 +834,7 @@ app.whenReady().then(async () => {
     // Der Schlüssel des Agenten wird zusätzlich verschlüsselt im Windows-Schlüsselspeicher (DPAPI) abgelegt.
     vault: { get: () => secrets.get('playit-secret'), set: (v) => secrets.set('playit-secret', v) },
     // Beim ersten Start den Verbindungslink automatisch im Browser öffnen (nur Links auf playit.gg kommen hier an).
-    openUrl: (u) => { if (!TEST_PLAYIT.agent) void shell.openExternal(u).catch(() => {}) },
+    openUrl: (u) => { if (!TEST_PLAYIT.agent) void extOpenExternal(u).catch(() => {}) },
     ...TEST_PLAYIT.deps,
   })
   scheduler = new Scheduler(
@@ -866,7 +871,7 @@ app.whenReady().then(async () => {
       searchMod: async (id, query) => (await mods.search({ source: 'modrinth', serverId: id, kind: LOADER_INFO[servers.recordOf(id).loader].extFolder === 'plugins' ? 'plugin' : 'mod', query, offset: 0 })).hits.map((h) => ({ id: h.id, source: 'modrinth' as const, slug: h.slug, title: h.title })),
       installMod: (id, source, projectId) => mods.install(id, source, projectId),
       addFirewall: async (id) => { const rules = serverPorts(id).map((m) => ({ proto: m.protocol as 'TCP' | 'UDP', port: m.port })); await firewall.add(id, rules) },
-      openExternal: (u) => { void shell.openExternal(u) }, startDoctor: (id) => assistant.doctorStart(id),
+      openExternal: (u) => { void extOpenExternal(u) }, startDoctor: (id) => assistant.doctorStart(id),
     },
   })
   sftp = new SftpHost({
