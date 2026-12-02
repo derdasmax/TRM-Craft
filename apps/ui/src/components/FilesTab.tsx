@@ -1,4 +1,5 @@
 import { ChevronRight, FileText, Folder, FolderPlus, Trash2, Upload, Pencil, PackageOpen, X } from 'lucide-react'
+import { askText } from '../lib/ask'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import { LazyHost, lazyRetry } from '../lib/lazy'
 import clsx from 'clsx'
@@ -79,7 +80,7 @@ export function FilesTab({ server }: { server: ServerView }) {
           {crumbs.map((c, i) => (<span key={i} className="flex items-center gap-1"><ChevronRight size={13} className="text-muted" /><button onClick={() => setPath(crumbs.slice(0, i + 1).join('/'))} className="no-drag hover:text-accent">{c}</button></span>))}
         </nav>
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={async () => { const n = window.prompt(t('fi.folderName')); if (n) { await act(() => invoke('files.mkdir', { id: server.id, path: join(n) })); void load() } }}><FolderPlus size={14} />{t('fi.newFolder')}</Button>
+          <Button variant="ghost" onClick={async () => { const n = await askText(t('fi.folderName'), '', { confirm: 'Anlegen' }); if (n) { await act(() => invoke('files.mkdir', { id: server.id, path: join(n) })); void load() } }}><FolderPlus size={14} />{t('fi.newFolder')}</Button>
           <Button variant="ghost" onClick={async () => { const p = await invoke('dialog.open', {}); if (p) void upload([p]) }}><Upload size={14} />{t('fi.upload')}</Button>
         </div>
       </div>
@@ -94,7 +95,7 @@ export function FilesTab({ server }: { server: ServerView }) {
               <span className="w-20 text-right font-mono text-[12px] tabular-nums text-muted">{e.dir ? '' : size(e.size)}</span>
               <div className="flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                 {!e.dir && /\.zip$/i.test(e.name) && <button aria-label={t('fi.unzip')} title={t('fi.unzip')} onClick={async () => { await act(() => invoke('files.unzip', { id: server.id, path: join(e.name) })); void load() }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-raised hover:text-fg"><PackageOpen size={14} /></button>}
-                <button aria-label={t('fi.rename')} title={t('fi.rename')} onClick={async () => { const n = window.prompt(t('fi.rename.to'), e.name); if (n && n !== e.name) { await act(() => invoke('files.rename', { id: server.id, from: join(e.name), to: join(n) })); void load() } }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-raised hover:text-fg"><Pencil size={14} /></button>
+                <button aria-label={t('fi.rename')} title={t('fi.rename')} onClick={async () => { const n = await askText(t('fi.rename.to'), e.name, { confirm: 'Umbenennen' }); if (n && n !== e.name) { await act(() => invoke('files.rename', { id: server.id, from: join(e.name), to: join(n) })); void load() } }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-raised hover:text-fg"><Pencil size={14} /></button>
                 <button aria-label={t('fi.delete')} title={t('fi.delete')} onClick={async () => { if (window.confirm(t('fi.delete.confirm', { n: e.name }))) { await act(() => invoke('files.delete', { id: server.id, path: join(e.name) })); void load() } }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-danger/10 hover:text-danger"><Trash2 size={14} /></button>
               </div>
             </li>

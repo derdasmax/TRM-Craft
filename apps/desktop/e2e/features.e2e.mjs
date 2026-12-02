@@ -71,6 +71,22 @@ try {
   await page.keyboard.press('Enter')
   ok(await until(async () => (await view(id))?.status === 'stopped', 25_000), 'der Befehl wurde ausgeführt (Server gestoppt)')
 
+  // ---- Eingabedialog statt window.prompt (gibt es in Electron nicht): Ordner anlegen, umbenennen, Server klonen ----
+  await openServerTab('Feature', 2)
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click()
+  ok(await page.locator('[data-ask-dialog]').waitFor({ timeout: 4000 }).then(() => true).catch(() => false), '„Neuer Ordner“ öffnet den Eingabedialog')
+  await page.locator('[data-ask-dialog] input').fill('testordner'); await page.locator('[data-ask-confirm]').click()
+  ok(await page.getByText('testordner').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), 'Ordner wurde angelegt')
+  await page.getByRole('button', { name: 'Umbenennen' }).first().click()
+  await page.locator('[data-ask-dialog] input').fill('umbenannt'); await page.keyboard.press('Enter')
+  ok(await page.getByText('umbenannt').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), 'Umbenennen mit Enter funktioniert')
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click(); await page.keyboard.press('Escape')
+  ok(await page.locator('[data-ask-dialog]').waitFor({ state: 'detached', timeout: 2000 }).then(() => true).catch(() => false), 'Esc bricht den Eingabedialog ab')
+  await openServerTab('Feature', 9)
+  await page.getByRole('button', { name: 'Server klonen' }).click()
+  await page.locator('[data-ask-dialog] input').fill('Feature Kopie'); await page.locator('[data-ask-confirm]').click()
+  ok(await until(async () => (await inv('servers.list')).some((x) => x.name === 'Feature Kopie'), 15_000), 'Server klonen über den Dialog')
+
   // ---- Absturzmelder ----
   writeFileSync(join(dataDir, 'crash-pending.json'), JSON.stringify({ when: new Date().toISOString(), version: '0.0.0', platform: 'test', kind: 'Hauptprozess', text: 'Error: Test\n  at C:\\Users\\max\\x.js' }))
   await page.reload()

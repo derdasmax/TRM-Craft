@@ -1,4 +1,5 @@
 import { ArrowLeft, Trash2, TriangleAlert } from 'lucide-react'
+import { askText } from '../lib/ask'
 import { useState } from 'react'
 import clsx from 'clsx'
 import { extensionKind, type ServerView } from '@trm/core'
@@ -74,7 +75,7 @@ function SettingsTab({ s }: { s: ServerView }) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex gap-2">
         <Button variant="ghost" disabled={s.status !== 'stopped' && s.status !== 'crashed'} onClick={async () => {
-          const n = window.prompt(t('cl.name'), `${s.name} (Kopie)`)
+          const n = await askText(t('cl.name'), `${s.name} (Kopie)`, { confirm: 'Klonen' })
           if (!n) return
           const c = await act(() => invoke('servers.clone', { id: s.id, name: n }))
           if (c) { notify(t('cl.done')); useStore.getState().openServer(c.id) }

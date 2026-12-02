@@ -6,6 +6,7 @@ import { Onboarding } from './components/Onboarding'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import { WelcomeDialog } from './components/WelcomeDialog'
+import { AskDialog } from './components/AskDialog'
 import { CrashDialog } from './components/CrashDialog'
 import { UpdateDialog } from './components/UpdateDialog'
 import { Dashboard } from './pages/Dashboard'
@@ -118,6 +119,7 @@ export default function App() {
           </main>
         </div>
         <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>
+        <AskDialog />
         <RenderDebugOverlay />
         <ErrorBoundary variant="inline"><ProblemCard /></ErrorBoundary>
         {onboardingDone && <UpdateDialog />}
