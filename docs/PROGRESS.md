@@ -36,3 +36,6 @@ Legende: [x] gebaut UND getestet · [ ] offen
 - **Icon-Cache von Windows:** Nach dem Update kann Explorer/Startmenü das alte Icon zeigen (Neustart hilft).
 - **Echtes Beitreten (Paper/Fabric/NeoForge/Bedrock)**, echtes playit.gg-Konto, Modrinth/CurseForge mit eigenen Schlüsseln: nur mit deinem Konto/Spiel prüfbar.
 - **Logo-Wahl:** Entwurf A (Würfel) gewählt und eingebaut; falls du B oder C willst, sag Bescheid (`docs/design/`).
+
+## Webseite (Stand v1.1)
+Die TRM-Seite nutzt seit 1.1 Fehler-Assistent, Aufräumer, Sicherheitscheck, Diagnose, Benchmark und SFTP-Verwaltung per Fernzugriff (Rolle `admin`). Siehe `docs/remote-api.md`, Abschnitt „Welche Befehle aus der Ferne gehen“.
