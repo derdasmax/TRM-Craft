@@ -1,4 +1,5 @@
 import { Bug, Copy } from 'lucide-react'
+import { useEscape } from '../lib/useEscape'
 import { useEffect, useState } from 'react'
 import { Button } from './ui'
 import { invoke } from '../lib/bridge'
@@ -10,9 +11,10 @@ interface Report { when: string; version: string; platform: string; kind: string
 export function CrashDialog() {
   const [r, setR] = useState<Report | null>(null)
   useEffect(() => { invoke('app.crash.get').then(setR).catch(() => {}) }, [])
+  const close = () => { void invoke('app.crash.clear').catch(() => {}); setR(null) }
+  useEscape(close, !!r)
   if (!r) return null
   const body = `TRM-Craft ${r.version} (${r.platform})\n${r.when} – ${r.kind}\n\n${r.text}`
-  const close = () => { void invoke('app.crash.clear').catch(() => {}); setR(null) }
   return (
     <div className="fixed inset-0 z-[55] grid place-items-center bg-bg/70 p-6" data-crash-dialog>
       <div role="dialog" aria-modal="true" aria-label="TRM-Craft ist abgestürzt" className="glass flex max-h-[80vh] w-full max-w-lg flex-col rounded-card p-6">

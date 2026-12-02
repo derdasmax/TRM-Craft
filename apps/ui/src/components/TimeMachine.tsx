@@ -1,4 +1,5 @@
 import { History, Trash2, ShieldCheck, Clock } from 'lucide-react'
+import { useEscape } from '../lib/useEscape'
 import { useState } from 'react'
 import clsx from 'clsx'
 import type { BackupInfo, ServerView } from '@trm/core'
@@ -18,6 +19,7 @@ export function TimeMachine({ server, list, onChanged }: { server: ServerView; l
   const [busy, setBusy] = useState(false)
   const stopped = server.status === 'stopped' || server.status === 'crashed'
   const days = buildTimeline(list)
+  useEscape(() => { if (!busy) setTarget(null) }, !!target)
   const go = async () => {
     if (!target) return
     setBusy(true)

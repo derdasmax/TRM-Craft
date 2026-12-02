@@ -18,6 +18,7 @@ win:
   icon: build/icon.ico
   artifactName: TRM-Craft-Setup-${version}.${ext}
 nsis:
+  include: build/installer.nsh
   oneClick: true
   perMachine: false
   allowToChangeInstallationDirectory: false

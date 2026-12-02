@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { Archive, Cpu, Download, ShieldCheck, Stethoscope, TriangleAlert, Globe, LayoutDashboard, Package, Server, Settings, SquareTerminal, Users } from 'lucide-react'
-import { memo, useCallback } from 'react'
+import { Fragment, memo, useCallback } from 'react'
 import clsx from 'clsx'
 import { useStore, type Page, type ServerTab } from '../lib/store'
 import { useT, type Key } from '../lib/i18n'
@@ -23,6 +23,9 @@ const items: Item[] = [
   { id: 'updates', icon: Download, label: 'nav.updates', page: 'updates' },
 ]
 const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings', page: 'settings' }
+
+/** Überschriften der Gruppen in der Seitenleiste: erscheinen vor dem jeweiligen Eintrag. */
+const GROUPS: Record<string, string> = { server: 'Server', problems: 'Werkzeuge' }
 
 const barTone = (v: number) => (v >= 90 ? 'bg-danger' : v >= 75 ? 'bg-warn' : 'bg-accent')
 
@@ -88,7 +91,14 @@ export const Sidebar = memo(function Sidebar() {
   return (
     <nav className="flex w-[60px] shrink-0 flex-col items-center border-r border-line/[0.06] bg-side py-3 lg:w-[220px] lg:items-stretch" aria-label="Navigation">
       <div className="flex flex-1 flex-col items-center gap-1 lg:items-stretch lg:px-3">
-        {items.map((it) => <NavButton key={it.id} it={it} active={isActive(it)} badge={(it.id === 'updates' && hasUpdate) || (it.id === 'problems' && openProblems > 0)} onGo={go} />)}
+        <div className="mb-2 hidden items-center gap-2.5 px-2.5 pb-1 pt-1 lg:flex" data-brand><img src="./logo.svg" alt="" width={26} height={26} className="rounded-[7px]" draggable={false} /><span className="font-display text-[15px] font-semibold tracking-tight">TRM-Craft</span></div>
+        {items.map((it, i) => (
+          <Fragment key={it.id}>
+            {GROUPS[it.id] && <div className="nav-group hidden lg:block" data-nav-group>{GROUPS[it.id]}</div>}
+            {GROUPS[it.id] && i > 0 && <div className="my-2 h-px w-6 bg-line/10 lg:hidden" aria-hidden />}
+            <NavButton it={it} active={isActive(it)} badge={(it.id === 'updates' && hasUpdate) || (it.id === 'problems' && openProblems > 0)} onGo={go} />
+          </Fragment>
+        ))}
       </div>
       <Usage />
       <div className="flex flex-col items-center lg:items-stretch lg:px-3"><NavButton it={settingsItem} active={isActive(settingsItem)} onGo={go} /></div>

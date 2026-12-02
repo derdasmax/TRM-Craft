@@ -1,5 +1,6 @@
 import clsx from 'clsx'
-import { useState } from 'react'
+import { useEscape } from '../lib/useEscape'
+import { useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
 
 const TONE = { green: 'bg-accent', yellow: 'bg-warn', red: 'bg-danger', grey: 'bg-muted/60' } as const
@@ -9,6 +10,8 @@ const ICON = { ok: '✓', warn: '!', fail: '✗' } as const
 export function HealthBadge({ id, withLabel = true }: { id: string; withLabel?: boolean }) {
   const h = useStore((s) => s.health[id])
   const [open, setOpen] = useState(false)
+  useEscape(() => setOpen(false), open)
+  useEffect(() => { if (!open) return; const c = () => setOpen(false); document.addEventListener('click', c); return () => document.removeEventListener('click', c) }, [open])
   if (!h) return null
   return (
     <span className="relative inline-flex items-center" data-health={h.level}>

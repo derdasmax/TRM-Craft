@@ -1,10 +1,12 @@
 import { usePresenceGuard } from '../lib/presence'
+import { useEscape } from '../lib/useEscape'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useT } from '../lib/i18n'
 
 /** Bebilderte Anleitung für die Portweiterleitung im Router. */
 export function PortGuide({ ports, localIp, onClose }: { ports: { port: number; protocol: string }[]; localIp: string; onClose: () => void }) {
+  useEscape(onClose)
   const guard = usePresenceGuard()
   const t = useT()
   return (

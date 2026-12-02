@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEscape } from '../lib/useEscape'
 import { ArrowRight, Check, Download, Info, Loader2, RefreshCw, Sparkles, Wrench } from 'lucide-react'
 import { useMemo } from 'react'
 import clsx from 'clsx'
@@ -177,6 +178,7 @@ export function UpdateDialog() {
   const u = useStore((s) => s.updater)
   const dismissed = useStore((s) => s.dismissedVersion)
   const dismiss = useStore((s) => s.dismiss)
+  useEscape(() => { const v = useStore.getState().updater?.version; if (v) dismiss(v) })
   const page = useStore((s) => s.page)
   if (!u?.version) return null
   const live = u.phase === 'countdown' || u.phase === 'installing'

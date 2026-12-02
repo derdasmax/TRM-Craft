@@ -25,13 +25,13 @@ export function PerfAdvisor({ server, samples }: { server: ServerView; samples: 
     })
     if (ok) { setDone((d) => [...d, a.id]); notify(server.status === 'running' ? 'Übernommen. Gilt nach dem nächsten Neustart des Servers.' : 'Übernommen.') }
   }
-  const Icon = (l: Advice['level']) => (l === 'good' ? CheckCircle2 : l === 'warn' ? TriangleAlert : Info)
+  const iconFor = (l: Advice['level']) => (l === 'good' ? CheckCircle2 : l === 'warn' ? TriangleAlert : Info)
   return (
     <section data-perf-advisor className="glass rounded-card p-5">
       <h3 className="mb-3 text-[14px] font-medium">Leistungs-Assistent</h3>
       <ul className="space-y-3">
         {advice.map((a) => {
-          const I = Icon(a.level)
+          const I = iconFor(a.level)
           return (
             <li key={a.id} data-advice={a.id} className="flex items-start gap-3">
               <I size={17} strokeWidth={1.75} className={clsx('mt-0.5 shrink-0', a.level === 'good' ? 'text-accent' : a.level === 'warn' ? 'text-warn' : 'text-muted')} />

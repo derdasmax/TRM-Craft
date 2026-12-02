@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'framer-motion'
+import { useEscape } from '../lib/useEscape'
 import { Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from './ui'
@@ -24,6 +25,7 @@ export function WelcomeDialog() {
     invoke('updater.releases').then((r) => setNotes(r.find((x) => x.version === version)?.notes ?? '')).catch(() => {})
   }, [version])
 
+  useEscape(() => setNotes(null), notes !== null)
   if (notes === null) return null
   return (
     <motion.div className="fixed inset-0 z-50 grid place-items-center bg-bg/70 p-6 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>

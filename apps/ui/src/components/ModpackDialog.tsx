@@ -1,4 +1,5 @@
 import { usePresenceGuard } from '../lib/presence'
+import { useEscape } from '../lib/useEscape'
 import { motion } from 'framer-motion'
 import { Check, FileArchive, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -13,6 +14,7 @@ import { useStore } from '../lib/store'
 const field = 'no-drag hairline h-10 w-full select-text rounded-ctl bg-raised/60 px-3.5 text-[13.5px] outline-none transition-colors placeholder:text-muted focus:border-accent/50'
 
 export function ModpackDialog({ onClose }: { onClose: () => void }) {
+  useEscape(() => { if (!busy) onClose() })
   const guard = usePresenceGuard()
   const t = useT()
   const openServer = useStore((s) => s.openServer)

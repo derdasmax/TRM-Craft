@@ -7,6 +7,7 @@ import { ModpackDialog } from '../components/ModpackDialog'
 import { Button } from '../components/ui'
 import { Console } from '../components/Console'
 import { Counter } from '../components/Counter'
+import { LiveMap } from '../components/LiveMap'
 import { QrCode } from '../components/QrCode'
 import { ServerCard } from '../components/ServerCard'
 import { invoke } from '../lib/bridge'
@@ -18,8 +19,8 @@ const EASE = [0.23, 1, 0.32, 1] as const
 
 function Kpi({ label, children, tone, delay }: { label: string; children: React.ReactNode; tone?: 'accent'; delay: number }) {
   return (
-    <div className="page-in hairline rounded-card bg-surface p-4">
-      <div className="text-[12px] text-muted">{label}</div>
+    <div className="page-in bento p-4">
+      <div className="bento-title">{label}</div>
       <div className={`mt-1.5 font-display text-[30px] font-semibold leading-none tabular-nums ${tone === 'accent' ? 'text-accent' : ''}`}>{children}</div>
     </div>
   )
@@ -41,8 +42,8 @@ function JoinCard({ id }: { id: string }) {
   useEffect(() => { invoke('net.join', id).then(setJoin).catch(() => setJoin({})) }, [id])
   const main = join.java?.address ?? (join.bedrock ? `${join.bedrock.address}:${join.bedrock.port}` : '')
   return (
-    <div className="hairline flex flex-col rounded-card bg-surface p-4">
-      <div className="text-[12px] text-muted">{t('dash.join')}</div>
+    <div className="bento flex flex-col p-4">
+      <div className="bento-title">{t('dash.join')}</div>
       {main ? <div className="mt-2 select-text break-all font-mono text-[19px] font-medium leading-snug">{main}</div> : <p className="mt-2 text-[13px] text-muted">{t('net.join.none')}</p>}
       {join.bedrock && join.java && <p className="mt-2 text-[12px] text-muted">Bedrock: {t('dash.join.same')}, Port {join.bedrock.port}</p>}
       <AnimatePresence initial={false}>{qr && main && <motion.div className="mt-3 overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}><QrCode text={main} /></motion.div>}</AnimatePresence>
@@ -134,13 +135,16 @@ export function Dashboard() {
             {servers.map((s, i) => <ServerCard key={s.id} s={s} index={i} focused={focused?.id === s.id && servers.length > 1} onFocus={onFocus} />)}
           </div>
           {focused && (
-            <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">
-              <div className="hairline flex h-[300px] min-w-0 flex-col overflow-hidden rounded-card bg-[#07090B]">
+            <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]" data-bento>
+              <div className="bento flex h-[300px] min-w-0 flex-col overflow-hidden !bg-[#07090B]">
                 <div className="flex items-center justify-between border-b border-line/[0.06] px-4 py-2.5 text-[13px]"><span className="font-medium">{t('dash.console')} · {focused.name}</span><span className="text-[12px] text-muted">{focused.status === 'running' ? 'Live' : t('srv.status.stopped')}</span></div>
                 <div className="min-h-0 flex-1"><Console server={focused} /></div>
               </div>
               <JoinCard id={focused.id} />
             </div>
+          )}
+          {focused && focused.edition === 'java' && focused.status === 'running' && (
+            <div className="mt-4" data-dashboard-map><LiveMap server={focused} /></div>
           )}
         </>
       )}
