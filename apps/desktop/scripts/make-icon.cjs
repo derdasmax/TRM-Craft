@@ -1,15 +1,23 @@
-// Erzeugt build/icon.png (512x512) aus dem Pixel-Logo. Aufruf: node scripts/make-icon.cjs
+// Erzeugt alle Icon-Formate aus build/logo.svg (Entwurf A „Würfel“).
+// Aufruf: node scripts/make-icon.cjs   (benötigt playwright + ImageMagick „convert“)
 const { chromium } = require('playwright')
+const { execFileSync } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
-const cells = [1, 1, 1, 1, 0, 1, 1, 1, 1]
-const rects = cells
-  .map((c, i) => (c ? `<rect x="${(i % 3) * 140 + 46}" y="${Math.floor(i / 3) * 140 + 46}" width="132" height="132" rx="10" fill="${i % 2 ? '#10b981' : '#34d399'}"/>` : ''))
-  .join('')
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" rx="112" fill="#0b0d10"/>${rects}</svg>`
+const build = path.join(__dirname, '../build')
+const svg = fs.readFileSync(path.join(build, 'logo.svg'), 'utf8')
+const sizes = [16, 24, 32, 48, 64, 128, 256, 512]
 ;(async () => {
   const b = await chromium.launch()
-  const p = await b.newPage({ viewport: { width: 512, height: 512 } })
-  await p.setContent(`<body style="margin:0;background:transparent">${svg}</body>`)
-  await p.screenshot({ path: path.join(__dirname, '../build/icon.png'), omitBackground: true })
+  const dir = path.join(build, 'icons'); fs.mkdirSync(dir, { recursive: true })
+  for (const s of sizes) {
+    const p = await b.newPage({ viewport: { width: s, height: s } })
+    await p.setContent(`<body style="margin:0;background:transparent"><img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" width="${s}" height="${s}"></body>`)
+    await p.screenshot({ path: path.join(dir, `${s}.png`), omitBackground: true }); await p.close()
+  }
   await b.close()
+  fs.copyFileSync(path.join(dir, '512.png'), path.join(build, 'icon.png'))
+  execFileSync('convert', [16, 24, 32, 48, 64, 128, 256].map((s) => path.join(dir, `${s}.png`)).concat(path.join(build, 'icon.ico')))
+  fs.copyFileSync(path.join(build, 'logo.svg'), path.join(__dirname, '../../ui/public/logo.svg'))
+  fs.copyFileSync(path.join(dir, '32.png'), path.join(__dirname, '../../ui/public/favicon.png'))
 })()

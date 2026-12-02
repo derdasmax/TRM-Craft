@@ -5,15 +5,7 @@ import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
 function Logo() {
-  // Minecraft-Bezug dezent: 3x3-Pixelblock
-  const cells = [1, 1, 1, 1, 0, 1, 1, 1, 1]
-  return (
-    <div className="grid h-[18px] w-[18px] grid-cols-3 gap-px" aria-hidden>
-      {cells.map((c, i) => (
-        <i key={i} className={c ? (i % 2 ? 'bg-accent/70' : 'bg-accent') : ''} style={{ borderRadius: 1 }} />
-      ))}
-    </div>
-  )
+  return <img src="./logo.svg" alt="" width={20} height={20} className="rounded-[5px]" aria-hidden draggable={false} />
 }
 
 /** Kleine Fortschrittsanzeige, solange ein Update im Hintergrund lädt. */

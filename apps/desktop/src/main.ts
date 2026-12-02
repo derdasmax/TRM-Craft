@@ -611,6 +611,7 @@ function createWindow() {
     show: false,
     backgroundColor: '#0B0E11',
     title: 'TRM-Craft',
+    icon: join(__dirname, '../build/icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
