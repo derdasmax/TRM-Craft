@@ -5,6 +5,7 @@ import type { PlayerAction, PlayerEntry, ServerView } from '@trm/core'
 import { Button } from './ui'
 import { act, formatUptime } from '../lib/act'
 import { invoke } from '../lib/bridge'
+import { LiveMap } from './LiveMap'
 import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
 import { useT } from '../lib/i18n'
@@ -43,6 +44,7 @@ export function PlayersTab({ server }: { server: ServerView }) {
   const run = (action: PlayerAction, name: string, arg?: string) => act(() => invoke('players.action', { id: server.id, action, name, arg }))
   return (
     <div className="space-y-8">
+      <LiveMap server={server} />
       <section className="glass rounded-card p-5">
         {!live && <p className="mb-3 text-[12.5px] text-warn">{t('pl.offline')}</p>}
         <div className="grid gap-3 sm:grid-cols-2">

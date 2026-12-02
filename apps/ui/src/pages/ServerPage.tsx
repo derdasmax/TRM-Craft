@@ -55,6 +55,15 @@ function SettingsTab({ s }: { s: ServerView }) {
           <Segmented id="preset" value={s.jvmPreset} onChange={(jvmPreset) => act(() => invoke('servers.update', { id: s.id, patch: { jvmPreset } }))} options={[{ value: 'aikar', label: t('srv.preset.aikar') }, { value: 'none', label: t('srv.preset.none') }]} />
         </Row>}
         <Row title={t('srv.autorestart')}><Switch label={t('srv.autorestart')} checked={s.autoRestart} onChange={(autoRestart) => act(() => invoke('servers.update', { id: s.id, patch: { autoRestart } }))} /></Row>
+        {s.edition === 'java' && !LOADER_INFO[s.loader].proxy && <Row title={t('srv.smart')} hint={t('srv.smart.hint')}>
+          <div className="flex items-center gap-3" data-smart={s.smartStart.enabled ? 'on' : 'off'}>
+            {s.smartStart.enabled && <label className="flex items-center gap-1.5 text-[12.5px] text-muted">{t('srv.smart.after')}
+              <select className="no-drag rounded-ctl bg-surface px-2 py-1 text-fg" aria-label={t('srv.smart.after')} value={s.smartStart.idleMinutes} onChange={(e) => act(() => invoke('servers.update', { id: s.id, patch: { smartStart: { ...s.smartStart, idleMinutes: Number(e.target.value) } } }))}>
+                {[5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
+              </select></label>}
+            <Switch label={t('srv.smart')} checked={s.smartStart.enabled} onChange={(enabled) => act(() => invoke('servers.update', { id: s.id, patch: { smartStart: { ...s.smartStart, enabled } } }))} />
+          </div>
+        </Row>}
         <Row title={t('srv.autostart')}><Switch label={t('srv.autostart')} checked={s.autostart} onChange={(autostart) => act(() => invoke('servers.update', { id: s.id, patch: { autostart } }))} /></Row>
       </Section>
       <SoftwareSection s={s} />

@@ -22,7 +22,7 @@ if (props['enable-rcon'] === 'true') {
       while (buf.length >= 4 && buf.length >= 4 + buf.readInt32LE(0)) {
         const len = buf.readInt32LE(0); const id = buf.readInt32LE(4); const type = buf.readInt32LE(8); const text = buf.subarray(12, 4 + len - 2).toString(); buf = buf.subarray(4 + len)
         if (type === 3) { s.write(body(text === props['rcon.password'] ? id : -1, 2, '')) }
-        else if (type === 2) { const p = players(); s.write(body(id, 0, text === 'list' ? `There are ${p.length} of a max of 20 players online: ${p.join(', ')}` : 'Unknown command')); s.end() }
+        else if (type === 2) { const p = players(); s.write(body(id, 0, text === 'list' ? `There are ${p.length} of a max of 20 players online: ${p.join(', ')}` : /^data get entity \w+ Pos$/.test(text) ? `${text.split(' ')[3]} has the following entity data: [${(text.length * 7) % 90 - 40}.5d, 64.0d, ${(text.length * 13) % 80 - 30}.5d]` : /^data get entity \w+ Dimension$/.test(text) ? `${text.split(' ')[3]} has the following entity data: "minecraft:overworld"` : 'Unknown command')); s.end() }
       }
     })
   }).listen(Number(props['rcon.port']), '127.0.0.1')

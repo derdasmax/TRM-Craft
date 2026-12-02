@@ -81,7 +81,7 @@ export const ServerCard = memo(function ServerCard({ s, index, focused, onFocus 
           <h3 className="truncate font-display text-[15.5px] font-semibold">{s.name}</h3>
           <p className="truncate text-[12px] text-muted">{s.loader} {s.mcVersion}{s.crossplay ? ' · Java + Bedrock' : s.edition === 'bedrock' ? ' · Bedrock' : ' · Java'}</p>
         </div>
-        <div className="flex flex-col items-end gap-1"><StatusPill status={s.status} /><HealthBadge id={s.id} withLabel={false} /></div>
+        <div className="flex flex-col items-end gap-1"><StatusPill status={s.status} sleeping={s.sleeping} /><HealthBadge id={s.id} withLabel={false} /></div>
       </div>
       <Live s={s} />
       <div className="mt-4"><ServerActions s={s} compact wide /></div>

@@ -21,6 +21,8 @@ import { cpuPercent, defaultStatReader, LowTpsDetector, parseTps, StatsStore, ty
 import { geyserConfig } from './providers/geyser'
 import { exportWorld, importWorldZip, listWorlds, resetWorld, WORLD_NAME } from './worlds'
 import { parseProperties, updateProperties } from './properties'
+import { SleepServer } from './smartstart'
+import { readPositions, type PlayerPos } from './positions'
 import { parseListOutput, ServerProcess, type LaunchSpec } from './process'
 import { rconCommand, rconPassword } from './rcon'
 import { serverListPing } from './ping'
@@ -64,6 +66,9 @@ interface Runtime {
   /** Bedrock: Antwort auf `list` wird gerade erwartet. */
   listWait?: { until: number; header?: number }
   rconFails: number
+  /** Smart-Start: Listener, solange der Server schläft; Zeitpunkt, seit dem niemand mehr online ist. */
+  sleeper?: SleepServer
+  emptySince?: number
   /** Neue Logzeilen, die der Fehler-Assistent noch prüfen muss, und die letzten davor (für Zusammenhänge). */
   scanQueue: string[]
   scanCtx: string[]
@@ -183,6 +188,7 @@ export class ServerManager {
       startedAt: rt?.proc.startedAt ?? null,
       restarts: rt?.restarts ?? 0,
       lastCrash: rt?.lastCrash,
+      sleeping: !!rt?.sleeper?.listening,
     }
   }
 
@@ -307,7 +313,7 @@ export class ServerManager {
 
       const record = ServerRecordSchema.parse({
         id, name: input.name, loader: input.loader, mcVersion: input.mcVersion, build: result.build, port, ramMb: input.ramMb,
-        jvmPreset: 'aikar', javaMajor: info.java ? javaMajor : undefined, launch: result.launch, crossplay: !!bedrockPort, bedrockPort, edition: info.edition, autoRestart: true, autostart: false, eulaAcceptedAt: acceptedAt, createdAt: new Date().toISOString(),
+        jvmPreset: 'aikar', javaMajor: info.java ? javaMajor : undefined, launch: result.launch, crossplay: !!bedrockPort, bedrockPort, edition: info.edition, autoRestart: true, smartStart: { enabled: false, idleMinutes: 15 }, autostart: false, eulaAcceptedAt: acceptedAt, createdAt: new Date().toISOString(),
       })
       this.records.push(record)
       this.save()
@@ -355,7 +361,7 @@ export class ServerManager {
       this.scheduleScan(id, rt, line)
     })
     p.on('exit', ({ code, crashed }) => {
-      if (!crashed) return
+      if (!crashed) { if (!this.shuttingDown) void this.armSleep(id); return }
       const note = `[TRM-Craft] Der Server wurde beendet (Code ${code ?? '?'}).`
       rt.logs.push(note); this.d.emit('servers.log', { id, line: note })
       // Nach einem Absturz auch den Crash-Report und hs_err-Dateien lesen.
@@ -411,6 +417,7 @@ export class ServerManager {
     for (const other of this.records) {
       if (other.id !== id && other.port === r.port && this.runtimes.get(other.id)?.proc.status === 'running') throw new Error(`Port ${r.port} wird bereits von „${other.name}“ genutzt.`)
     }
+    await this.disarmSleep(id)
     const udp = !!LOADER_INFO[r.loader].udp
     if (!(await this.portFree(r.port, udp))) throw new Error(`Port ${r.port} ist belegt. Ändere den Port in den Server-Einstellungen.`)
     if (r.bedrockPort && !(await this.portFree(r.bedrockPort, true))) throw new Error(`Der Bedrock-Port ${r.bedrockPort} (UDP) ist belegt.`)
@@ -466,7 +473,7 @@ export class ServerManager {
     return [...(this.runtimes.get(id)?.logs ?? [])]
   }
 
-  update(id: string, patch: Partial<Pick<ServerRecord, 'name' | 'ramMb' | 'jvmPreset' | 'autoRestart' | 'autostart' | 'port' | 'backup' | 'notify' | 'limits'>>): ServerRecord {
+  update(id: string, patch: Partial<Pick<ServerRecord, 'name' | 'ramMb' | 'jvmPreset' | 'autoRestart' | 'autostart' | 'smartStart' | 'port' | 'backup' | 'notify' | 'limits'>>): ServerRecord {
     const r = this.rec(id)
     if (patch.port !== undefined && patch.port !== r.port) {
       const clash = this.records.find((x) => x.id !== id && x.port === patch.port)
@@ -478,6 +485,7 @@ export class ServerManager {
     if (patch.port !== undefined && patch.port !== r.port) this.setProperties(id, { 'server-port': String(patch.port) })
     this.save()
     this.push(id)
+    if (patch.smartStart !== undefined || patch.port !== undefined) void this.armSleep(id)
     return next
   }
 
@@ -485,6 +493,7 @@ export class ServerManager {
     const r = this.rec(id)
     const st = this.runtimes.get(id)?.proc.status
     if (st && st !== 'stopped' && st !== 'crashed') throw new Error('Stoppe den Server, bevor du ihn löschst.')
+    await this.disarmSleep(id)
     const dir = this.serverDir(id)
     this.runtimes.delete(id)
     this.trackers.delete(id)
@@ -601,7 +610,7 @@ export class ServerManager {
       }
       const record = ServerRecordSchema.parse({
         id, name: input.name, loader: input.loader, mcVersion: input.mcVersion, port, ramMb: input.ramMb, jvmPreset: 'aikar', javaMajor, launch,
-        edition: info.edition, autoRestart: true, autostart: false, eulaAcceptedAt: info.proxy ? null : new Date().toISOString(), createdAt: new Date().toISOString(),
+        edition: info.edition, autoRestart: true, smartStart: { enabled: false, idleMinutes: 15 }, autostart: false, eulaAcceptedAt: info.proxy ? null : new Date().toISOString(), createdAt: new Date().toISOString(),
       })
       this.records.push(record)
       this.save()
@@ -739,6 +748,7 @@ export class ServerManager {
   async reconcilePlayers(): Promise<void> {
     for (const [id, rt] of this.runtimes) {
       const p = rt.proc
+      this.checkIdle(id, rt)
       if (p.status !== 'running' || Date.now() - p.lastPlayerEventAt < 2500) continue
       const r = this.rec(id)
       try {
@@ -759,6 +769,66 @@ export class ServerManager {
       }
     }
   }
+
+  /** Live-Positionen der Spieler (nur Java mit RCON, nur solange der Server läuft). */
+  async playerPositions(id: string): Promise<PlayerPos[]> {
+    const rt = this.runtimes.get(id)
+    if (!rt?.rcon || rt.proc.status !== 'running') return []
+    const { port, password } = rt.rcon
+    return readPositions([...rt.proc.players], (c) => rconCommand(port, password, c))
+  }
+
+  // ---------- Smart-Start ----------
+  private smartOk(r: ServerRecord): boolean {
+    return r.smartStart.enabled && LOADER_INFO[r.loader].edition === 'java' && !LOADER_INFO[r.loader].proxy && r.launch.type === 'jar'
+  }
+
+  /** Schläft der Server gerade (Listener belegt den Port)? */
+  isSleeping(id: string): boolean { return !!this.runtimes.get(id)?.sleeper?.listening }
+
+  /** Setzt den Schlaf-Listener für alle Server mit Smart-Start (beim App-Start und nach Änderungen). */
+  async armSleepAll(): Promise<void> { for (const r of this.records) await this.armSleep(r.id) }
+
+  async armSleep(id: string): Promise<void> {
+    const r = this.records.find((x) => x.id === id)
+    if (!r) return
+    const rt = this.rt(id)
+    await this.disarmSleep(id)
+    if (!this.smartOk(r) || rt.proc.status !== 'stopped' || this.shuttingDown) { this.push(id); return }
+    const sleeper = new SleepServer({
+      port: r.port,
+      motd: '💤 Server schläft – verbinde dich, um ihn zu wecken',
+      kickText: 'Der Server wacht gerade auf. Bitte in ca. einer Minute noch einmal verbinden.',
+      onWake: () => { void this.disarmSleep(id).then(() => this.start(id)).catch((e) => this.d.emit('servers.log', { id, line: `[TRM-Craft] Aufwecken fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}` })) },
+    })
+    try { await sleeper.listen(); rt.sleeper = sleeper; this.d.emit('servers.log', { id, line: '[TRM-Craft] Smart-Start: Der Server schläft und wacht beim ersten Beitritt auf.' }) } catch { /* Port belegt: dann eben kein Schlafmodus */ }
+    this.push(id)
+  }
+
+  async disarmSleep(id: string): Promise<void> {
+    const rt = this.runtimes.get(id)
+    if (!rt?.sleeper) return
+    const s = rt.sleeper; rt.sleeper = undefined
+    await s.close()
+  }
+
+  /** Läuft der Server leer, schläft er nach der eingestellten Zeit wieder ein. */
+  private checkIdle(id: string, rt: Runtime, now = Date.now()) {
+    const r = this.records.find((x) => x.id === id)
+    if (!r || !this.smartOk(r) || rt.proc.status !== 'running') { rt.emptySince = undefined; return }
+    if (rt.proc.players.size > 0) { rt.emptySince = undefined; return }
+    rt.emptySince ??= now
+    // TRM_SMART_IDLE_MS: nur für Tests (kurze Wartezeit)
+    const waitMs = process.env.TRM_SMART_IDLE_MS ? Number(process.env.TRM_SMART_IDLE_MS) : r.smartStart.idleMinutes * 60_000
+    if (now - rt.emptySince >= waitMs) {
+      rt.emptySince = undefined
+      this.d.emit('servers.log', { id, line: `[TRM-Craft] Smart-Start: ${r.smartStart.idleMinutes} Minuten ohne Spieler – der Server geht schlafen.` })
+      void this.stop(id)
+    }
+  }
+
+  /** Nur für Tests. */
+  tickIdle(now: number): void { for (const [id, rt] of this.runtimes) this.checkIdle(id, rt, now) }
 
   stopMonitoring(): void {
     if (this.monitor) clearInterval(this.monitor)
@@ -821,6 +891,7 @@ export class ServerManager {
   /** Stoppt alle Server sauber. Mit `resume` werden die laufenden für den nächsten App-Start vorgemerkt. */
   async shutdownAll(resume = false): Promise<void> {
     this.shuttingDown = true
+    for (const id of [...this.runtimes.keys()]) await this.disarmSleep(id)
     const running = [...this.runtimes].filter(([, r]) => r.proc.status === 'running' || r.proc.status === 'starting')
     this.resumeIds = resume ? running.map(([id]) => id) : []
     this.save()

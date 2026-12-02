@@ -15,7 +15,7 @@ const tmp = (p = 'trm-rs-') => mkdtempSync(join(tmpdir(), p))
 const ORIGIN = 'https://trm.example.net'
 const rec = (): ServerRecord => ({
   id: 's1', name: 'Test', edition: 'java', loader: 'fabric', mcVersion: '1.20.1', port: 25565, ramMb: 2048, jvmPreset: 'aikar', javaMajor: 17, launch: { type: 'jar', jar: 'server.jar' },
-  crossplay: false, limits: { priority: 'normal' }, backup: { keep: 10 }, notify: { desktop: true, discord: false, joins: false }, autoRestart: true, autostart: false, eulaAcceptedAt: null, createdAt: 'x',
+  crossplay: false, limits: { priority: 'normal' }, backup: { keep: 10 }, notify: { desktop: true, discord: false, joins: false }, autoRestart: true, smartStart: { enabled: false, idleMinutes: 15 }, autostart: false, eulaAcceptedAt: null, createdAt: 'x',
 })
 async function zip(files: Record<string, string>): Promise<Buffer> {
   const p = join(tmp(), 'f.zip')

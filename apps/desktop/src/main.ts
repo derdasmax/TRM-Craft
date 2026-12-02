@@ -281,6 +281,7 @@ const handlers: Record<CommandName, (args: any) => unknown> = {
       { curseKey: () => secrets.get('curseforge'), progress: (label, percent) => emit('servers.progress', { token: args.token, label, percent }) },
     ),
   'players.list': (id) => servers.playersList(id),
+  'players.positions': (id) => servers.playerPositions(id),
   'players.action': ({ id, action, name, arg }) => servers.playerAction(id, action, name, arg),
   'files.list': ({ id, path }) => servers.files(id).list(path),
   'files.read': ({ id, path }) => servers.files(id).read(path),
@@ -841,7 +842,7 @@ app.whenReady().then(async () => {
   if (rolledBackFrom && settings.get().notifications.desktop)
     new Notification({ title: 'TRM-Craft', body: `Version ${rolledBackFrom} ist abgestürzt. Die vorherige Version wurde wiederhergestellt.` }).show()
   setTimeout(() => void updater.check(), 8_000)
-  void servers.resume()
+  void servers.resume().then(() => servers.armSleepAll())
   servers.startMonitoring()
   ddns.start()
   void remote.apply()

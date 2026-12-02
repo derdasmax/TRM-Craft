@@ -55,7 +55,7 @@ export interface CommandMap {
   'java.repair': { args: void; result: number }
   'servers.list': { args: void; result: ServerView[] }
   'servers.create': { args: { token: string; input: CreateServerInput }; result: ServerRecord }
-  'servers.update': { args: { id: string; patch: Partial<Pick<ServerRecord, 'name' | 'ramMb' | 'jvmPreset' | 'autoRestart' | 'autostart' | 'port' | 'backup' | 'notify' | 'limits'>> }; result: ServerRecord }
+  'servers.update': { args: { id: string; patch: Partial<Pick<ServerRecord, 'name' | 'ramMb' | 'jvmPreset' | 'autoRestart' | 'autostart' | 'smartStart' | 'port' | 'backup' | 'notify' | 'limits'>> }; result: ServerRecord }
   'servers.start': { args: string; result: void }
   'servers.stop': { args: string; result: void }
   'servers.restart': { args: string; result: void }
@@ -81,6 +81,7 @@ export interface CommandMap {
   'servers.setIcon': { args: { id: string; png: string }; result: void }
   'servers.getIcon': { args: string; result: string | null }
   'players.list': { args: string; result: PlayerEntry[] }
+  'players.positions': { args: string; result: { name: string; x: number; y: number; z: number; dim: string }[] }
   'players.action': { args: { id: string; action: PlayerAction; name: string; arg?: string }; result: void }
   'files.list': { args: { id: string; path: string }; result: FileEntry[] }
   'files.read': { args: { id: string; path: string }; result: FileContent }
@@ -249,6 +250,7 @@ export const commandRoles: Record<CommandName, Role> = {
   'servers.setIcon': 'admin',
   'servers.getIcon': 'viewer',
   'players.list': 'viewer',
+  'players.positions': 'viewer',
   'players.action': 'moderator',
   'files.list': 'admin',
   'files.read': 'admin',

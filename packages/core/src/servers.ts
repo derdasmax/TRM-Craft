@@ -72,6 +72,8 @@ export const ServerRecordSchema = z.object({
   notify: z.object({ desktop: z.boolean().default(true), discord: z.boolean().default(false), joins: z.boolean().default(false) }).default({}),
   /** Ressourcenlimits: CPU-Kerne (JVM) und Prozess-Priorität. */
   limits: z.object({ cores: z.number().int().min(1).max(64).optional(), priority: z.enum(['low', 'normal', 'high']).default('normal') }).default({}),
+  /** Smart-Start: Server schläft, wenn niemand spielt, und wacht auf, sobald jemand beitritt (nur Java, nicht Proxys). */
+  smartStart: z.object({ enabled: z.boolean().default(false), idleMinutes: z.number().int().min(2).max(240).default(15) }).default({}),
   autoRestart: z.boolean().default(true),
   /** Wird nach App-Start (und nach einem Update) automatisch gestartet. */
   autostart: z.boolean().default(false),
@@ -112,6 +114,8 @@ export interface ServerView extends ServerRecord {
   /** Anzahl automatischer Neustarts im aktuellen Fenster. */
   restarts: number
   lastCrash?: CrashReport
+  /** Smart-Start: Der Server schläft und wacht beim Beitritt auf. */
+  sleeping?: boolean
 }
 
 export interface CrashReport {
