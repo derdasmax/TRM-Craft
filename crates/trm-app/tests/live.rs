@@ -158,19 +158,24 @@ fn install_and_run(l: &Live, loader: &str) -> Result<String, String> {
             .clone();
         Ok(s["status"].as_str().unwrap_or("").to_string())
     };
-    let end = Instant::now() + Duration::from_secs(300);
+    let tail = || -> Result<Value, String> {
+        let logs = call("servers.logs", json!(id))?;
+        let l = logs.as_array().ok_or("keine Ausgabe")?;
+        Ok(json!(l[l.len().saturating_sub(25)..]))
+    };
+    let end = Instant::now()
+        + Duration::from_secs(if trm_loaders::info::get(loader).is_some_and(|i| i.proxy) {
+            90
+        } else {
+            300
+        });
     loop {
         match status()?.as_str() {
             "running" => break,
             s @ ("crashed" | "stopped") => {
-                let logs = call("servers.logs", json!(id))?;
-                let tail: Vec<Value> = logs
-                    .as_array()
-                    .map(|l| l.iter().rev().take(25).rev().cloned().collect())
-                    .unwrap_or_default();
-                return Err(format!("beendet sich ({s}): {}", json!(tail)));
+                return Err(format!("beendet sich ({s}): {}", tail()?));
             }
-            _ if Instant::now() > end => return Err("Start dauert zu lange".into()),
+            _ if Instant::now() > end => return Err(format!("Start dauert zu lange: {}", tail()?)),
             _ => std::thread::sleep(Duration::from_millis(300)),
         }
     }
@@ -203,25 +208,6 @@ fn every_loader_with_real_downloads() {
             Ok(v) => println!("OK     {} {v} ({} s)", i.id, start.elapsed().as_secs()),
             Err(e) => {
                 println!("FEHLER {}: {e}", i.id);
-                if i.id == "pocketmine" {
-                    use trm_loaders::pocketmine::{php_tag, resolve, INFO_URL, PHP_REPO, REPO, UPDATE_URL};
-                    let api = |r: &str, t: &str| format!("https://api.github.com/repos/{r}/releases/{t}");
-                    let tag = resolve(&trm_app::http::HttpFetch(&UreqHttp))
-                        .map(|r| php_tag(&r))
-                        .unwrap_or_default();
-                    for u in [
-                        INFO_URL.to_string(),
-                        UPDATE_URL.to_string(),
-                        api(REPO, "latest"),
-                        api(PHP_REPO, &format!("tags/{tag}")),
-                        api(PHP_REPO, ""),
-                    ] {
-                        use trm_app::http::Http;
-                        let t = UreqHttp.get_text(&u).unwrap_or_else(|e| format!("Fehler: {e}"));
-                        let names: Vec<&str> = t.split("\"name\":").skip(1).filter_map(|x| x.split('"').nth(1)).take(40).collect();
-                        println!("  {u}: {} {names:?}", t.chars().take(400).collect::<String>());
-                    }
-                }
                 bad.push(i.id);
             }
         }

@@ -50,13 +50,14 @@ jobs:
       - name: Klick-Test der echten App (jede Seite, jeder Knopf, echter Minecraft-Server)
         shell: bash
         run: |
-          command -v tauri-driver || cargo install tauri-driver --locked
+          [ "$RUNNER_OS" = Windows ] || command -v tauri-driver || cargo install tauri-driver --locked
           cargo build -p trm-desktop
           if [ "$RUNNER_OS" = Windows ]; then
             v=$(powershell -Command "(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv" | tr -d '\r')
             echo "WebView2 $v"
             curl -fsSL --retry 5 -o "$RUNNER_TEMP/driver.zip" "https://msedgedriver.microsoft.com/$v/edgedriver_win64.zip"
             7z x -y -o"$RUNNER_TEMP/driver" "$RUNNER_TEMP/driver.zip" > /dev/null
+            powershell -Command "New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' | New-ItemProperty -Name 'trm-desktop.exe' -Value '--remote-debugging-port=9222' | Out-Null"
             TRM_NATIVE_DRIVER="$RUNNER_TEMP\\driver\\msedgedriver.exe" node e2e/tauri.e2e.mjs
           else
             xvfb-run -a -s "-screen 0 1400x900x24" bash -c "openbox >/dev/null 2>&1 & sleep 1; node e2e/tauri.e2e.mjs"

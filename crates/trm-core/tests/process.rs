@@ -176,3 +176,18 @@ async fn last_lines_arrive_before_exit() {
     }
     assert!(seen);
 }
+
+#[tokio::test]
+async fn proxies_are_stopped_with_their_own_command() {
+    let p = ServerProcess::new();
+    let s = LaunchSpec {
+        stop_command: Some("end"),
+        ..spec(&[("FAKE_STOP_WORD", "end")])
+    };
+    p.start(s).await.unwrap();
+    assert!(p.wait_for(Status::Running, T).await);
+    let t = std::time::Instant::now();
+    p.stop(Duration::from_secs(20)).await;
+    assert_eq!(p.status(), Status::Stopped);
+    assert!(t.elapsed() < Duration::from_secs(10), "wurde hart beendet");
+}

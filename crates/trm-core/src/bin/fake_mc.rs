@@ -87,11 +87,12 @@ pub async fn main() {
     }
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     println!("{}Done (0.5s)! For help, type \"help\"", stamp());
+    let stop_word = std::env::var("FAKE_STOP_WORD").unwrap_or_else(|_| "stop".into());
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(l)) = lines.next_line().await {
         let (cmd, rest) = l.trim().split_once(' ').unwrap_or((l.trim(), ""));
         match cmd {
-            "stop" => {
+            _ if cmd == stop_word => {
                 println!("{}Stopping the server", stamp());
                 tokio::time::sleep(std::time::Duration::from_millis(stop_ms)).await;
                 std::process::exit(0);

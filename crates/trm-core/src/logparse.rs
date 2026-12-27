@@ -40,7 +40,7 @@ fn rx() -> &'static Rx {
             section: c(r"(?i)§[0-9a-fk-orx]"),
             bracket_colon: c(r"^\[[^\]]*\](?:\s*\[[^\]]*\])*:\s?(.*)$"),
             bracket_paren: c(r"^\[[^\]]*\](?:\s*\[[^\]]*\])*\s*\([^)]*\)\s*:?\s*(.*)$"),
-            bungee: c(r"^\d{1,2}:\d{2}:\d{2}\s+\[[A-Za-z]+\]\s*(.*)$"),
+            bungee: c(r"^\d{1,2}:\d{2}:\d{2}\s+\[[^\]]+\]\s*(.*)$"),
             bracket_plain: c(r"^\[[^\]]*\]\s+(.*)$"),
             valid_name: c(r#"^[^<>:\[\]()/\\"'`]{1,32}$"#),
             done: c(r"^(?:Done \([\d.,]+s\)!|Listening on /|Server started\.?$)"),

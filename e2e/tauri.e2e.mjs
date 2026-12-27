@@ -14,7 +14,8 @@ const OWN = WIN ? 'windows' : 'linux', OTHER = WIN ? 'linux' : 'windows'
 const own = { TRM_DATA_DIR: dataDir, XDG_CONFIG_HOME: configDir, ...(WIN ? { APPDATA: configDir, LOCALAPPDATA: join(configDir, 'local') } : {}) }
 const PORT = 4444
 const base = `http://127.0.0.1:${PORT}`
-let driver, sid, failed = 0
+const DEBUG = 9222
+let driver, app, sid, failed = 0
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function wd(method, path, body) {
@@ -35,9 +36,16 @@ function check(name, ok, extra = '') { console.log(`${ok ? 'OK  ' : 'FEHLER'} ${
 const settings = () => { const f = join(dataDir, 'settings.json'); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
 
 try {
-  driver = spawn('tauri-driver', ['--port', String(PORT), ...(process.env.TRM_NATIVE_DRIVER ? ['--native-driver', process.env.TRM_NATIVE_DRIVER] : [])], { stdio: 'inherit', env: { ...process.env, ...own } })
+  if (WIN) {
+    // Den Debug-Port öffnet hier eine Richtlinie: In Prozessen mit Administratorrechten übergeht WebView2 die Vorgaben des Treibers.
+    app = spawn(exe, [], { stdio: 'inherit', env: { ...process.env, ...own } })
+    let up = false
+    for (let i = 0; i < 150 && !up; i++) { up = await fetch(`http://127.0.0.1:${DEBUG}/json/list`).then((r) => r.json()).then((l) => l.some((t) => t.type === 'page'), () => false); if (!up) await sleep(200) }
+    check('WebView2 ist für den Treiber erreichbar', up)
+  }
+  driver = WIN ? spawn(process.env.TRM_NATIVE_DRIVER, [`--port=${PORT}`], { stdio: 'inherit' }) : spawn('tauri-driver', ['--port', String(PORT), ...(process.env.TRM_NATIVE_DRIVER ? ['--native-driver', process.env.TRM_NATIVE_DRIVER] : [])], { stdio: 'inherit', env: { ...process.env, ...own } })
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/status'); break } catch { await sleep(200) } }
-  const caps = { 'tauri:options': { application: exe }, browserName: 'wry' }
+  const caps = WIN ? { browserName: 'webview2', 'ms:edgeOptions': { debuggerAddress: `127.0.0.1:${DEBUG}` } } : { 'tauri:options': { application: exe }, browserName: 'wry' }
   const created = await wd('POST', '/session', { capabilities: { alwaysMatch: caps } })
   sid = created.sessionId
 
@@ -226,8 +234,8 @@ try {
 } finally {
   try { if (sid) await wd('DELETE', S('')) } catch { /* ignorieren */ }
   driver?.kill()
-  rmSync(dataDir, { recursive: true, force: true })
-  rmSync(configDir, { recursive: true, force: true })
+  app?.kill()
+  for (const d of [dataDir, configDir]) { try { rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }) } catch (e) { console.log('Testordner bleibt liegen:', e.message) } }
 }
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden')
 process.exit(failed ? 1 : 0)

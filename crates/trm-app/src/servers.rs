@@ -847,6 +847,7 @@ impl Servers {
                     cwd: dir.clone(),
                     env: vec![],
                     priority: priority(&rec),
+                    stop_command: None,
                 }
             }
             Launch::Exe { exe } => LaunchSpec {
@@ -860,6 +861,7 @@ impl Servers {
                     vec![]
                 },
                 priority: priority(&rec),
+                stop_command: None,
             },
             _ => LaunchSpec {
                 command: self.java_for(&rec)?,
@@ -876,6 +878,8 @@ impl Servers {
                 cwd: dir.clone(),
                 env: vec![],
                 priority: priority(&rec),
+                // BungeeCord und Waterfall kennen `stop` nicht.
+                stop_command: matches!(rec.loader.as_str(), "bungeecord" | "waterfall").then_some("end"),
             },
         };
         if let Launch::Jar { jar } = &rec.launch {

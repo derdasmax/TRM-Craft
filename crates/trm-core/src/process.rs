@@ -30,6 +30,8 @@ pub struct LaunchSpec {
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub priority: Priority,
+    /// Befehl zum sauberen Beenden, falls er nicht `stop` heißt.
+    pub stop_command: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +64,7 @@ struct State {
     status: Status,
     players: BTreeSet<String>,
     expected_stop: bool,
+    stop_command: &'static str,
     pid: Option<u32>,
     last_player_event: Option<Instant>,
     started: Option<Instant>,
@@ -99,6 +102,7 @@ impl ServerProcess {
                     status: Status::Stopped,
                     players: BTreeSet::new(),
                     expected_stop: false,
+                    stop_command: "stop",
                     pid: None,
                     last_player_event: None,
                     started: None,
@@ -187,6 +191,7 @@ impl ServerProcess {
             st.status = Status::Starting;
             st.expected_stop = false;
             st.players.clear();
+            st.stop_command = spec.stop_command.unwrap_or("stop");
         }
         self.announce(Status::Starting);
         let mut cmd = Command::new(&spec.command);
@@ -328,9 +333,13 @@ impl ServerProcess {
         if matches!(self.status(), Status::Stopped | Status::Crashed) {
             return;
         }
-        lock(&self.inner.state).expected_stop = true;
+        let command = {
+            let mut st = lock(&self.inner.state);
+            st.expected_stop = true;
+            st.stop_command
+        };
         self.set_status(Status::Stopping);
-        if self.send("stop").await.is_err() {
+        if self.send(command).await.is_err() {
             self.kill_tree();
         }
         let done = async {
