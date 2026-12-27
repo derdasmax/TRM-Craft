@@ -1,114 +1,15 @@
 //! Server-Lebenslauf mit Attrappen für das Netz und für Java: anlegen, starten, Spieler, stoppen, löschen.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
+
+use common::*;
 use serde_json::{json, Value};
-use sha1::{Digest, Sha1};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use trm_app::http::testing::MockHttp;
-use trm_app::servers::Options;
 use trm_app::App;
-use trm_platform::{AppDirs, DirsInput, Os};
+
 use trm_remote::protocol::ErrorCode;
-
-const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
-const VJSON_URL: &str = "https://piston-meta.mojang.com/v1/packages/b/1.21.4.json";
-const JAR_URL: &str = "https://piston-data.mojang.com/v1/objects/x/server.jar";
-const JAR: &[u8] = b"FAKE-SERVER-JAR";
-
-fn sha1_hex(b: &[u8]) -> String {
-    hex::encode(Sha1::digest(b))
-}
-
-fn http(good_sum: bool) -> MockHttp {
-    let mut m = MockHttp::default();
-    m.texts.insert(
-        MANIFEST_URL.into(),
-        json!({"latest":{"release":"1.21.4","snapshot":"1.21.4"},"versions":[
-            {"id":"1.21.4","type":"release","url":VJSON_URL,"releaseTime":"2024-12-03T10:00:00+00:00"},
-            {"id":"1.8.9","type":"release","url":"https://piston-meta.mojang.com/v1/packages/c/1.8.9.json","releaseTime":"2015-12-09T00:00:00+00:00"}]})
-        .to_string(),
-    );
-    let sum = if good_sum { sha1_hex(JAR) } else { "0".repeat(40) };
-    m.texts.insert(
-        VJSON_URL.into(),
-        json!({"downloads":{"server":{"url":JAR_URL,"sha1":sum,"size":JAR.len()}},"javaVersion":{"majorVersion":21}}).to_string(),
-    );
-    m.files.insert(JAR_URL.into(), JAR.to_vec());
-    m
-}
-
-/// Jeder Test ist eine eigene App mit echten Ports; nacheinander kommen sie sich bei der Portsuche nicht in die Quere.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-struct Env {
-    app: App,
-    events: Arc<Mutex<Vec<(String, Value)>>>,
-    rt: tokio::runtime::Runtime,
-    _dir: tempfile::TempDir,
-    _serial: std::sync::MutexGuard<'static, ()>,
-}
-
-fn options(events: &Arc<Mutex<Vec<(String, Value)>>>, rt: &tokio::runtime::Runtime, h: MockHttp) -> Options {
-    let ev = events.clone();
-    Options {
-        emit: Arc::new(move |n, p| ev.lock().unwrap().push((n.to_string(), p))),
-        rt: rt.handle().clone(),
-        http: Arc::new(h),
-        java_override: Some(env!("CARGO_BIN_EXE_fake-java").into()),
-        restart_delay: Some(Duration::from_millis(200)),
-    }
-}
-
-fn env(h: MockHttp) -> Env {
-    let serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let dir = tempfile::tempdir().unwrap();
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let events: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
-    let i = DirsInput {
-        home: Some(dir.path().join("home")),
-        shared_data_dir: None,
-        ..DirsInput::default()
-    };
-    let app = App::new(
-        AppDirs::compute(Os::Linux, &i).unwrap(),
-        "2.0.0-dev",
-        false,
-        options(&events, &rt, h),
-    )
-    .unwrap();
-    Env {
-        app,
-        events,
-        rt,
-        _dir: dir,
-        _serial: serial,
-    }
-}
-
-fn create_input(name: &str, port: Option<u16>) -> Value {
-    let mut i = json!({"name": name, "loader": "vanilla", "mcVersion": "1.21.4", "ramMb": 1024, "acceptEula": true, "motd": "Hallo", "maxPlayers": 8, "gamemode": "survival"});
-    if let Some(p) = port {
-        i["port"] = json!(p);
-    }
-    json!({"token": "t1", "input": i})
-}
-
-fn wait_status(e: &Env, id: &str, want: &str) -> bool {
-    let end = Instant::now() + Duration::from_secs(15);
-    while Instant::now() < end {
-        let l = e.app.handle("servers.list", Value::Null).unwrap();
-        if l.as_array().unwrap().iter().any(|s| s["id"] == id && s["status"] == want) {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    false
-}
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
 
 #[test]
 fn full_life_cycle() {
@@ -121,14 +22,9 @@ fn full_life_cycle() {
     let mut no_eula = create_input("A", None);
     no_eula["input"]["acceptEula"] = json!(false);
     assert_eq!(e.app.handle("servers.create", no_eula).unwrap_err().code, ErrorCode::InvalidArgs);
-    let mut fab = create_input("A", None);
-    fab["input"]["loader"] = json!("fabric");
-    assert!(e
-        .app
-        .handle("servers.create", fab)
-        .unwrap_err()
-        .error
-        .contains("noch nicht anlegen"));
+    let mut wrong = create_input("A", None);
+    wrong["input"]["loader"] = json!("gibtsnicht");
+    assert_eq!(e.app.handle("servers.create", wrong).unwrap_err().code, ErrorCode::InvalidArgs);
     assert_eq!(
         e.app.handle("servers.create", create_input("", None)).unwrap_err().code,
         ErrorCode::InvalidArgs

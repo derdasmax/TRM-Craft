@@ -1,9 +1,13 @@
 //! Server anlegen, starten, stoppen, löschen. Die Befehle heißen und verhalten sich wie in der Electron-Version.
 
-use crate::http::{verify_file, Algo, Http, HttpFetch};
-use crate::{javamgr, properties, trash};
+use crate::create::{new_record, write_eula, CreateInput};
+use crate::http::Http;
+use crate::live::Sample;
+use crate::players::Tracker;
+use crate::schedule::Schedules;
+use crate::{install, javamgr, properties, trash};
 use serde_json::{json, Map, Value};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -16,16 +20,14 @@ use trm_core::crash::{self, CrashReport};
 use trm_core::logparse::parse_list_output;
 use trm_core::process::{Event, LaunchSpec, Priority, ProcessError, ServerProcess, Status};
 use trm_core::records::{Launch, RecordError, ServerFile, ServerRecord};
+use trm_core::smartstart::SleepServer;
 use trm_core::{ping, rcon};
-use trm_loaders::{mojang, paper, LoaderError};
 use trm_platform::{AppDirs, Os};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 const LOG_LIMIT: usize = 2000;
-/// Software, die diese Version schon anlegen kann. Der Rest kommt schrittweise (siehe docs/PROGRESS-RUST.md).
-const CREATABLE: [&str; 3] = ["vanilla", "paper", "folia"];
 const PROXIES: [&str; 3] = ["velocity", "waterfall", "bungeecord"];
 const RESTART_WINDOW: Duration = Duration::from_secs(600);
 const MAX_RESTARTS: u32 = 5;
@@ -44,6 +46,10 @@ pub struct Options {
     pub java_override: Option<PathBuf>,
     /// Nur für Tests: feste Wartezeit vor dem automatischen Neustart (sonst 5 s, 10 s, 20 s …).
     pub restart_delay: Option<Duration>,
+    /// Nur für Tests: feste Zeit ohne Spieler, nach der Smart-Start den Server schlafen legt.
+    pub idle_override: Option<Duration>,
+    /// Länge einer Sekunde bei Vorwarnungen (Tests kürzen sie ab).
+    pub second: Duration,
 }
 
 #[derive(Default)]
@@ -59,13 +65,34 @@ struct RtState {
     list_wait: Option<(Instant, bool)>,
 }
 
-struct Runtime {
-    proc: ServerProcess,
+pub(crate) struct Runtime {
+    pub(crate) proc: ServerProcess,
     logs: Mutex<VecDeque<String>>,
     st: Mutex<RtState>,
+    pub(crate) tracker: Mutex<Tracker>,
+    pub(crate) stats: Mutex<VecDeque<Sample>>,
+    pub(crate) live: Mutex<Live>,
+    /// Immer nur ein Backup gleichzeitig: Es schaltet das Speichern des Servers aus und wieder ein.
+    pub(crate) save_lock: Mutex<()>,
+    pub(crate) sleeper: tokio::sync::Mutex<Option<SleepServer>>,
+    pub(crate) sleeping: AtomicBool,
+}
+
+#[derive(Default)]
+pub(crate) struct Live {
+    pub(crate) tps: Option<f64>,
+    /// Messungen in Folge mit zu niedrigen TPS.
+    pub(crate) low: u32,
+    pub(crate) empty_since: Option<Instant>,
+    /// Ein Start läuft: Der Schlaf-Wächter darf den Port jetzt nicht (wieder) belegen.
+    pub(crate) starting: bool,
 }
 
 impl Runtime {
+    pub(crate) fn rcon_access(&self) -> Option<(u16, String)> {
+        lock(&self.st).rcon.clone()
+    }
+
     fn push_log(&self, line: &str) {
         let mut q = lock(&self.logs);
         q.push_back(line.to_string());
@@ -81,33 +108,33 @@ impl Runtime {
 }
 
 pub struct Servers {
-    dirs: AppDirs,
-    o: Options,
-    file: Mutex<ServerFile>,
-    runtimes: Mutex<HashMap<String, Arc<Runtime>>>,
+    pub(crate) dirs: AppDirs,
+    pub(crate) o: Options,
+    pub(crate) file: Mutex<ServerFile>,
+    pub(crate) runtimes: Mutex<HashMap<String, Arc<Runtime>>>,
+    /// Server, deren Dateien gerade geändert werden (Wiederherstellen, Update, Klonen …).
+    pub(crate) busy: Mutex<HashSet<String>>,
+    pub(crate) schedules: Mutex<Schedules>,
     /// Zwei Server dürfen dieselbe Java-Version nicht gleichzeitig installieren.
-    java_lock: Mutex<()>,
-    shutting_down: AtomicBool,
+    pub(crate) java_lock: Mutex<()>,
+    pub(crate) shutting_down: AtomicBool,
     /// RCON-Port suchen und belegen in einem Schritt: Gleichzeitig startende Server bekommen nie denselben.
     rcon_lock: Mutex<()>,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
-fn err(code: ErrorCode, m: impl Into<String>) -> ApiError {
+pub(crate) fn err(code: ErrorCode, m: impl Into<String>) -> ApiError {
     ApiError::new(code, m)
 }
-fn bad(m: impl Into<String>) -> ApiError {
+pub(crate) fn bad(m: impl Into<String>) -> ApiError {
     err(ErrorCode::InvalidArgs, m)
 }
-fn internal(m: impl std::fmt::Display) -> ApiError {
+pub(crate) fn internal(m: impl std::fmt::Display) -> ApiError {
     err(ErrorCode::Internal, m.to_string())
 }
-fn loader_err(e: LoaderError) -> ApiError {
-    err(ErrorCode::Network, e.to_string())
-}
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
@@ -134,7 +161,7 @@ pub fn slug(name: &str) -> String {
     }
 }
 
-fn random_hex(n: usize) -> String {
+pub(crate) fn random_hex(n: usize) -> String {
     let mut b = vec![0u8; n];
     if getrandom::fill(&mut b).is_err() {
         b = now_ms().to_le_bytes().to_vec();
@@ -142,15 +169,27 @@ fn random_hex(n: usize) -> String {
     hex::encode(b)
 }
 
-fn safe_version(v: &str) -> bool {
-    !v.is_empty() && v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
-}
-
-fn tcp_free(port: u16) -> bool {
+pub(crate) fn tcp_free(port: u16) -> bool {
     TcpListener::bind(("0.0.0.0", port)).is_ok()
 }
 
-fn status_name(s: Status) -> &'static str {
+fn udp_free(port: u16) -> bool {
+    std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok()
+}
+
+pub(crate) fn port_free(port: u16, udp: bool) -> bool {
+    if udp {
+        udp_free(port)
+    } else {
+        tcp_free(port)
+    }
+}
+
+pub(crate) fn bedrock_port(r: &ServerRecord) -> Option<u16> {
+    extra_u32(r, "bedrockPort").and_then(|p| u16::try_from(p).ok())
+}
+
+pub(crate) fn status_name(s: Status) -> &'static str {
     match s {
         Status::Stopped => "stopped",
         Status::Starting => "starting",
@@ -160,7 +199,7 @@ fn status_name(s: Status) -> &'static str {
     }
 }
 
-fn extra_u32(r: &ServerRecord, k: &str) -> Option<u32> {
+pub(crate) fn extra_u32(r: &ServerRecord, k: &str) -> Option<u32> {
     r.extra.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
 }
 
@@ -237,27 +276,30 @@ impl Servers {
                 ServerFile::parse_lenient(&text).map(|(f, _)| f).unwrap_or_default()
             }
         };
+        let schedules = Mutex::new(Schedules::open(dirs.data.join("schedules.json")));
         Ok(Servers {
             dirs,
             o,
             file: Mutex::new(file),
             runtimes: Mutex::new(HashMap::new()),
+            busy: Mutex::new(HashSet::new()),
+            schedules,
             java_lock: Mutex::new(()),
             shutting_down: AtomicBool::new(false),
             rcon_lock: Mutex::new(()),
         })
     }
 
-    fn save(&self, f: &ServerFile) -> Result<(), ApiError> {
+    pub(crate) fn save(&self, f: &ServerFile) -> Result<(), ApiError> {
         f.write(&self.dirs.data.join("servers.json"))
             .map_err(|e| internal(format!("servers.json konnte nicht gespeichert werden: {e}")))
     }
 
-    fn emit(&self, event: &str, payload: Value) {
+    pub(crate) fn emit(&self, event: &str, payload: Value) {
         (self.o.emit)(event, payload);
     }
 
-    fn record(&self, id: &str) -> Result<ServerRecord, ApiError> {
+    pub(crate) fn record(&self, id: &str) -> Result<ServerRecord, ApiError> {
         lock(&self.file)
             .servers
             .iter()
@@ -266,11 +308,11 @@ impl Servers {
             .ok_or_else(|| err(ErrorCode::NotFound, "Diesen Server gibt es nicht."))
     }
 
-    fn server_dir(&self, id: &str) -> PathBuf {
+    pub(crate) fn server_dir(&self, id: &str) -> PathBuf {
         self.dirs.servers().join(id)
     }
 
-    fn runtime(self: &Arc<Self>, id: &str) -> Arc<Runtime> {
+    pub(crate) fn runtime(self: &Arc<Self>, id: &str) -> Arc<Runtime> {
         let mut m = lock(&self.runtimes);
         if let Some(r) = m.get(id) {
             return r.clone();
@@ -279,6 +321,12 @@ impl Servers {
             proc: ServerProcess::new(),
             logs: Mutex::new(VecDeque::new()),
             st: Mutex::new(RtState::default()),
+            tracker: Mutex::new(Tracker::open(self.server_dir(id).join(".trm/players.json"))),
+            stats: Mutex::new(VecDeque::new()),
+            live: Mutex::new(Live::default()),
+            save_lock: Mutex::new(()),
+            sleeper: tokio::sync::Mutex::new(None),
+            sleeping: AtomicBool::new(false),
         });
         m.insert(id.to_string(), rt.clone());
         // Ereignisse des Prozesses an die Oberfläche weiterreichen.
@@ -293,13 +341,20 @@ impl Servers {
                         }
                     }
                     Ok(Event::Exit(e)) => {
+                        me.sync_players(&r);
                         if e.crashed {
                             me.on_crash(&id, &r, e.code);
                         }
                         me.push_status(&id);
+                        if !e.crashed && !me.shutting_down.load(Ordering::SeqCst) {
+                            me.arm_sleep(&id).await;
+                        }
                     }
                     // Auch nach verpassten Ereignissen muss die Oberfläche den aktuellen Stand bekommen.
-                    Ok(_) | Err(RecvError::Lagged(_)) => me.push_status(&id),
+                    Ok(_) | Err(RecvError::Lagged(_)) => {
+                        me.sync_players(&r);
+                        me.push_status(&id);
+                    }
                     Err(RecvError::Closed) => break,
                 }
             }
@@ -307,12 +362,18 @@ impl Servers {
         rt
     }
 
-    fn log(&self, id: &str, rt: &Runtime, line: &str) {
+    fn sync_players(&self, rt: &Runtime) {
+        let on = matches!(rt.proc.status(), Status::Running | Status::Stopping);
+        let names = if on { rt.proc.players() } else { vec![] };
+        lock(&rt.tracker).sync(&names, now_ms());
+    }
+
+    pub(crate) fn log(&self, id: &str, rt: &Runtime, line: &str) {
         rt.push_log(line);
         self.emit("servers.log", json!({ "id": id, "line": line }));
     }
 
-    fn push_status(&self, id: &str) {
+    pub(crate) fn push_status(&self, id: &str) {
         if let Some(v) = self.view(id) {
             self.emit("servers.status", v);
         }
@@ -405,7 +466,7 @@ impl Servers {
         });
     }
 
-    async fn start_in_background(self: &Arc<Self>, id: String, failure: &str) {
+    pub(crate) async fn start_in_background(self: &Arc<Self>, id: String, failure: &str) {
         let (me, i) = (self.clone(), id.clone());
         let result = tokio::task::spawn_blocking(move || me.start(&i)).await;
         if let Ok(Err(e)) = result {
@@ -426,6 +487,7 @@ impl Servers {
             ),
             None => (Status::Stopped, vec![], None),
         };
+        let sleeping = rt.as_ref().is_some_and(|r| r.sleeping.load(Ordering::SeqCst));
         let (restarts, crash) = rt.map_or((0, None), |r| {
             let st = lock(&r.st);
             (st.restarts, st.last_crash.clone())
@@ -435,7 +497,7 @@ impl Servers {
         o.insert("players".into(), json!(players));
         o.insert("startedAt".into(), json!(started));
         o.insert("restarts".into(), json!(restarts));
-        o.insert("sleeping".into(), json!(false));
+        o.insert("sleeping".into(), json!(sleeping));
         if let Some(c) = crash {
             o.insert("lastCrash".into(), json!(c));
         }
@@ -473,253 +535,165 @@ impl Servers {
             "servers.properties.get" => id_arg(&args).and_then(|i| self.props_get(&i)),
             "servers.properties.set" => self.props_set(&args).map(|()| Value::Null),
             "servers.update" => self.update(&args),
-            _ => return None,
+            other => return self.handle_ops(other, &args),
         })
     }
 
     fn versions(&self, args: &Value) -> Result<Value, ApiError> {
         let loader = args.as_str().ok_or_else(|| bad("Erwartet den Namen der Server-Software."))?;
-        let f = HttpFetch(self.o.http.as_ref());
-        let list = match loader {
-            "vanilla" => {
-                let m = mojang::parse_manifest(&self.o.http.get_text(mojang::MANIFEST_URL).map_err(|e| err(ErrorCode::Network, e))?)
-                    .map_err(loader_err)?;
-                mojang::list_from_manifest(&m, false)
-            }
-            "paper" | "folia" => paper::list_versions(loader, &f).map_err(loader_err)?,
-            other => {
-                return Err(err(
-                    ErrorCode::Internal,
-                    format!("Versionsliste für „{other}“ ist in der Rust-Version noch nicht umgesetzt."),
-                ))
-            }
-        };
+        let list = install::versions(loader, self.dirs.os, self.o.http.as_ref())?;
         serde_json::to_value(list).map_err(internal)
     }
 
-    fn used_ports(&self) -> Vec<u16> {
-        lock(&self.file).servers.iter().map(|r| r.port).collect()
+    /// Alle vergebenen Ports, auch die Bedrock-Ports von Crossplay-Servern.
+    pub(crate) fn used_ports(&self) -> Vec<u16> {
+        lock(&self.file)
+            .servers
+            .iter()
+            .flat_map(|r| [Some(r.port), bedrock_port(r)])
+            .flatten()
+            .collect()
     }
 
-    fn progress(&self, token: &str, label: &str, percent: Option<f64>) {
+    pub(crate) fn find_port(&self, start: u16, taken: &[u16], udp: bool) -> Result<u16, ApiError> {
+        (start..start.saturating_add(200))
+            .find(|p| !taken.contains(p) && port_free(*p, udp))
+            .ok_or_else(|| err(ErrorCode::Conflict, "Es wurde kein freier Port gefunden."))
+    }
+
+    pub(crate) fn progress(&self, token: &str, label: &str, percent: Option<f64>) {
         self.emit("servers.progress", json!({ "token": token, "label": label, "percent": percent }));
     }
 
-    fn create(self: &Arc<Self>, args: &Value) -> Result<Value, ApiError> {
+    pub(crate) fn create(self: &Arc<Self>, args: &Value) -> Result<Value, ApiError> {
         let token = args.get("token").and_then(Value::as_str).unwrap_or("").to_string();
         let i = args.get("input").ok_or_else(|| bad("Es fehlen die Angaben zum Server."))?;
-        let name = i.get("name").and_then(Value::as_str).map(str::trim).unwrap_or("");
-        let n = name.chars().count();
-        if n == 0 || n > 40 {
-            return Err(bad("Der Name muss 1 bis 40 Zeichen haben."));
-        }
-        if i.get("acceptEula") != Some(&Value::Bool(true)) {
-            return Err(bad("Die Minecraft-EULA muss aktiv akzeptiert werden."));
-        }
-        let loader = i.get("loader").and_then(Value::as_str).unwrap_or("");
-        if !CREATABLE.contains(&loader) {
-            return Err(err(
-                ErrorCode::Internal,
-                format!("„{loader}“ kann die Rust-Version noch nicht anlegen. Möglich sind: Vanilla, Paper, Folia."),
-            ));
-        }
-        let version = i.get("mcVersion").and_then(Value::as_str).unwrap_or("");
-        if !safe_version(version) {
-            return Err(bad("Ungültige Minecraft-Version."));
-        }
-        let ram = i
-            .get("ramMb")
-            .and_then(Value::as_u64)
-            .filter(|r| (512..=131_072).contains(r))
-            .ok_or_else(|| bad("RAM muss zwischen 512 MB und 128 GB liegen."))? as u32;
-        let wanted_port = match i.get("port") {
-            None | Some(Value::Null) => None,
-            Some(p) => Some(
-                p.as_u64()
-                    .filter(|p| (1024..=65535).contains(p))
-                    .ok_or_else(|| bad("Der Port muss zwischen 1024 und 65535 liegen."))? as u16,
-            ),
-        };
-        if i.get("worldZip").is_some_and(|w| !w.is_null()) {
-            return Err(err(
-                ErrorCode::Internal,
-                "Welt-Import beim Erstellen ist in der Rust-Version noch nicht umgesetzt.",
-            ));
-        }
-        if i.get("crossplay") == Some(&Value::Bool(true)) {
-            return Err(err(
-                ErrorCode::Internal,
-                "Crossplay (Geyser) ist in der Rust-Version noch nicht umgesetzt.",
-            ));
-        }
-        let used = self.used_ports();
-        let port = match wanted_port {
+        let input = CreateInput::parse(i)?;
+        let info = input.info;
+        let port = match input.port {
             Some(p) => {
-                if let Some(o) = lock(&self.file).servers.iter().find(|r| r.port == p) {
-                    return Err(err(
-                        ErrorCode::Conflict,
-                        format!("Port {p} ist bereits dem Server „{}“ zugewiesen.", o.name),
-                    ));
-                }
-                if !tcp_free(p) {
+                self.port_unassigned("", p)?;
+                if !port_free(p, info.bedrock) {
                     return Err(err(ErrorCode::Conflict, format!("Port {p} ist auf diesem PC bereits belegt.")));
                 }
                 p
             }
-            None => (25565..25665u16)
-                .find(|p| !used.contains(p) && tcp_free(*p))
-                .ok_or_else(|| err(ErrorCode::Conflict, "Es wurde kein freier Port gefunden."))?,
+            None => self.find_port(info.default_port, &self.used_ports(), info.bedrock)?,
         };
-
-        let id = format!("{}-{}", slug(name), random_hex(2));
+        // Proxys lesen ihren Port aus einer Konfigurationsdatei, die erst beim ersten Start entsteht.
+        if info.proxy && port != info.default_port {
+            let d = info.default_port;
+            let owner = lock(&self.file).servers.iter().find(|r| r.port == d).map(|r| r.name.clone());
+            return Err(err(ErrorCode::Conflict, match owner {
+                Some(o) => format!("{} läuft zunächst auf Port {d}, und den nutzt schon „{o}“. Ändere zuerst dessen Port in den Server-Einstellungen, dann kannst du diesen Proxy erstellen.", info.label),
+                None => format!("{} läuft zunächst auf Port {d}. Dieser Port ist auf diesem PC belegt. Beende das andere Programm oder ändere den Port später in der Konfigurationsdatei.", info.label),
+            }));
+        }
+        let id = self.new_id(&input.name);
         let dir = self.server_dir(&id);
         fs::create_dir_all(&dir).map_err(internal)?;
-        let built = self.build(&token, &id, &dir, loader, version, ram, port, i, name);
+        let built = self.build(&token, &id, &dir, &input, port).and_then(|rec| self.add_record(rec));
         match built {
             Ok(rec) => {
-                let v = serde_json::to_value(&rec).map_err(internal)?;
-                {
-                    let mut f = lock(&self.file);
-                    f.servers.push(rec);
-                    if let Err(e) = self.save(&f) {
-                        f.servers.pop();
-                        drop(f);
-                        let _ = fs::remove_dir_all(&dir);
-                        return Err(e);
-                    }
-                }
                 self.progress(&token, "Fertig", Some(100.0));
-                if let Some(view) = self.view(&id) {
-                    self.emit("servers.status", view);
-                }
-                Ok(v)
+                self.push_status(&id);
+                serde_json::to_value(rec).map_err(internal)
             }
             Err(e) => {
-                let _ = fs::remove_dir_all(&dir);
+                let _ = install::remove_tree(&dir);
                 Err(e)
             }
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn build(
-        &self,
-        token: &str,
-        id: &str,
-        dir: &Path,
-        loader: &str,
-        version: &str,
-        ram: u32,
-        port: u16,
-        i: &Value,
-        name: &str,
-    ) -> Result<ServerRecord, ApiError> {
-        let http = self.o.http.as_ref();
-        self.progress(token, "Version wird gesucht …", None);
-        // Java-Version und Prüfsumme der Mojang-Datei kommen immer von Mojang (auch für Paper).
-        let fetch = HttpFetch(http);
-        let vanilla = mojang::resolve_vanilla(version, &fetch).map_err(loader_err)?;
-        let jar = dir.join("server.jar");
-        let (build, algo, sum, url) = if loader == "vanilla" {
-            (None, Algo::Sha1, vanilla.sha1.clone(), vanilla.url.clone())
-        } else {
-            let b = paper::resolve_build(loader, version, &fetch).map_err(loader_err)?;
-            (Some(b.build), Algo::Sha256, b.sha256, b.url)
-        };
-        if self.o.java_override.is_none() {
-            let mut p = |l: &str, pc: Option<f64>| self.progress(token, l, pc);
-            let _one = lock(&self.java_lock);
-            javamgr::ensure(&self.dirs.java(), &self.dirs.cache, self.dirs.os, vanilla.java_major, http, &mut p)
-                .map_err(|e| err(ErrorCode::Network, format!("Java konnte nicht bereitgestellt werden: {e}")))?;
-        }
-        self.progress(token, "Server-Software wird geladen …", Some(0.0));
-        let mut last = -1i64;
-        http.download(&url, &jar, &mut |d, t| {
-            if let Some(t) = t.filter(|t| *t > 0) {
-                let pc = (d as f64 / t as f64 * 100.0).floor() as i64;
-                if pc != last {
-                    last = pc;
-                    self.progress(token, "Server-Software wird geladen …", Some(pc as f64));
-                }
-            }
-        })
-        .map_err(|e| err(ErrorCode::Network, e))?;
-        verify_file(&jar, algo, &sum).map_err(|e| err(ErrorCode::ChecksumMismatch, e))?;
+    pub(crate) fn new_id(&self, name: &str) -> String {
+        format!("{}-{}", slug(name), random_hex(2))
+    }
 
-        let accepted = chrono_now();
-        fs::write(
-            dir.join("eula.txt"),
-            format!("# Vom Nutzer in TRM-Craft akzeptiert am {accepted}\n# https://aka.ms/MinecraftEULA\neula=true\n"),
-        )
-        .map_err(internal)?;
-        let mut props = vec![("server-port".to_string(), port.to_string())];
-        let one_line = |s: &str| s.replace(['\r', '\n'], " ");
-        let txt = |k: &str| i.get(k).and_then(Value::as_str).map(one_line);
-        let too_long = |k: &str, max: usize| i.get(k).and_then(Value::as_str).is_some_and(|s| s.chars().count() > max);
-        if too_long("motd", 200) || too_long("seed", 100) {
-            return Err(bad("Die Beschreibung (200 Zeichen) oder der Seed (100 Zeichen) ist zu lang."));
-        }
-        if let Some(m) = txt("motd") {
-            props.push(("motd".into(), m));
-        }
-        if let Some(s) = txt("seed") {
-            props.push(("level-seed".into(), s));
-        }
-        let choices: [(&str, &[&str]); 2] = [
-            ("gamemode", &["survival", "creative", "adventure"]),
-            ("difficulty", &["peaceful", "easy", "normal", "hard"]),
-        ];
-        for (k, allowed) in choices {
-            if let Some(v) = i.get(k).and_then(Value::as_str) {
-                if !allowed.contains(&v) {
-                    return Err(bad(format!("Ungültiger Wert für {k}.")));
-                }
-                props.push((k.into(), v.into()));
-            }
-        }
-        if let Some(m) = i.get("maxPlayers").and_then(Value::as_u64).filter(|m| (1..=1000).contains(m)) {
-            props.push(("max-players".into(), m.to_string()));
-        }
-        fs::write(dir.join("server.properties"), properties::update("", &props).map_err(bad)?).map_err(internal)?;
-
-        let mut extra = Map::new();
-        extra.insert("jvmPreset".into(), "aikar".into());
-        extra.insert("javaMajor".into(), vanilla.java_major.into());
-        extra.insert("crossplay".into(), false.into());
-        extra.insert("backup".into(), json!({ "keep": 10 }));
-        extra.insert("notify".into(), json!({ "desktop": true, "discord": false, "joins": false }));
-        extra.insert("limits".into(), json!({ "priority": "normal" }));
-        extra.insert("eulaAcceptedAt".into(), accepted.clone().into());
-        extra.insert("createdAt".into(), accepted.into());
-        if let Some(b) = build {
-            extra.insert("build".into(), b.into());
-        }
-        let rec = ServerRecord {
-            id: id.to_string(),
-            name: name.to_string(),
-            edition: "java".into(),
-            loader: loader.to_string(),
-            mc_version: version.to_string(),
-            port,
-            ram_mb: ram,
-            launch: Launch::Jar { jar: "server.jar".into() },
-            smart_start: Default::default(),
-            auto_restart: true,
-            autostart: false,
-            extra,
-        };
+    pub(crate) fn add_record(&self, rec: ServerRecord) -> Result<ServerRecord, ApiError> {
         rec.validate().map_err(|e| bad(e.to_string()))?;
+        let mut f = lock(&self.file);
+        f.servers.push(rec.clone());
+        if let Err(e) = self.save(&f) {
+            f.servers.pop();
+            return Err(e);
+        }
         Ok(rec)
     }
 
-    fn java_for(&self, r: &ServerRecord) -> Result<PathBuf, ApiError> {
+    fn build(&self, token: &str, id: &str, dir: &Path, i: &CreateInput, port: u16) -> Result<ServerRecord, ApiError> {
+        let (http, info) = (self.o.http.as_ref(), i.info);
+        let p = |l: &str, pc: Option<f64>| self.progress(token, l, pc);
+        p("Version wird gesucht …", None);
+        let major = install::java_major(info.id, &i.version, http)?;
+        let java = match major {
+            None => PathBuf::new(),
+            Some(m) => self.ensure_java(m, install::needs_jdk(info.id), token)?,
+        };
+        let ctx = install::Ctx {
+            dir,
+            version: &i.version,
+            loader_version: i.loader_version.as_deref(),
+            java: &java,
+            os: self.dirs.os,
+            http,
+            cancel: &self.shutting_down,
+            progress: &p,
+        };
+        let done = ctx.install(info.id)?;
+        if let Some(e) = info.ext_folder {
+            fs::create_dir_all(dir.join(e)).map_err(internal)?;
+        }
+        let accepted = chrono_now();
+        let mut crossplay_port = None;
+        if !info.proxy {
+            if !info.bedrock {
+                write_eula(dir, &accepted)?;
+            }
+            let file = dir.join("server.properties");
+            let old = fs::read_to_string(&file).unwrap_or_default();
+            fs::write(&file, properties::update(&old, &i.properties(port)).map_err(bad)?).map_err(internal)?;
+            if let Some(zip) = &i.world_zip {
+                p("Welt wird importiert …", None);
+                crate::worlds::import(zip, &crate::worlds::root(dir, info.bedrock), i.world_name(), true).map_err(bad)?;
+            }
+            if i.crossplay && info.crossplay {
+                let mut taken = self.used_ports();
+                taken.push(port);
+                let b = self.find_port(19132, &taken, true)?;
+                install::crossplay(dir, http, port, b, &p)?;
+                crossplay_port = Some(b);
+            }
+        }
+        let mut extra = Map::new();
+        extra.insert("jvmPreset".into(), "aikar".into());
+        if let Some(m) = major {
+            extra.insert("javaMajor".into(), m.into());
+        }
+        extra.insert("crossplay".into(), crossplay_port.is_some().into());
+        if let Some(b) = crossplay_port {
+            extra.insert("bedrockPort".into(), b.into());
+        }
+        extra.insert(
+            "eulaAcceptedAt".into(),
+            if info.proxy { Value::Null } else { accepted.clone().into() },
+        );
+        extra.insert("createdAt".into(), accepted.into());
+        if let Some(b) = done.build {
+            extra.insert("build".into(), b.into());
+        }
+        Ok(new_record(id, &i.name, info, &i.version, port, i.ram_mb, done.launch, extra))
+    }
+
+    /// Java bereitstellen (bei Bedarf laden). Zwei Server laden dieselbe Version nie gleichzeitig.
+    pub(crate) fn ensure_java(&self, major: u32, jdk: bool, token: &str) -> Result<PathBuf, ApiError> {
         if let Some(j) = &self.o.java_override {
             return Ok(j.clone());
         }
-        let major = extra_u32(r, "javaMajor").unwrap_or_else(|| trm_java::fallback_major(&r.mc_version));
-        let mut p = |l: &str, pc: Option<f64>| self.progress(&format!("start-{}", r.id), l, pc);
+        let mut p = |l: &str, pc: Option<f64>| self.progress(token, l, pc);
         let _one = lock(&self.java_lock);
-        javamgr::ensure(
+        let get = if jdk { javamgr::ensure_jdk } else { javamgr::ensure };
+        get(
             &self.dirs.java(),
             &self.dirs.cache,
             self.dirs.os,
@@ -730,9 +704,40 @@ impl Servers {
         .map_err(|e| err(ErrorCode::Network, format!("Java konnte nicht bereitgestellt werden: {e}")))
     }
 
-    fn start(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
-        let rec = self.record(id)?;
+    fn java_for(&self, r: &ServerRecord) -> Result<PathBuf, ApiError> {
+        let major = extra_u32(r, "javaMajor").unwrap_or_else(|| trm_java::fallback_major(&r.mc_version));
+        self.ensure_java(major, false, &format!("start-{}", r.id))
+    }
+
+    pub(crate) fn start(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
+        self.record(id)?;
         let rt = self.runtime(id);
+        // Zwei Starts gleichzeitig (Doppelklick, Zeitplan): Der zweite hat nichts mehr zu tun.
+        if std::mem::replace(&mut lock(&rt.live).starting, true) {
+            return Ok(());
+        }
+        self.o.rt.block_on(Self::disarm_sleep(&rt));
+        let result = self.start_now(id, &rt);
+        lock(&rt.live).starting = false;
+        if result.is_err() {
+            self.o.rt.block_on(self.arm_sleep(id));
+        }
+        result
+    }
+
+    fn not_busy(&self, id: &str, busy: &HashSet<String>) -> Result<(), ApiError> {
+        if busy.contains(id) {
+            return Err(err(
+                ErrorCode::Conflict,
+                "Die Dateien dieses Servers werden gerade geändert. Warte, bis das fertig ist.",
+            ));
+        }
+        Ok(())
+    }
+
+    fn start_now(self: &Arc<Self>, id: &str, rt: &Arc<Runtime>) -> Result<(), ApiError> {
+        let rec = self.record(id)?;
+        self.not_busy(id, &lock(&self.busy))?;
         // Läuft er schon, ist der Wunsch erfüllt (wie in der Electron-Version, z. B. bei einem Doppelklick).
         if matches!(rt.proc.status(), Status::Starting | Status::Running | Status::Stopping) {
             return Ok(());
@@ -742,22 +747,21 @@ impl Servers {
         if !proxy && !rec.extra.get("eulaAcceptedAt").is_some_and(Value::is_string) {
             return Err(err(ErrorCode::Conflict, "Die Minecraft-EULA wurde nicht akzeptiert."));
         }
-        if !tcp_free(rec.port) {
-            return Err(err(
-                ErrorCode::Conflict,
-                format!(
-                    "Port {} ist auf diesem PC bereits belegt. Beende das andere Programm oder ändere den Port des Servers.",
-                    rec.port
-                ),
-            ));
-        }
+        // Ein unterbrochenes Wiederherstellen (Stromausfall) zuerst rückgängig machen, sonst fehlen Teile der Welt.
+        crate::backups::recover(&self.server_dir(id)).map_err(internal)?;
+        self.ports_free(&rec)?;
         let dir = self.server_dir(id);
         let spec = match &rec.launch {
             Launch::Exe { exe } => LaunchSpec {
                 command: dir.join(exe),
                 args: vec![],
                 cwd: dir.clone(),
-                env: vec![],
+                // Die mitgelieferten Bibliotheken liegen unter Linux neben dem Programm.
+                env: if self.dirs.os == Os::Linux {
+                    vec![("LD_LIBRARY_PATH".into(), ".".into())]
+                } else {
+                    vec![]
+                },
                 priority: priority(&rec),
             },
             _ => LaunchSpec {
@@ -797,6 +801,12 @@ impl Servers {
             st.list_wait = None;
         }
         lock(&rt.logs).clear();
+        let (tps, stats) = (&rt.live, &rt.stats);
+        lock(tps).tps = None;
+        lock(stats).clear();
+        // Die Sperre bleibt bis zum Start: So kann sich dazwischen kein Eingriff in die Dateien schieben.
+        let busy = lock(&self.busy);
+        self.not_busy(id, &busy)?;
         match self.o.rt.block_on(rt.proc.start(spec)) {
             Ok(()) | Err(ProcessError::AlreadyRunning) => Ok(()),
             Err(e) => Err(internal(e)),
@@ -849,20 +859,6 @@ impl Servers {
         }
     }
 
-    /// Regelmäßiger Abgleich; endet beim Beenden der App.
-    pub fn start_monitoring(self: &Arc<Self>) {
-        let me = self.clone();
-        self.o.rt.spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(10)).await;
-                if me.shutting_down.load(Ordering::SeqCst) {
-                    return;
-                }
-                me.reconcile().await;
-            }
-        });
-    }
-
     /// Startet nach dem Öffnen der App alles mit „Autostart“ und was für die Fortsetzung vorgemerkt war.
     pub fn resume(self: &Arc<Self>) -> Result<(), ApiError> {
         let ids: Vec<String> = {
@@ -884,6 +880,7 @@ impl Servers {
             for id in ids {
                 me.start_in_background(id, "Autostart fehlgeschlagen").await;
             }
+            me.arm_all().await;
         });
         Ok(())
     }
@@ -895,7 +892,7 @@ impl Servers {
             .count()
     }
 
-    fn stop(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
+    pub(crate) fn stop(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
         self.record(id)?;
         let rt = self.runtime(id);
         rt.cancel_restart();
@@ -911,7 +908,7 @@ impl Servers {
         Ok(())
     }
 
-    fn command(self: &Arc<Self>, args: &Value) -> Result<(), ApiError> {
+    pub(crate) fn command(self: &Arc<Self>, args: &Value) -> Result<(), ApiError> {
         let id = args
             .get("id")
             .and_then(Value::as_str)
@@ -936,7 +933,9 @@ impl Servers {
         if !matches!(rt.proc.status(), Status::Stopped | Status::Crashed) {
             return Err(err(ErrorCode::Conflict, "Stoppe den Server, bevor du ihn löschst."));
         }
+        let _busy = self.reserve(id)?;
         rt.cancel_restart();
+        self.o.rt.block_on(Self::disarm_sleep(&rt));
         let dir = self.server_dir(id);
         let moved = if dir.exists() {
             Some(
@@ -960,6 +959,9 @@ impl Servers {
             }
         }
         lock(&self.runtimes).remove(id);
+        if let Err(e) = lock(&self.schedules).remove_server(id) {
+            eprintln!("TRM-Craft: {e}");
+        }
         self.emit("servers.removed", json!(id));
         Ok(())
     }
@@ -1020,8 +1022,12 @@ impl Servers {
     }
 
     /// Fehler, wenn der Port schon einem anderen Server gehört.
-    fn port_unassigned(&self, id: &str, port: u16) -> Result<(), ApiError> {
-        match lock(&self.file).servers.iter().find(|r| r.id != id && r.port == port) {
+    pub(crate) fn port_unassigned(&self, id: &str, port: u16) -> Result<(), ApiError> {
+        match lock(&self.file)
+            .servers
+            .iter()
+            .find(|r| r.id != id && (r.port == port || bedrock_port(r) == Some(port)))
+        {
             None => Ok(()),
             Some(o) => Err(err(
                 ErrorCode::Conflict,
@@ -1030,7 +1036,7 @@ impl Servers {
         }
     }
 
-    fn update(&self, args: &Value) -> Result<Value, ApiError> {
+    fn update(self: &Arc<Self>, args: &Value) -> Result<Value, ApiError> {
         let id = args
             .get("id")
             .and_then(Value::as_str)
@@ -1097,6 +1103,9 @@ impl Servers {
                 fs::write(&path, n).map_err(internal)?;
             }
         }
+        if patch.contains_key("smartStart") || new_port != old_port {
+            self.o.rt.block_on(self.arm_sleep(id));
+        }
         if let Some(view) = self.view(id) {
             self.emit("servers.status", view);
         }
@@ -1120,6 +1129,9 @@ impl Servers {
             }
         }
         self.o.rt.block_on(async {
+            for (_, r) in &rts {
+                Self::disarm_sleep(r).await;
+            }
             let stops: Vec<_> = rts
                 .into_iter()
                 .map(|(_, r)| {
@@ -1232,7 +1244,7 @@ fn clean_option(key: &str, v: &Value) -> Result<Value, ApiError> {
     })
 }
 
-fn chrono_now() -> String {
+pub(crate) fn chrono_now() -> String {
     // ISO-8601 in UTC ohne zusätzliche Abhängigkeit.
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let (days, rem) = (secs / 86_400, secs % 86_400);

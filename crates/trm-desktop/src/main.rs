@@ -5,6 +5,7 @@
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use trm_app::http::UreqHttp;
 use trm_app::servers::Options;
@@ -57,6 +58,8 @@ fn options() -> Options {
         http: Arc::new(UreqHttp),
         java_override: None,
         restart_delay: None,
+        idle_override: None,
+        second: Duration::from_secs(1),
     }
 }
 

@@ -93,7 +93,7 @@ pub fn list_versions(project: &str, f: &dyn Fetch) -> Result<Vec<VersionInfo>, L
     {
         return Ok(v);
     }
-    parse_versions_v2(&f.get(&format!("{V2}/{project}")).map_err(|_| LoaderError::BadResponse("PaperMC"))?)
+    parse_versions_v2(&f.get(&format!("{V2}/{project}")).map_err(|_| LoaderError::Unreachable("PaperMC"))?)
 }
 
 pub fn pick_v3(project: &str, version: &str, json: &str) -> Result<ResolvedBuild, LoaderError> {

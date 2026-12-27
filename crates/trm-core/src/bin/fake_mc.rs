@@ -16,8 +16,13 @@ fn stamp() -> &'static str {
     }
 }
 
+/// Als Bedrock-Server gestartet? Der nutzt UDP und andere Befehle.
+fn bedrock() -> bool {
+    std::env::current_exe().is_ok_and(|p| p.to_string_lossy().contains("bedrock_server"))
+}
+
 #[tokio::main]
-async fn main() {
+pub async fn main() {
     let players: Arc<Mutex<BTreeSet<String>>> = Arc::new(Mutex::new(BTreeSet::new()));
     println!("{}Starting server", stamp());
     // RCON-Zugang wie ein echter Server aus `server.properties` im Arbeitsordner, sonst aus der Umgebung.
@@ -26,6 +31,17 @@ async fn main() {
     let port = std::env::var("FAKE_RCON_PORT").ok().or_else(|| prop("rcon.port"));
     let pw = std::env::var("FAKE_RCON_PASSWORD").ok().or_else(|| prop("rcon.password"));
     let mut stop_ms = 0;
+    // Der Spiel-Port wird wie bei einem echten Server belegt; ein zweiter Lauscher auf dem Port fällt so im Test auf.
+    let _game = match prop("server-port").and_then(|p| p.parse::<u16>().ok()) {
+        Some(p) if !bedrock() => match TcpListener::bind(("0.0.0.0", p)).await {
+            Ok(l) => Some(l),
+            Err(_) => {
+                println!("{}**** FAILED TO BIND TO PORT!", stamp());
+                std::process::exit(1);
+            }
+        },
+        _ => None,
+    };
     if let (Some(port), Some(pw)) = (port, pw) {
         let l = TcpListener::bind(("127.0.0.1", port.parse::<u16>().unwrap_or(0))).await.unwrap();
         let players = players.clone();
@@ -44,6 +60,16 @@ async fn main() {
                         while let Ok(Some(p)) = r.next_packet() {
                             let out = if p.kind == 3 {
                                 encode(if p.body == pw { p.id } else { -1 }, 2, "")
+                            } else if p.body == "tps" {
+                                encode(p.id, 0, "§6TPS from last 1m, 5m, 15m: §a*20.0§r, §a19.9, §a19.8")
+                            } else if let Some(q) = p.body.strip_prefix("data get entity ") {
+                                let name = q.split(' ').next().unwrap_or("");
+                                let v = if q.ends_with("Pos") {
+                                    "[12.5d, 64.0d, -3.25d]"
+                                } else {
+                                    "\"minecraft:the_nether\""
+                                };
+                                encode(p.id, 0, &format!("{name} has the following entity data: {v}"))
                             } else {
                                 let list: Vec<String> = players.lock().unwrap().iter().cloned().collect();
                                 encode(
@@ -85,6 +111,10 @@ async fn main() {
             "ghost" => {
                 players.lock().unwrap().insert(rest.to_string());
             }
+            "save-all" => println!("{}Saved the game", stamp()),
+            "save-off" | "save-on" => println!("{}Speichern: {cmd}", stamp()),
+            "save" if rest == "query" => println!("Data saved. Files are now ready to be copied."),
+            "say" => println!("{}[Server] {rest}", stamp()),
             "raw" => println!("{rest}"),
             _ => {}
         }

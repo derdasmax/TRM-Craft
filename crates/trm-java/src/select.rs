@@ -58,11 +58,20 @@ pub struct Asset {
 
 /// Adresse der Adoptium-Paketliste (JRE, HotSpot) für Hauptversion, System und Architektur.
 pub fn adoptium_assets_url(major: u32, os: Os, arch: &str) -> Result<String, JavaError> {
+    assets_url(major, os, arch, "jre")
+}
+
+/// Wie [`adoptium_assets_url`], aber das volle Entwicklerpaket mit Compiler (Spigot wird aus dem Quellcode gebaut).
+pub fn adoptium_jdk_url(major: u32, os: Os, arch: &str) -> Result<String, JavaError> {
+    assets_url(major, os, arch, "jdk")
+}
+
+fn assets_url(major: u32, os: Os, arch: &str, image: &str) -> Result<String, JavaError> {
     if !(8..=99).contains(&major) {
         return Err(JavaError::BadMajor(major));
     }
     Ok(format!(
-        "https://api.adoptium.net/v3/assets/latest/{major}/hotspot?architecture={arch}&image_type=jre&os={}&vendor=eclipse",
+        "https://api.adoptium.net/v3/assets/latest/{major}/hotspot?architecture={arch}&image_type={image}&os={}&vendor=eclipse",
         os.adoptium_name()
     ))
 }

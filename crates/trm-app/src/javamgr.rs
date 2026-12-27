@@ -3,7 +3,7 @@
 use crate::http::{verify_sha_file, Http};
 use std::fs;
 use std::path::{Path, PathBuf};
-use trm_java::select::{adoptium_assets_url, java_binary};
+use trm_java::select::{adoptium_assets_url, adoptium_jdk_url, java_binary};
 use trm_java::{archive, pick_asset};
 use trm_platform::Os;
 
@@ -46,12 +46,55 @@ pub fn ensure(
     http: &dyn Http,
     progress: &mut dyn FnMut(&str, Option<f64>),
 ) -> Result<PathBuf, String> {
-    let bin = java_path(java_dir, os, major);
+    install(java_dir, cache, os, major, false, http, progress)
+}
+
+/// Wie [`ensure`], aber mit Compiler (nur zum Bauen von Spigot). Liegt getrennt in `jdk-<major>`.
+pub fn ensure_jdk(
+    java_dir: &Path,
+    cache: &Path,
+    os: Os,
+    major: u32,
+    http: &dyn Http,
+    progress: &mut dyn FnMut(&str, Option<f64>),
+) -> Result<PathBuf, String> {
+    install(java_dir, cache, os, major, true, http, progress)
+}
+
+/// Entfernt alle Laufzeiten; beim nächsten Start werden sie frisch geladen. Liefert die Anzahl.
+pub fn remove_all(java_dir: &Path) -> Result<usize, String> {
+    let Ok(rd) = fs::read_dir(java_dir) else { return Ok(0) };
+    let mut n = 0;
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if ["java-", "jdk-", ".install-"].iter().any(|p| name.starts_with(p)) {
+            fs::remove_dir_all(e.path()).map_err(|x| format!("{name} konnte nicht entfernt werden: {x}"))?;
+            n += usize::from(!name.starts_with('.'));
+        }
+    }
+    Ok(n)
+}
+
+fn install(
+    java_dir: &Path,
+    cache: &Path,
+    os: Os,
+    major: u32,
+    jdk: bool,
+    http: &dyn Http,
+    progress: &mut dyn FnMut(&str, Option<f64>),
+) -> Result<PathBuf, String> {
+    let home = if jdk {
+        java_dir.join(format!("jdk-{major}"))
+    } else {
+        java_home(java_dir, major)
+    };
+    let bin = home.join(java_binary(os));
     if bin.is_file() {
         return Ok(bin);
     }
     progress(&format!("Java {major} wird gesucht …"), None);
-    let url = adoptium_assets_url(major, os, arch()).map_err(|e| e.to_string())?;
+    let url = if jdk { adoptium_jdk_url } else { adoptium_assets_url }(major, os, arch()).map_err(|e| e.to_string())?;
     let asset = pick_asset(&http.get_text(&url)?, major, os).map_err(|e| e.to_string())?;
     let archive_path = cache.join("downloads").join(&asset.file_name);
     progress(&format!("Java {major} wird geladen …"), Some(0.0));
@@ -69,11 +112,12 @@ pub fn ensure(
     progress(&format!("Java {major} wird entpackt …"), None);
     let tmp = java_dir.join(format!(".install-{major}"));
     let _ = fs::remove_dir_all(&tmp);
-    let data = fs::read(&archive_path).map_err(|e| e.to_string())?;
     let n = if os == Os::Windows {
-        archive::extract_zip(&data, &tmp)
+        archive::extract_zip_file(&archive_path, &tmp)
     } else {
-        archive::extract_tar_gz(&data, &tmp)
+        fs::read(&archive_path)
+            .map_err(Into::into)
+            .and_then(|data| archive::extract_tar_gz(&data, &tmp))
     }
     .map_err(|e| {
         let _ = fs::remove_dir_all(&tmp);
@@ -91,7 +135,6 @@ pub fn ensure(
         .find(|e| e.path().is_dir())
         .map(|e| e.path())
         .ok_or("Das Java-Archiv hat eine unerwartete Struktur.")?;
-    let home = java_home(java_dir, major);
     let _ = fs::remove_dir_all(&home);
     fs::rename(&inner, &home).map_err(|e| e.to_string())?;
     let _ = fs::remove_dir_all(&tmp);

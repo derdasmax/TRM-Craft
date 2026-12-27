@@ -3,12 +3,24 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod backups;
+mod create;
+pub mod files;
 pub mod http;
+pub mod install;
+pub mod installer;
 pub mod javamgr;
+pub mod live;
+mod ops;
+pub mod paths;
+pub mod players;
 pub mod properties;
+pub mod schedule;
 pub mod servers;
 pub mod settings;
 pub mod trash;
+pub mod worlds;
+pub mod ziputil;
 
 use serde_json::{json, Value};
 use settings::SettingsStore;
@@ -169,6 +181,8 @@ mod tests {
             http: Arc::new(http),
             java_override: None,
             restart_delay: None,
+            idle_override: None,
+            second: Duration::from_secs(1),
         };
         App::new(AppDirs::compute(Os::Linux, &i).unwrap(), "2.0.0-dev", false, o).unwrap()
     }

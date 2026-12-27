@@ -28,6 +28,8 @@ fn live(loader: &str, version: &str) {
         http: Arc::new(UreqHttp),
         java_override: None,
         restart_delay: None,
+        idle_override: None,
+        second: Duration::from_secs(1),
     };
     let app = App::new(AppDirs::compute(Os::current(), &i).unwrap(), "2.0.0-dev", false, o).unwrap();
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();

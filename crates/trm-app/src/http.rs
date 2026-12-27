@@ -1,5 +1,6 @@
 //! Netzzugriff mit klaren Grenzen: nur https (und 127.0.0.1 für Tests), Zeitlimits, Prüfsummen, atomare Downloads.
 
+use md5::Md5;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -38,6 +39,12 @@ fn agent(url: &str) -> ureq::Agent {
         .into()
 }
 
+fn part_of(dest: &Path) -> std::path::PathBuf {
+    let mut n = dest.file_name().unwrap_or_default().to_os_string();
+    n.push(".part");
+    dest.with_file_name(n)
+}
+
 impl Http for UreqHttp {
     fn get_text(&self, url: &str) -> Result<String, String> {
         if !allowed(url) {
@@ -57,7 +64,8 @@ impl Http for UreqHttp {
         }
         let mut r = agent(url).get(url).call().map_err(|e| e.to_string())?;
         let total = r.body().content_length();
-        let part = dest.with_extension("part");
+        // An den ganzen Namen anhängen: `a.jar` und `a.zip` dürfen sich keine Zwischendatei teilen.
+        let part = part_of(dest);
         if let Some(p) = dest.parent() {
             fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
@@ -100,6 +108,8 @@ impl Fetch for HttpFetch<'_> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algo {
+    /// Nur für Purpur (dessen Schnittstelle liefert nichts Besseres); der Weg dorthin ist durch https geschützt.
+    Md5,
     Sha1,
     Sha256,
 }
@@ -121,6 +131,7 @@ pub fn file_hash(path: &Path, algo: Algo) -> Result<String, String> {
         }};
     }
     Ok(match algo {
+        Algo::Md5 => run!(Md5::new()),
         Algo::Sha1 => run!(Sha1::new()),
         Algo::Sha256 => run!(Sha256::new()),
     })
@@ -231,7 +242,7 @@ mod tests {
         UreqHttp.download(&url, &dest, &mut |done, _| last = done).unwrap();
         assert_eq!(fs::metadata(&dest).unwrap().len(), 200_000);
         assert_eq!(last, 200_000);
-        assert!(!dest.with_extension("part").exists());
+        assert!(!part_of(&dest).exists());
     }
 
     #[test]
@@ -240,7 +251,7 @@ mod tests {
         let url = serve_once(vec![1u8; 1000], true);
         let dest = d.path().join("file.bin");
         assert!(UreqHttp.download(&url, &dest, &mut |_, _| {}).is_err());
-        assert!(!dest.exists() && !dest.with_extension("part").exists());
+        assert!(!dest.exists() && !part_of(&dest).exists());
     }
 
     #[test]

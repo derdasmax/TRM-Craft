@@ -64,14 +64,24 @@ pub fn link_stays_inside(root: &Path, base: &Path, link: &str) -> bool {
 }
 
 pub fn extract_zip(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
-    let mut z = zip::ZipArchive::new(io::Cursor::new(data)).map_err(|e| ArchiveError::Corrupt(e.to_string()))?;
+    extract_zip_from(io::Cursor::new(data), dest)
+}
+
+/// Entpackt eine ZIP-Datei von der Festplatte, ohne sie ganz in den Speicher zu laden (Welten sind oft mehrere GB groß).
+pub fn extract_zip_file(zip: &Path, dest: &Path) -> Result<usize, ArchiveError> {
+    extract_zip_from(io::BufReader::new(fs::File::open(zip)?), dest)
+}
+
+fn extract_zip_from<R: Read + io::Seek>(src: R, dest: &Path) -> Result<usize, ArchiveError> {
+    let mut z = zip::ZipArchive::new(src).map_err(|e| ArchiveError::Corrupt(e.to_string()))?;
     fs::create_dir_all(dest)?;
     let mut n = 0;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| ArchiveError::Corrupt(e.to_string()))?;
-        let name = f.name().to_string();
+        // Manche Windows-Programme schreiben `\\` statt `/` in ZIP-Dateien.
+        let name = f.name().replace('\\', "/");
         let target = safe_join(dest, &name)?;
-        if f.is_dir() {
+        if f.is_dir() || name.ends_with('/') {
             fs::create_dir_all(&target)?;
             continue;
         }
@@ -79,6 +89,7 @@ pub fn extract_zip(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
             fs::create_dir_all(parent)?;
         }
         let mut out = fs::File::create(&target)?;
+        // Der Leser von `zip` prüft beim Ende die CRC-Summe; ein beschädigter Eintrag wird so zum Fehler.
         io::copy(&mut f, &mut out)?;
         n += 1;
     }

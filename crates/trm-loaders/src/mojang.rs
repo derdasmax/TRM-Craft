@@ -91,14 +91,14 @@ pub fn resolve_from_json(version: &str, json: &str) -> Result<ResolvedVanilla, L
 }
 
 pub fn resolve_vanilla(version: &str, f: &dyn Fetch) -> Result<ResolvedVanilla, LoaderError> {
-    let manifest = parse_manifest(&f.get(MANIFEST_URL).map_err(|_| LoaderError::BadResponse("Mojang"))?)?;
+    let manifest = parse_manifest(&f.get(MANIFEST_URL).map_err(|_| LoaderError::Unreachable("Mojang"))?)?;
     let entry = manifest
         .versions
         .iter()
         .find(|v| v.id == version)
         .ok_or_else(|| LoaderError::UnknownVersion(version.to_string()))?;
     require_https(&entry.url)?;
-    resolve_from_json(version, &f.get(&entry.url).map_err(|_| LoaderError::BadResponse("Mojang"))?)
+    resolve_from_json(version, &f.get(&entry.url).map_err(|_| LoaderError::Unreachable("Mojang"))?)
 }
 
 #[cfg(test)]

@@ -4,4 +4,4 @@
 pub mod archive;
 pub mod select;
 
-pub use select::{adoptium_assets_url, fallback_major, major_from_version_json, pick_asset, Asset, JavaError};
+pub use select::{adoptium_assets_url, adoptium_jdk_url, fallback_major, major_from_version_json, pick_asset, Asset, JavaError};
