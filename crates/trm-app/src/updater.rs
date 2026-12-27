@@ -66,6 +66,8 @@ struct Release {
     notes: String,
     prerelease: bool,
     current: bool,
+    /// Lässt sich diese Version mit dem Updater holen? Versionen bis 1.x stammen von der Electron-App und haben keine `latest.json`.
+    installable: bool,
 }
 
 pub(crate) struct Updater {
@@ -167,6 +169,7 @@ impl App {
                 date: text("published_at"),
                 notes: text("body"),
                 prerelease: r["prerelease"] == true,
+                installable: r["assets"].as_array().is_some_and(|a| a.iter().any(|f| f["name"] == "latest.json")),
                 version,
             })
         };
@@ -181,7 +184,11 @@ impl App {
         let mut tag = None;
         if beta {
             let all = self.releases().map_err(|e| e.error)?;
-            let best = all.iter().filter_map(|r| Version::parse(&r.version).ok()).max();
+            let best = all
+                .iter()
+                .filter(|r| r.installable)
+                .filter_map(|r| Version::parse(&r.version).ok())
+                .max();
             match best {
                 Some(b) if b > mine => tag = Some(b.to_string()),
                 _ => return Ok(None),

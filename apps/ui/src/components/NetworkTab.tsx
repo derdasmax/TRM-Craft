@@ -161,7 +161,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
         {tunnel.lines.length > 0 && <pre className="mt-3 max-h-32 select-text overflow-auto rounded-ctl bg-black/40 p-3 font-mono text-[11.5px] leading-relaxed text-muted">{tunnel.lines.slice(-8).join('\n')}</pre>}
       </Card>
 
-      <AnimatePresence>{guide && <PortGuide ports={ports} localIp={info?.localIps[0] ?? '192.168.x.x'} onClose={() => setGuide(false)} />}</AnimatePresence>
+      {guide && <PortGuide ports={ports} localIp={info?.localIps[0] ?? '192.168.x.x'} onClose={() => setGuide(false)} />}
     </div>
   )
 }

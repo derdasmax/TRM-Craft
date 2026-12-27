@@ -263,6 +263,16 @@ pub fn jvm_args(r: &ServerRecord, os: Os) -> Result<Vec<String>, ApiError> {
     Ok(a)
 }
 
+/// Eigener Zwischenspeicher für Java, wenn aus `/tmp` nichts ausgeführt werden darf. Reste vom letzten Lauf verschwinden.
+fn own_tmp(dir: &Path) -> Result<String, ApiError> {
+    let tmp = dir.join(".trm/tmp");
+    if tmp.exists() {
+        fs::remove_dir_all(&tmp).map_err(internal)?;
+    }
+    fs::create_dir_all(&tmp).map_err(internal)?;
+    Ok(format!("-Djava.io.tmpdir={}", tmp.display()))
+}
+
 impl Servers {
     pub fn new(dirs: AppDirs, o: Options) -> Result<Servers, ApiError> {
         let path = dirs.data.join("servers.json");
@@ -817,7 +827,13 @@ impl Servers {
             },
             _ => LaunchSpec {
                 command: self.java_for(&rec)?,
-                args: jvm_args(&rec, self.dirs.os)?,
+                args: {
+                    let mut a = jvm_args(&rec, self.dirs.os)?;
+                    if trm_platform::noexec(&std::env::temp_dir()) {
+                        a.insert(0, own_tmp(&dir)?);
+                    }
+                    a
+                },
                 cwd: dir.clone(),
                 env: vec![],
                 priority: priority(&rec),

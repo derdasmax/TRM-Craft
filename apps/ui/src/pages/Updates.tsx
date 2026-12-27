@@ -244,7 +244,7 @@ export function UpdatesPage() {
                   {r.current && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] text-accent">{t('uc.running')}</span>}
                   {r.prerelease && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[11px] text-warn">Beta</span>}
                   <span className="text-[12px] text-muted">{fmtDate(r.date)}</span>
-                  {!r.current && <Button variant="ghost" className="ml-auto h-7 px-2.5 text-[12px]" onClick={async () => { if (!window.confirm(t('uc.rollback.confirm', { v: r.version }))) return; await act(() => invoke('updater.rollback', r.version)) }}>{t('uc.rollback')}</Button>}
+                  {!r.current && r.installable !== false && <Button variant="ghost" className="ml-auto h-7 px-2.5 text-[12px]" onClick={async () => { if (!window.confirm(t('uc.rollback.confirm', { v: r.version }))) return; await act(() => invoke('updater.rollback', r.version)) }}>{t('uc.rollback')}</Button>}
                 </div>
                 {r.notes && <p className="mt-1 line-clamp-2 text-[12.5px] text-muted">{r.notes.replace(/^#+\s*/gm, '').replace(/^[-*]\s*/gm, '· ').replace(/\n+/g, ' ')}</p>}
               </li>

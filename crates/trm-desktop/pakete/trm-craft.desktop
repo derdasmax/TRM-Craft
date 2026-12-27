@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Minecraft-Server
+Comment=Minecraft-Server auf dem eigenen PC verwalten
+Comment[en]=Host Minecraft servers on your own PC
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+Categories={{categories}}
+Keywords=Minecraft;Server;Paper;Fabric;Bedrock;
+Actions=flyout;
+
+[Desktop Action flyout]
+Name=Schnellansicht
+Name[en]=Quick view
+Exec={{exec}} --flyout

@@ -124,7 +124,8 @@ export default function App() {
             </div>
           </main>
         </div>
-        <AnimatePresence>{!onboardingDone && <Onboarding />}</AnimatePresence>
+        {/* Ohne Ausblenden: In der Webansicht wurde die Ausblend-Animation nicht immer fertig, der Dialog blieb unsichtbar liegen. */}
+        {!onboardingDone && <Onboarding />}
         <AskDialog />
         <RenderDebugOverlay />
         <ErrorBoundary variant="inline"><ProblemCard /></ErrorBoundary>

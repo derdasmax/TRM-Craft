@@ -5,8 +5,10 @@ pub fn systemd_user_unit(exe: &str) -> Result<String, String> {
     if exe.contains('\n') || exe.contains('\r') || exe.contains('"') {
         return Err("Der Programmpfad enthält unerlaubte Zeichen.".into());
     }
+    // `%` leitet in Unit-Dateien Platzhalter ein. Ist die App deinstalliert, startet der Dienst einfach nicht mehr.
+    let exe = exe.replace('%', "%%");
     Ok(format!(
-        "[Unit]\nDescription=TRM-Craft (Minecraft-Server ohne Fenster)\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart=\"{exe}\" --headless\nRestart=on-failure\nRestartSec=5\n# Zuerst nur der App Bescheid geben: Sie speichert die Welten und beendet dann die Server selbst.\nKillMode=mixed\nTimeoutStopSec=120\n# Nur der eigene Nutzer, keine zusätzlichen Rechte:\nNoNewPrivileges=true\n\n[Install]\nWantedBy=default.target\n"
+        "[Unit]\nDescription=TRM-Craft (Minecraft-Server ohne Fenster)\nAfter=network-online.target\nConditionPathExists={exe}\n\n[Service]\nType=simple\nExecStart=\"{exe}\" --headless\nRestart=on-failure\nRestartSec=5\n# Zuerst nur der App Bescheid geben: Sie speichert die Welten und beendet dann die Server selbst.\nKillMode=mixed\nTimeoutStopSec=120\n# Nur der eigene Nutzer, keine zusätzlichen Rechte:\nNoNewPrivileges=true\n\n[Install]\nWantedBy=default.target\n"
     ))
 }
 
@@ -16,7 +18,7 @@ pub fn xdg_autostart_desktop(exe: &str) -> Result<String, String> {
         return Err("Der Programmpfad enthält unerlaubte Zeichen.".into());
     }
     let escaped = exe.replace('\\', "\\\\").replace(' ', "\\ ");
-    Ok(format!("[Desktop Entry]\nType=Application\nName=TRM-Craft\nComment=Minecraft-Server verwalten\nExec={escaped} --hidden\nIcon=trm-craft\nTerminal=false\nCategories=Game;Utility;\nX-GNOME-Autostart-enabled=true\n"))
+    Ok(format!("[Desktop Entry]\nType=Application\nName=TRM-Craft\nComment=Minecraft-Server verwalten\nTryExec={exe}\nExec={escaped} --hidden\nIcon=trm-craft\nTerminal=false\nCategories=Game;Utility;\nX-GNOME-Autostart-enabled=true\n"))
 }
 
 /// Windows: Wert unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -41,6 +43,8 @@ mod tests {
                 && u.contains("NoNewPrivileges=true")
                 && u.contains("WantedBy=default.target")
         );
+        assert!(u.contains("\nConditionPathExists=/usr/bin/trm-craft\n"));
+        assert!(systemd_user_unit("/a%b").unwrap().contains("\"/a%%b\""));
         assert!(systemd_user_unit("/x\nExecStart=/bin/evil").is_err());
         assert!(systemd_user_unit("/x\"y").is_err());
     }

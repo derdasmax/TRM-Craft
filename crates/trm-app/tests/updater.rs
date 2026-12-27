@@ -33,9 +33,9 @@ fn start(dir: &std::path::Path, version: &str, offers: &[(&str, &str)]) -> T {
     };
     let mut m = http(true);
     let list = json!([
-        {"tag_name": "v2.2.0-beta.1", "prerelease": true, "body": "Beta", "published_at": "2026-12-01"},
+        {"tag_name": "v2.2.0-beta.1", "prerelease": true, "body": "Beta", "published_at": "2026-12-01", "assets": [{"name": "latest.json"}]},
         {"tag_name": "v2.1.0", "prerelease": false, "body": "Neu"}, {"tag_name": "website", "prerelease": false},
-        {"tag_name": "v9.0.0", "draft": true}
+        {"tag_name": "v9.0.0", "draft": true}, {"tag_name": "v3.0.0", "assets": [{"name": "latest.yml"}]}
     ]);
     m.texts.insert(
         "GET https://api.github.com/repos/derdasmax/TRM-Craft/releases?per_page=30".into(),
@@ -136,7 +136,7 @@ fn channels_releases_and_rollback() {
     );
     let l = t.call("updater.releases", Value::Null);
     let names: Vec<&str> = l.as_array().unwrap().iter().map(|r| r["version"].as_str().unwrap()).collect();
-    assert_eq!(names, ["2.2.0-beta.1", "2.1.0"]);
+    assert_eq!(names, ["2.2.0-beta.1", "2.1.0", "3.0.0"]);
     t.call("updater.check", Value::Null);
     assert_eq!(t.state()["phase"], "error", "ohne Angaben im Release: {}", t.state());
     t.call("settings.update", json!({ "updates": { "channel": "beta" } }));

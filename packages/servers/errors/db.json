@@ -1,7 +1,172 @@
 {
- "version": "1.0.0",
- "date": "2026-12-02",
+ "version": "1.1.0",
+ "date": "2026-12-27",
  "entries": [
+  {
+   "id": "linux-lib-missing",
+   "category": "app",
+   "title": "Eine Linux-Bibliothek fehlt",
+   "severity": "error",
+   "patterns": [
+    "error while loading shared libraries: (?<lib>[\\w.+-]+)"
+   ],
+   "explain": "Das Programm braucht eine Bibliothek ({lib}), die auf deinem System nicht installiert ist.",
+   "cause": "Unter Linux bringt nicht jedes System alle Bibliotheken mit. Oft betrifft das den Bedrock-Server.",
+   "steps": [
+    "Öffne die Server-Seite und starte den Server erneut: TRM-Craft bietet die Installation an, wenn es das Paket kennt.",
+    "Sonst im Terminal: sudo apt install libcurl4 libssl3",
+    "Danach den Server neu starten."
+   ],
+   "sample": "./bedrock_server: error while loading shared libraries: libcurl.so.4: cannot open shared object file: No such file or directory",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-glibc-old",
+   "category": "app",
+   "title": "Dein Linux ist für dieses Programm zu alt",
+   "severity": "error",
+   "patterns": [
+    "version [`'\\\"]?(?:GLIBC|GLIBCXX)_(?<version>[\\d.]+)'? not found"
+   ],
+   "explain": "Das Programm braucht eine neuere Grundbibliothek (glibc {version}) als dein System hat.",
+   "cause": "Das Programm wurde für ein neueres Linux gebaut.",
+   "steps": [
+    "System aktualisieren (WildOS und Debian 13 sind neu genug).",
+    "Oder eine ältere Version des Servers nehmen."
+   ],
+   "sample": "./bedrock_server: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found (required by ./bedrock_server)",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-noexec",
+   "category": "app",
+   "title": "Der Ordner verbietet das Ausführen von Programmen (noexec)",
+   "severity": "error",
+   "patterns": [
+    "failed to map segment from shared object",
+    "(?:UnsatisfiedLinkError|Cannot run program).*(?:Operation not permitted|error=13)"
+   ],
+   "explain": "Ein Programmteil liegt auf einem Laufwerk, auf dem Linux nichts ausführen darf.",
+   "cause": "Gehärtete Systeme wie WildOS hängen /tmp oder andere Ordner mit „noexec“ ein.",
+   "steps": [
+    "Bei neuen Starts legt TRM-Craft die Dateien von selbst in den Server-Ordner statt nach /tmp. Starte den Server einmal neu.",
+    "Liegt der Datenordner auf einem eigenen Laufwerk: Prüfe mit „findmnt“, ob dort „noexec“ steht."
+   ],
+   "sample": "java.lang.UnsatisfiedLinkError: /tmp/libnetty_transport_native_epoll.so: failed to map segment from shared object",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-readonly",
+   "category": "app",
+   "title": "Das Laufwerk ist schreibgeschützt eingebunden",
+   "severity": "error",
+   "patterns": [
+    "Read-only file system|Das Dateisystem ist nur lesbar"
+   ],
+   "explain": "Linux darf auf dieses Laufwerk gerade nur lesen, nicht schreiben.",
+   "cause": "Bei Dual-Boot meist der Schnellstart von Windows: Windows hat das Laufwerk beim Herunterfahren nicht freigegeben. Seltener ein Fehler auf dem Datenträger.",
+   "steps": [
+    "Windows starten, in TRM-Craft unter Einstellungen → System & Dual-Boot den Schnellstart ausschalten.",
+    "Windows über „Neu starten“ verlassen, dann Linux starten.",
+    "Bleibt es dabei: Laufwerk unter Windows mit „chkdsk“ prüfen."
+   ],
+   "sample": "java.nio.file.FileSystemException: /mnt/trm-shared/servers/a/world/session.lock: Read-only file system",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-apparmor",
+   "category": "app",
+   "title": "AppArmor hat einen Zugriff blockiert",
+   "severity": "error",
+   "patterns": [
+    "apparmor=\\\"DENIED\\\".*?(?:profile=\\\"(?<profile>[^\\\"]+)\\\")?"
+   ],
+   "explain": "Der Sicherheitsschutz AppArmor hat einem Programm einen Zugriff verboten.",
+   "cause": "Ein AppArmor-Profil auf deinem System ist strenger, als das Programm es braucht.",
+   "steps": [
+    "Im Terminal ansehen, was blockiert wurde: sudo journalctl -k | grep apparmor",
+    "Den Server-Ordner im normalen Datenordner von TRM-Craft lassen.",
+    "Das Profil nicht abschalten, sondern den fehlenden Pfad in der Datei unter /etc/apparmor.d/local/ erlauben."
+   ],
+   "sample": "audit: type=1400 audit(1766850000.1:71): apparmor=\"DENIED\" operation=\"open\" profile=\"java\" name=\"/mnt/trm-shared/servers/a/eula.txt\"",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-low-port",
+   "category": "net",
+   "title": "Ports unter 1024 sind unter Linux geschützt",
+   "severity": "error",
+   "patterns": [
+    "(?:Permission denied|Keine Berechtigung).*(?::|port )(?<port>[1-9]\\d{0,2})\\b(?!\\d).*(?:bind|Bind)",
+    "(?:bind|Bind).*(?::|port )(?<port>[1-9]\\d{0,2})\\b(?!\\d).*(?:Permission denied|Keine Berechtigung)"
+   ],
+   "explain": "Der Server wollte Port {port} benutzen. Unter Linux darf das nur der Administrator.",
+   "cause": "Ports von 1 bis 1023 sind für Systemdienste reserviert.",
+   "steps": [
+    "Nimm einen Port ab 1024, zum Beispiel 25565."
+   ],
+   "sample": "Failed to bind to /0.0.0.0:443: Permission denied",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-open-files",
+   "category": "app",
+   "title": "Zu viele offene Dateien",
+   "severity": "warn",
+   "patterns": [
+    "Too many open files|User limit of inotify (?:instances|watches) reached"
+   ],
+   "explain": "Das System erlaubt diesem Programm nicht noch mehr geöffnete Dateien.",
+   "cause": "Sehr große Modpacks oder viele Server gleichzeitig stoßen an die Grenze von Linux.",
+   "steps": [
+    "Server neu starten.",
+    "Dauerhaft erhöhen: in /etc/sysctl.d/90-trm.conf die Zeile fs.inotify.max_user_watches=524288 eintragen, dann sudo sysctl --system."
+   ],
+   "sample": "java.nio.file.FileSystemException: /home/max/world/region/r.0.0.mca: Too many open files",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
+  {
+   "id": "linux-oom-killer",
+   "category": "java",
+   "title": "Linux hat den Server wegen zu wenig Arbeitsspeicher beendet",
+   "severity": "error",
+   "patterns": [
+    "Out of memory: Killed process \\d+ \\((?<name>[^)]+)\\)|oom-kill:|exit(?:ed with)? code 137"
+   ],
+   "explain": "Der Arbeitsspeicher deines PCs war voll. Linux hat deshalb den Server beendet.",
+   "cause": "Alle Programme zusammen brauchten mehr RAM, als der PC hat.",
+   "steps": [
+    "Dem Server weniger RAM geben (Einstellungen des Servers).",
+    "Andere Server oder den Browser schließen.",
+    "Mindestens 2 GB für das System frei lassen."
+   ],
+   "sample": "Out of memory: Killed process 4711 (java) total-vm:9000000kB, anon-rss:7800000kB",
+   "fix": {
+    "kind": "run-diagnose",
+    "label": "Diagnose öffnen"
+   }
+  },
   {
    "id": "java-class-version",
    "category": "java",

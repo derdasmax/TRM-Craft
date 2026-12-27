@@ -32,4 +32,6 @@ export interface ReleaseInfo {
   prerelease: boolean
   /** Läuft gerade. */
   current: boolean
+  /** Kann der Updater diese Version holen? Fehlt bei alten Programmversionen. */
+  installable?: boolean
 }

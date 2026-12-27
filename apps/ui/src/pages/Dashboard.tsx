@@ -150,8 +150,8 @@ export function Dashboard() {
         </>
       )}
       <Suspense fallback={null}>
-        <AnimatePresence>{packOpen && <ModpackDialog onClose={() => setPackOpen(false)} />}</AnimatePresence>
-        <AnimatePresence>{importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}</AnimatePresence>
+        {packOpen && <ModpackDialog onClose={() => setPackOpen(false)} />}
+        {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
       </Suspense>
     </div>
   )

@@ -69,6 +69,10 @@ impl App {
             let why = "TRM-Craft darf in seinen Datenordner nicht schreiben (Virenprogramm oder Rechte).";
             check("data", "system", "Datenordner", "fail", why.into(), None)
         });
+        if [self.dirs.java(), self.dirs.data.clone()].iter().any(|d| trm_platform::noexec(d)) {
+            let why = "Aus dem Ordner von TRM-Craft darf dein System keine Programme starten (noexec). Java und Bedrock laufen dort nicht. Lege den Ordner auf ein Laufwerk ohne diese Sperre.";
+            out.push(check("noexec", "system", "Programme starten", "fail", why.into(), None));
+        }
         let (status, text) = if online {
             ("ok", "Mojang-Server sind erreichbar.")
         } else {

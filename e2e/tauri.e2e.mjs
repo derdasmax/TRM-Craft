@@ -4,10 +4,14 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { clickAll } from './clickall.mjs'
 
 const exe = resolve(process.env.TRM_EXE ?? 'target/debug/trm-desktop' + (process.platform === 'win32' ? '.exe' : ''))
 const dataDir = mkdtempSync(join(tmpdir(), 'trm-e2e-'))
 const configDir = mkdtempSync(join(tmpdir(), 'trm-e2e-cfg-'))
+const WIN = process.platform === 'win32'
+const OWN = WIN ? 'windows' : 'linux', OTHER = WIN ? 'linux' : 'windows'
+const own = { TRM_DATA_DIR: dataDir, XDG_CONFIG_HOME: configDir, ...(WIN ? { APPDATA: configDir, LOCALAPPDATA: join(configDir, 'local') } : {}) }
 const PORT = 4444
 const base = `http://127.0.0.1:${PORT}`
 let driver, sid, failed = 0
@@ -29,7 +33,7 @@ function check(name, ok, extra = '') { console.log(`${ok ? 'OK  ' : 'FEHLER'} ${
 const settings = () => { const f = join(dataDir, 'settings.json'); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
 
 try {
-  driver = spawn('tauri-driver', ['--port', String(PORT)], { stdio: 'inherit', env: { ...process.env, TRM_DATA_DIR: dataDir, XDG_CONFIG_HOME: configDir } })
+  driver = spawn('tauri-driver', ['--port', String(PORT), ...(process.env.TRM_NATIVE_DRIVER ? ['--native-driver', process.env.TRM_NATIVE_DRIVER] : [])], { stdio: 'inherit', env: { ...process.env, ...own } })
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/status'); break } catch { await sleep(200) } }
   const caps = { 'tauri:options': { application: exe }, browserName: 'wry' }
   const created = await wd('POST', '/session', { capabilities: { alwaysMatch: caps } })
@@ -44,12 +48,12 @@ try {
 
   // Systemauswahl: Das falsche System wird erklärt, das richtige ist vorausgewählt.
   const card = (x) => tryFind(`//button[@data-os='${x}']`)
-  check('dieses System ist vorausgewählt', !!(await tryFind("//button[@data-os='linux' and @aria-checked='true']")))
-  await click(await card('windows'))
+  check('dieses System ist vorausgewählt', !!(await tryFind(`//button[@data-os='${OWN}' and @aria-checked='true']`)))
+  await click(await card(OTHER))
   await click(await tryFind("//button[contains(.,'Los geht')]"))
   check('falsches System wird erklärt', !!(await tryFind("//*[@data-os-mismatch]")))
   if (process.env.TRM_SHOT) { await sleep(400); const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-auswahl.png'), Buffer.from(b64, 'base64')) }
-  await click(await card('linux'))
+  await click(await card(OWN))
 
   // 2. Sprache auf Englisch stellen und „Los geht's“: Einstellungen müssen in der Datei auf der Platte landen.
   const en = await tryFind("//button[normalize-space()='English']")
@@ -103,7 +107,7 @@ try {
   check('Diagnose liefert Ergebnisse', diag.length >= 6 && diag.every((c) => c.label && c.status), `${diag.length} Punkte`)
 
   const sys = await ask('setup.state')
-  check('Systemwahl gemerkt', sys.choice === 'linux' && sys.shared === null, JSON.stringify(sys.choice))
+  check('Systemwahl gemerkt', sys.choice === OWN && sys.shared === null, JSON.stringify(sys.choice))
   // Bereich „System & Dual-Boot“ in den Einstellungen.
   await script("window.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true}))")
   await click(await tryFind("//button[@data-section='system']"))
@@ -114,12 +118,23 @@ try {
   // Zweites Fenster auf demselben Datenordner: muss sich mit einer verständlichen Meldung beenden (leerer PATH: kein Hinweisfenster).
   const second = await new Promise((done) => {
     let out = ''
-    const c = spawn(exe, [], { env: { ...process.env, TRM_DATA_DIR: dataDir, PATH: '' } })
+    const c = spawn(exe, [], { env: { ...process.env, ...own, ...(WIN ? {} : { PATH: '' }) } })
     const t = setTimeout(() => c.kill(), 15000)
     c.stderr.on('data', (d) => { out += d })
     c.on('close', (code) => { clearTimeout(t); done({ code, out }) })
   })
-  check('zweites Fenster wird abgelehnt', second.code === 1 && /läuft bereits/.test(second.out), `Code ${second.code}`)
+  // Unter Windows steht die Meldung nur im Hinweisfenster (kein Konsolenprogramm), deshalb zählt dort: Es läuft nicht weiter.
+  check('zweites Fenster wird abgelehnt', WIN ? second.code !== 0 : second.code === 1 && /läuft bereits/.test(second.out), `Code ${second.code}`)
+
+  // Jede Seite und jeder Knopf (auf Deutsch, danach zurück).
+  await wd('POST', S('/timeouts'), { script: 120000 })
+  const asyncScript = (js, args = []) => wd('POST', S('/execute/async'), { script: js, args })
+  const all = async (server) => {
+    await ask('settings.update', { language: 'de' }); await sleep(600)
+    await clickAll({ script, asyncScript, sleep, check }, server)
+    await ask('settings.update', { language: 'en', theme: 'dark' }); await sleep(600)
+  }
+  if (process.env.TRM_E2E_OFFLINE) await all(null)
 
   // 6. Echter Server über den Assistenten: Mojang und Adoptium werden wirklich geladen (abschaltbar mit TRM_E2E_OFFLINE=1).
   if (!process.env.TRM_E2E_OFFLINE) {
@@ -157,6 +172,9 @@ try {
     check('Konsole zeigt die Ausgabe', !!(await tryFind("//*[contains(text(),'Done (')]", 10000)))
     if (process.env.TRM_SHOT) { const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-server.png'), Buffer.from(b64, 'base64')) }
 
+    await all('E2E')
+    check('Server läuft nach dem Klick-Test weiter', (await invoke('servers.list'))[0].status === 'running')
+
     // Mit Hintergrundbetrieb verschwindet nur das Fenster, der Server läuft weiter.
     const closeBtn = "document.querySelector(\"button[aria-label='Close'],button[aria-label='Schließen']\").click()"
     await script(closeBtn)
@@ -185,7 +203,7 @@ try {
     // 8. Betrieb ohne Fenster (systemd-Dienst): Der Server mit Autostart läuft an und wird mit SIGTERM sauber gestoppt.
     if (process.platform === 'linux') {
       const { DISPLAY, WAYLAND_DISPLAY, ...bare } = process.env
-      const svc = spawn(exe, ['--headless'], { env: { ...bare, TRM_DATA_DIR: dataDir, XDG_CONFIG_HOME: configDir } })
+      const svc = spawn(exe, ['--headless'], { env: { ...bare, ...own } })
       let out = ''; let code = null
       svc.stderr.on('data', (d) => { out += d }); svc.on('close', (c) => { code = c })
       const before = Date.now()

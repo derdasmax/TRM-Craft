@@ -8,6 +8,7 @@ import { rank } from '../lib/fuzzy'
 import { interpret, type NlAction } from '../lib/nlCommand'
 import { useT, type Key } from '../lib/i18n'
 import { useStore, type ServerTab } from '../lib/store'
+import { useEscape } from '../lib/useEscape'
 
 interface Item { id: string; label: string; run: () => void }
 
@@ -19,6 +20,7 @@ export function CommandPalette() {
   const [idx, setIdx] = useState(0)
   const list = useRef<HTMLUListElement>(null)
   const close = () => st.setPalette(false)
+  useEscape(close)
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [
@@ -76,8 +78,7 @@ export function CommandPalette() {
           <input
             autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cp.placeholder')} aria-label={t('cp.placeholder')}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') close()
-              else if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, shown.length - 1)) }
+              if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, shown.length - 1)) }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)) }
               else if (e.key === 'Enter') run(shown[idx])
             }}

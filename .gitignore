@@ -9,3 +9,6 @@ release-notes.md
 
 # Rust
 /target
+
+release.conf.json
+apt.conf.json

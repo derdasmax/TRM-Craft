@@ -224,8 +224,11 @@ fn graphics(data: &std::path::Path) {
         if off {
             set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
         }
-        // Mit dem Treiber von NVIDIA bleibt das Fenster sonst oft leer.
-        if off || std::path::Path::new("/proc/driver/nvidia/version").exists() {
+        // Mit dem Treiber von NVIDIA bleibt das Fenster sonst oft leer. Ohne Grafikkarte würde
+        // WebKit OpenGL auf dem Prozessor nachrechnen; das kostet gemessen rund 200 MB RAM.
+        let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
+        let gpu = std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")));
+        if off || nvidia || !gpu {
             set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }
     }
