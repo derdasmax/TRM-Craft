@@ -1,10 +1,14 @@
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 //! Alles, was sich zwischen Windows und Linux (WildOS) unterscheidet, steht hinter diesen Typen.
 //! Der Rest von TRM-Craft fragt nur hier nach und enthält kein verstreutes `cfg(windows)`.
 
 mod dirs;
 mod distro;
+pub mod dualboot;
+pub mod firewall;
 mod lock;
 mod proc;
+pub mod services;
 
 pub use dirs::{AppDirs, DirsInput};
 pub use distro::{parse_os_release, Distro, DistroKind};
