@@ -286,7 +286,7 @@ impl App {
         }
     }
 
-    /// Führt einen Befehl aus. Unbekannte Befehle und noch nicht umgesetzte liefern einen ehrlichen Fehler, nie erfundene Daten.
+    /// Führt einen Befehl aus. Unbekannte Befehle liefern einen ehrlichen Fehler, nie erfundene Daten.
     pub fn handle(&self, command: &str, args: Value) -> Result<Value, ApiError> {
         let r = self.dispatch(command, &args);
         // Ohne Argumente: Sie könnten Geheimnisse enthalten.
