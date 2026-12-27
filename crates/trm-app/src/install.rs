@@ -97,7 +97,8 @@ pub fn versions(loader: &str, os: Os, http: &dyn Http) -> Result<Vec<VersionInfo
 pub fn java_major(loader: &str, version: &str, http: &dyn Http) -> Result<Option<u32>, ApiError> {
     match loader {
         "bedrock" | "pocketmine" => Ok(None),
-        "velocity" | "waterfall" | "bungeecord" => Ok(Some(21)),
+        "velocity" => Ok(Some(paper::java_minimum(loader, version, &HttpFetch(http)).unwrap_or(21).max(21))),
+        "waterfall" | "bungeecord" => Ok(Some(21)),
         _ => match mojang::resolve_vanilla(version, &HttpFetch(http)) {
             Ok(v) => Ok(Some(v.java_major)),
             Err(e @ LoaderError::UnknownVersion(_)) => Err(net(e)),

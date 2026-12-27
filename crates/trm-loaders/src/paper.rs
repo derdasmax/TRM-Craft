@@ -141,6 +141,17 @@ pub fn pick_v2(project: &str, version: &str, json: &str) -> Result<ResolvedBuild
     })
 }
 
+/// Welches Java diese Version laut PaperMC mindestens braucht. Neue Velocity-Versionen heben es an, ohne dass Mojangs Liste davon weiß.
+pub fn java_minimum(project: &str, version: &str, f: &dyn Fetch) -> Option<u32> {
+    if !safe_segment(project) || !safe_segment(version) {
+        return None;
+    }
+    let t = f.get(&format!("{V3}/{project}/versions/{version}")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&t).ok()?;
+    let min = v.pointer("/version/java/version/minimum")?.as_u64()?;
+    u32::try_from(min).ok().filter(|m| (8..100).contains(m))
+}
+
 pub fn resolve_build(project: &str, version: &str, f: &dyn Fetch) -> Result<ResolvedBuild, LoaderError> {
     if !safe_segment(project) || !safe_segment(version) {
         return Err(LoaderError::UnknownVersion(version.into()));
@@ -176,6 +187,17 @@ mod tests {
         assert_eq!(v[1].kind, VersionKind::Snapshot);
         assert_eq!(v[0].kind, VersionKind::Release);
         assert_eq!(parse_versions_v2(r#"{"versions":["1.8.8","1.21","1.8.8"]}"#).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn reads_the_needed_java() {
+        let u = format!("{V3}/velocity/versions/4.4.2-SNAPSHOT");
+        let t = r#"{"version":{"id":"4.4.2-SNAPSHOT","java":{"version":{"minimum":25},"flags":{}}},"builds":[3]}"#;
+        assert_eq!(
+            java_minimum("velocity", "4.4.2-SNAPSHOT", &crate::testing::Map::new(&[(&u, t)])),
+            Some(25)
+        );
+        assert_eq!(java_minimum("velocity", "../x", &crate::testing::Map::new(&[])), None);
     }
 
     #[test]
