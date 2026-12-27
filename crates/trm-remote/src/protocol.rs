@@ -99,6 +99,48 @@ impl ApiError {
     }
 }
 
+/// Ordnet einer Fehlermeldung (z. B. beim Ablegen eines Uploads) einen Code zu.
+pub fn classify(m: &str) -> ErrorCode {
+    let m = m.to_lowercase();
+    let rules: [(&[&str], ErrorCode); 9] = [
+        (&["upload-recht", "berechtigung"], ErrorCode::NoPermission),
+        (&["stoppe den server", "stoppe zuerst"], ErrorCode::ServerRunning),
+        (&["prüfsumme"], ErrorCode::ChecksumMismatch),
+        (&["nicht gefunden", "existiert nicht mehr"], ErrorCode::NotFound),
+        (&["existiert bereits"], ErrorCode::Conflict),
+        (&["größer als das limit", "zu groß"], ErrorCode::TooLarge),
+        (
+            &[
+                "gebaut, dieser server",
+                "modpack ist für",
+                "nutzt keinen unterstützten",
+                "brauchen einen",
+            ],
+            ErrorCode::WrongLoader,
+        ),
+        (
+            &[
+                "dateityp nicht erlaubt",
+                "unbekannte zip",
+                "nur zu einem bedrock",
+                "unterstützt keine mods",
+                "für bedrock nutze",
+            ],
+            ErrorCode::UnsupportedType,
+        ),
+        (&["ungültig", "unzulässig", "nicht erlaubt"], ErrorCode::InvalidArgs),
+    ];
+    let hit = rules.iter().find(|(w, _)| w.iter().any(|x| m.contains(x)));
+    hit.map_or(
+        if m.contains("verbindung") {
+            ErrorCode::Network
+        } else {
+            ErrorCode::Internal
+        },
+        |r| r.1,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

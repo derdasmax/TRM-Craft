@@ -36,21 +36,6 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
         std::thread::sleep(Duration::from_millis(30));
     }
 }
-fn fabric(m: &mut MockHttp) {
-    let mut t = |u: &str, v: &str| m.texts.insert(u.into(), v.into());
-    t(
-        "https://meta.fabricmc.net/v2/versions/loader",
-        r#"[{"version":"0.16.9","stable":true}]"#,
-    );
-    t(
-        "https://meta.fabricmc.net/v2/versions/installer",
-        r#"[{"version":"1.0.1","stable":true}]"#,
-    );
-    for l in ["0.16.9", "0.15.0"] {
-        let u = format!("https://meta.fabricmc.net/v2/versions/loader/1.21.4/{l}/1.0.1/server/jar");
-        m.files.insert(u, b"FABRIC".to_vec());
-    }
-}
 fn make(e: &Env, loader: &str) -> (String, PathBuf) {
     let i =
         json!({"token":"t","input":{"name":"S","loader":loader,"mcVersion":"1.21.4","ramMb":1024,"port":free_port(),"acceptEula":true}});

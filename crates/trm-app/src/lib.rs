@@ -20,9 +20,11 @@ pub mod net;
 pub mod notify;
 mod ops;
 pub mod paths;
+mod place;
 pub mod players;
 pub mod problems;
 pub mod properties;
+pub mod remote;
 pub mod schedule;
 pub mod security;
 pub mod servers;
@@ -90,6 +92,7 @@ pub struct App {
     pub(crate) vault: Arc<dyn vault::Vault>,
     pub(crate) sys: Arc<dyn sys::Sys>,
     pub(crate) net: net::Net,
+    pub(crate) remote: remote::Remote,
     pub(crate) settings: Mutex<SettingsStore>,
     pub servers: Arc<servers::Servers>,
     lock: Mutex<Option<DataLock>>,
@@ -124,6 +127,7 @@ impl App {
             }
         });
         let net = net::Net::new(&dirs, &opts, &with);
+        let remote = remote::Remote::new(&dirs, &opts, &with, link.clone());
         let servers = Arc::new(servers::Servers::new(dirs.clone(), opts)?);
         let (tx, rx) = mpsc::channel();
         let app = Arc::new_cyclic(|me| App {
@@ -135,6 +139,7 @@ impl App {
             vault: with.vault,
             sys: with.sys,
             net,
+            remote,
             settings: Mutex::new(settings),
             servers,
             lock: Mutex::new(Some(guard)),
@@ -169,7 +174,10 @@ impl App {
                 let line = p["line"].as_str().unwrap_or("").to_string();
                 let _ = servers::lock(&self.lines).send((id(), line));
             }
-            "servers.status" => drop(self.notify_status(p)),
+            "servers.status" => {
+                let list = self.notify_status(p);
+                self.remote_server_events(p, &list);
+            }
             "servers.lowTps" => {
                 let v = self.servers.view(&id()).unwrap_or(Value::Null);
                 if v["notify"]["desktop"] == true && self.setting("notifications")["desktop"] == true {
@@ -201,12 +209,14 @@ impl App {
             "net.tunnel" => self.tunnel_changed(),
             _ => {}
         }
+        self.remote_event(name, p);
     }
 
     /// Hintergrundarbeit: Spieler abgleichen, Autostart, Lebenszeichen der Datensperre, Aufräumen.
     pub fn start_background(self: &Arc<Self>, rt: &tokio::runtime::Handle) -> Result<(), ApiError> {
         self.servers.start_monitoring();
         self.net_start();
+        self.remote_sync();
         let me = self.me.clone();
         rt.spawn(async move {
             loop {
@@ -242,6 +252,7 @@ impl App {
     pub fn shutdown(&self, resume: bool) {
         self.net_stop();
         self.servers.shutdown(resume);
+        self.remote_stop();
         if let Some(l) = servers::lock(&self.lock).take() {
             let _ = l.release();
         }
@@ -272,6 +283,7 @@ impl App {
                 .or_else(|| self.storage_cmd(c, a))
                 .or_else(|| self.problems_cmd(c, a))
                 .or_else(|| self.net_cmd(c, a))
+                .or_else(|| self.remote_cmd(c, a))
                 .or_else(|| vault::command(self.vault.as_ref(), c, a))
                 .or_else(|| self.system_cmd(c, a))
                 .or_else(|| self.servers.handle(c, a.clone())),
@@ -363,7 +375,7 @@ mod tests {
         assert_eq!(i["name"], "TRM-Craft");
         assert_eq!(i["platform"], "linux");
         assert_eq!(a.handle("gibt.es.nicht", Value::Null).unwrap_err().code, ErrorCode::UnknownCommand);
-        let e = a.handle("remote.status", Value::Null).unwrap_err();
+        let e = a.handle("sftp.status", Value::Null).unwrap_err();
         assert_eq!(e.code, ErrorCode::Internal);
         assert!(e.error.contains("noch nicht umgesetzt"));
     }

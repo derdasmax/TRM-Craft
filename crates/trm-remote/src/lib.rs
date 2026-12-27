@@ -1,5 +1,9 @@
-//! Remote-API für die TRM-Seite. Dieses Crate enthält den Vertrag (Rollen, Sperrliste, Fehlercodes, Protokollversion),
-//! der exakt dem Verhalten der Electron-Version (`docs/remote-api.md`) entsprechen muss.
+//! Remote-API für die TRM-Seite: Vertrag (Rollen, Sperrliste, Fehlercodes, Protokollversion), gekoppelte Geräte,
+//! Uploads und der Server (REST und WebSocket). Alles muss exakt `docs/remote-api.md` entsprechen.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod devices;
 pub mod guard;
 pub mod protocol;
+pub mod server;
+pub mod uploads;

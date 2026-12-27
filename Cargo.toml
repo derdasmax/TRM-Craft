@@ -28,6 +28,12 @@ md-5 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 getrandom = "0.3"
 aho-corasick = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+tokio-tungstenite = "0.30"
 fs4 = "0.13"
 if-addrs = "0.13"
 keyring = { version = "3", features = ["windows-native", "async-secret-service", "async-io", "crypto-rust"] }

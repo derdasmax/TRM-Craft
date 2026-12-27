@@ -68,7 +68,7 @@ struct Target {
     loader_version: String,
 }
 
-enum Pack {
+pub(crate) enum Pack {
     Modrinth(Value),
     Curse(Value),
 }
@@ -126,7 +126,20 @@ impl Pack {
     }
 }
 
+/// Liest, für welche Software und Minecraft-Version ein Modpack gebaut ist.
+pub(crate) fn peek(file: &Path) -> Result<(Pack, String, String), String> {
+    let pack = Pack::read(&mut open(file)?)?;
+    let t = pack.target()?;
+    Ok((pack, t.loader, t.mc))
+}
+
 impl App {
+    /// Spielt ein Modpack in einen vorhandenen Server ein.
+    pub(crate) fn modpack_apply(&self, file: &Path, pack: &Pack, id: &str) -> Result<Vec<String>, String> {
+        let key = self.vault.get("curseforge").unwrap_or_default();
+        self.apply(&mut open(file)?, pack, &self.servers.server_dir(id), "", &key)
+    }
+
     pub(crate) fn modpack_install(&self, a: &Value) -> Result<Value, ApiError> {
         crate::create::eula(a)?;
         let token = a["token"].as_str().unwrap_or("").to_string();

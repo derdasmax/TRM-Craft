@@ -161,3 +161,19 @@ impl Env {
         }
     }
 }
+
+pub fn fabric(m: &mut MockHttp) {
+    let mut t = |u: &str, v: &str| m.texts.insert(u.into(), v.into());
+    t(
+        "https://meta.fabricmc.net/v2/versions/loader",
+        r#"[{"version":"0.16.9","stable":true}]"#,
+    );
+    t(
+        "https://meta.fabricmc.net/v2/versions/installer",
+        r#"[{"version":"1.0.1","stable":true}]"#,
+    );
+    for l in ["0.16.9", "0.15.0"] {
+        let u = format!("https://meta.fabricmc.net/v2/versions/loader/1.21.4/{l}/1.0.1/server/jar");
+        m.files.insert(u, b"FABRIC".to_vec());
+    }
+}

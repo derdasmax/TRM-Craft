@@ -238,7 +238,7 @@ impl Servers {
         fs::write(&f, properties::update(&t, &kv).map_err(bad)?).map_err(internal)
     }
 
-    fn port_props(r: &ServerRecord) -> Vec<(&'static str, String)> {
+    pub(crate) fn port_props(r: &ServerRecord) -> Vec<(&'static str, String)> {
         let mut v = vec![("server-port", r.port.to_string())];
         if Self::is_bedrock(r) {
             v.push(("server-portv6", r.port.saturating_add(1).to_string()));

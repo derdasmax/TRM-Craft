@@ -65,6 +65,7 @@ impl App {
     pub(crate) fn settings_changed(&self, new: Value) -> Value {
         self.servers.emit("settings.changed", new.clone());
         self.sync_playit();
+        self.remote_sync();
         new
     }
 
