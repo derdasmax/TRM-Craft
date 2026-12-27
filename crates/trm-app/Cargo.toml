@@ -45,6 +45,9 @@ russh-sftp.workspace = true
 futures-util.workspace = true
 tokio-tungstenite.workspace = true
 tempfile.workspace = true
+rustls.workspace = true
+jsonschema = { version = "0.68", default-features = false }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
 
 
 [lints]

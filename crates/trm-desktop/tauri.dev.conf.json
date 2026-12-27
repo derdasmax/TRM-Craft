@@ -1,0 +1,6 @@
+{
+  "build": {
+    "beforeDevCommand": { "cwd": "../..", "script": "pnpm dev:ui" },
+    "devUrl": "http://localhost:5173"
+  }
+}

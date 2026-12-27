@@ -24,6 +24,34 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
+/// Prüft eine echte Nachricht gegen `docs/remote-api.schema.json`, auf die sich die Webseite verlässt.
+fn valid(name: &str, v: &Value) {
+    static ALL: std::sync::LazyLock<std::collections::BTreeMap<String, jsonschema::Validator>> = std::sync::LazyLock::new(|| {
+        let d: Value = serde_json::from_str(include_str!("../../../docs/remote-api.schema.json")).unwrap();
+        let one = |(k, s): (&String, &Value)| (k.clone(), jsonschema::draft7::new(s).unwrap());
+        d["definitions"].as_object().unwrap().iter().map(one).collect()
+    });
+    let bad: Vec<String> = ALL[name].iter_errors(v).map(|e| format!("{}: {e}", e.instance_path())).collect();
+    assert!(bad.is_empty(), "{name} passt nicht zum Vertrag: {bad:#?}\n{v}");
+}
+
+/// Welche Beschreibung im Vertrag zu dieser Antwort gehört.
+fn answer_kind(method: &str, path: &str, status: u16) -> Option<&'static str> {
+    Some(match (method, path.split('?').next()?, status) {
+        (_, _, 400..) => "ErrorResponse",
+        ("GET", "/info", _) => "Info",
+        ("GET", "/me", _) => "Me",
+        ("POST", "/pair", _) => "PairResponse",
+        ("POST", "/sessions", _) => "SessionResponse",
+        ("POST", "/cmd", _) => "CmdResponse",
+        ("POST", "/uploads", _) => "UploadBeginResponse",
+        ("POST", p, _) if p.ends_with("/finish") => "UploadFinishResponse",
+        ("PUT", _, _) => "UploadChunkResponse",
+        ("GET", p, _) if p.starts_with("/uploads/") => "UploadStatus",
+        _ => return None,
+    })
+}
+
 struct Api {
     port: u16,
     host: String,
@@ -57,7 +85,11 @@ impl Api {
     fn call(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
         let b = if body.is_null() { String::new() } else { body.to_string() };
         let (s, _, t) = self.raw(method, &format!("/api/v1{path}"), "application/json", b.as_bytes());
-        (s, serde_json::from_str(&t).unwrap_or_default())
+        let v: Value = serde_json::from_str(&t).unwrap_or_default();
+        if let Some(k) = answer_kind(method, path, s) {
+            valid(k, &v);
+        }
+        (s, v)
     }
     fn cmd(&self, c: &str, a: Value) -> (u16, Value) {
         self.call("POST", "/cmd", json!({"command": c, "args": a}))
@@ -199,6 +231,7 @@ fn websocket_talks_and_forwards_events() {
                     match w.next().await.unwrap().unwrap() {
                         Message::Text(t) => {
                             let v: Value = serde_json::from_str(&t).unwrap();
+                            valid("WsOutbound", &v);
                             if want(&v) {
                                 return v;
                             }
@@ -460,4 +493,112 @@ fn claim_and_tunnel() {
     e.app.handle("remote.tunnel.remove", Value::Null).unwrap();
     assert_eq!(status(&e)["tunnel"]["phase"], "none");
     assert!(status(&e)["publicUrl"].is_null());
+}
+
+#[test]
+fn direct_mode_speaks_tls_with_the_own_certificate() {
+    let e = env(http(true));
+    let host = "craft.meinname.net";
+    let made = rcgen::generate_simple_self_signed([host.to_string()]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = |n: &str, t: String| {
+        let p = dir.path().join(n);
+        std::fs::write(&p, t).unwrap();
+        p.to_string_lossy().into_owned()
+    };
+    let port = free_port();
+    let base = json!({"enabled": true, "mode": "direct", "port": port, "publicHost": host, "allowedOrigins": [SITE]});
+    set(&e, base.clone());
+    until("Hinweis auf fehlendes Zertifikat", || {
+        status(&e)["lastError"].as_str().is_some_and(|t| t.contains("Zertifikat"))
+    });
+    set(
+        &e,
+        json!({"tlsCertPath": file("cert.pem", made.cert.pem()), "tlsKeyPath": file("key.pem", made.signing_key.serialize_pem())}),
+    );
+    until("API lauscht", || status(&e)["listening"] == true);
+    let get = |trust: bool| -> std::io::Result<String> {
+        let mut roots = rustls::RootCertStore::empty();
+        if trust {
+            roots.add(made.cert.der().clone()).unwrap();
+        }
+        let c = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let conn = rustls::ClientConnection::new(Arc::new(c), host.to_string().try_into().unwrap()).unwrap();
+        let mut s = rustls::StreamOwned::new(conn, std::net::TcpStream::connect(("127.0.0.1", port))?);
+        write!(
+            s,
+            "GET /api/v1/info HTTP/1.1\r\nHost: {host}\r\nOrigin: {SITE}\r\nConnection: close\r\n\r\n"
+        )?;
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        Ok(out)
+    };
+    let a = get(true).unwrap();
+    assert!(a.starts_with("HTTP/1.1 200"), "{a}");
+    let v: Value = serde_json::from_str(a.split_once("\r\n\r\n").unwrap().1).unwrap();
+    valid("Info", &v);
+    assert_eq!(v["tunnel"], false);
+    assert!(get(false).is_err(), "ein fremdes Zertifikat darf nicht angenommen werden");
+}
+
+/// `scripts/demo-site.mjs` spielt den ganzen Ablauf einer Webseite mit Node nach, also mit einer anderen Technik als diese Tests.
+#[test]
+fn demo_site_walks_through_everything() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    if !root.join("node_modules/ws").exists() {
+        println!("übersprungen: erst `pnpm install` ausführen");
+        return;
+    }
+    let mut h = http(true);
+    fabric(&mut h);
+    let e = env(h);
+    on(&e, "admin");
+    let mut demo = create_input("Demo", Some(free_port()));
+    demo["input"]["loader"] = json!("fabric");
+    let v = e.app.handle("servers.create", demo).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mod_file = dir.path().join("Demo.jar");
+    std::fs::write(&mod_file, zip(&[("fabric.mod.json", "{}")])).unwrap();
+    let s = e.app.handle("remote.pairStart", json!({"upload": true})).unwrap();
+    let port = status(&e)["port"].to_string();
+    let out = std::process::Command::new("node")
+        .arg(root.join("scripts/demo-site.mjs"))
+        .args(["--api", &format!("http://127.0.0.1:{port}"), "--origin", SITE])
+        .args([
+            "--code",
+            s["pairing"]["code"].as_str().unwrap(),
+            "--server",
+            v["id"].as_str().unwrap(),
+            "--file",
+        ])
+        .arg(&mod_file)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let r: Value = serde_json::from_str(&text).unwrap_or_else(|_| panic!("{text}{}", String::from_utf8_lossy(&out.stderr)));
+    let s = &r["steps"];
+    let num = |v: &Value| v.as_u64().unwrap_or(0);
+    assert_eq!(
+        [&s["pair"], &s["session"], &s["list"], &s["uploadBegin"], &s["uploadFinish"]].map(|v| num(&v["status"])),
+        [200; 5],
+        "{r:#}"
+    );
+    assert_eq!(
+        [&s["pairReuse"], &s["evilOrigin"], &s["logout"], &s["afterLogout"]].map(num),
+        [401, 403, 200, 401],
+        "{r:#}"
+    );
+    assert_eq!(
+        (s["localOnly"]["code"].as_str(), s["unknown"]["code"].as_str()),
+        (Some("local_only"), Some("unknown_command"))
+    );
+    assert_eq!(
+        (num(&s["ws"]["hello"]["servers"]), s["ws"]["cmd"]["ok"].clone()),
+        (1, json!(true)),
+        "{r:#}"
+    );
 }

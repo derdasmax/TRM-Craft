@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://trm-craft/remote-api.schema.json",
   "title": "TRM-Craft Remote-API",
-  "description": "Schemas der App-eigenen Remote-API (HTTPS-REST + WebSocket). Quelle: packages/remote/src/protocol.ts. Neu erzeugen mit UPDATE_SCHEMA=1.",
+  "description": "Schemas der App-eigenen Remote-API (HTTPS-REST + WebSocket). Diese Datei ist die Quelle; crates/trm-app/tests/remote.rs prüft die echten Antworten der App dagegen.",
   "protocolVersion": 2,
   "minProtocolVersion": 2,
   "apiBase": "/api/v1",
@@ -350,6 +350,10 @@
             "incompatible",
             "internal"
           ]
+        },
+        "received": {
+          "type": "integer",
+          "description": "Nur bei `conflict` während eines Uploads: ab diesem Byte weitersenden."
         }
       },
       "required": [
