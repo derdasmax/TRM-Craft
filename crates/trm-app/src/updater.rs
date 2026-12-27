@@ -196,6 +196,13 @@ impl App {
         }
         // Wer von Beta auf Stabil wechselt, darf auf die letzte stabile Version zurück.
         let any = !beta && !mine.pre.is_empty();
+        // Die ersten Betas gibt es vor jeder stabilen Version, die sich so laden lässt. Das ist kein Fehler.
+        if any {
+            let all = self.releases().map_err(|e| e.error)?;
+            if !all.iter().any(|r| r.installable && !r.prerelease) {
+                return Ok(None);
+            }
+        }
         let found = self.updater.with.find(&manifest(tag.as_deref()), any)?;
         Ok(found.filter(|f| f.version != self.version && !self.guard.is_bad(&f.version)))
     }

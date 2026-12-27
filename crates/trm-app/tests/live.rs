@@ -50,7 +50,15 @@ fn app() -> Live {
 }
 
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    // Unterhalb der Ports, die das System für eigene Verbindungen vergibt, und für TCP und UDP frei.
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(27100);
+    loop {
+        let p = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let any = ("0.0.0.0", p);
+        if std::net::TcpListener::bind(any).is_ok() && std::net::UdpSocket::bind(any).is_ok() {
+            return p;
+        }
+    }
 }
 
 fn live(loader: &str, version: &str) {

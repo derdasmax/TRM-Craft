@@ -86,7 +86,7 @@ pub async fn main() {
         });
     }
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-    println!("{}Done (0.5s)! For help, type \"help\"", stamp());
+    println!(">\r \r{}Done (0.5s)! For help, type \"help\"", stamp());
     let stop_word = std::env::var("FAKE_STOP_WORD").unwrap_or_else(|_| "stop".into());
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(l)) = lines.next_line().await {

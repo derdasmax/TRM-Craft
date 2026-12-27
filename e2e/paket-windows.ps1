@@ -99,10 +99,12 @@ Check 'Daten bleiben nach der Deinstallation' (Test-Path (Join-Path $data 'serve
 
 # 5. MSI
 $m = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -Wait -PassThru
-$msiExe = Join-Path $env:ProgramFiles 'TRM-Craft\trm-craft.exe'
-Check 'MSI installiert' ($m.ExitCode -eq 0 -and (Test-Path $msiExe)) "Code $($m.ExitCode)"
+# Das MSI nimmt den Ordner einer früheren Installation, sonst „Programme“.
+$msiExe = @((Join-Path $env:ProgramFiles 'TRM-Craft\trm-craft.exe'), $new) | Where-Object { Test-Path $_ } | Select-Object -First 1
+Check 'MSI installiert' ($m.ExitCode -eq 0 -and $msiExe) "Code $($m.ExitCode) $msiExe"
+if (-not $msiExe) { Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU:\SOFTWARE\TRM' -Recurse -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { "$_" -match 'TRM' } | Format-List | Out-String | Write-Host }
 $m = Start-Process msiexec -ArgumentList '/x', "`"$Msi`"", '/qn', '/norestart' -Wait -PassThru
-Check 'MSI deinstalliert' ($m.ExitCode -eq 0 -and -not (Test-Path $msiExe)) "Code $($m.ExitCode)"
+Check 'MSI deinstalliert' ($m.ExitCode -eq 0 -and $msiExe -and -not (Test-Path $msiExe)) "Code $($m.ExitCode)"
 
 if ($script:failed) { Write-Host "$($script:failed) Prüfung(en) fehlgeschlagen"; exit 1 }
 Write-Host 'Alle Paket-Prüfungen bestanden'

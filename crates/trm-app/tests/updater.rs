@@ -32,11 +32,15 @@ fn start(dir: &std::path::Path, version: &str, offers: &[(&str, &str)]) -> T {
         ..DirsInput::default()
     };
     let mut m = http(true);
-    let list = json!([
+    let mut list = json!([
         {"tag_name": "v2.2.0-beta.1", "prerelease": true, "body": "Beta", "published_at": "2026-12-01", "assets": [{"name": "latest.json"}]},
         {"tag_name": "v2.1.0", "prerelease": false, "body": "Neu"}, {"tag_name": "website", "prerelease": false},
         {"tag_name": "v9.0.0", "draft": true}, {"tag_name": "v3.0.0", "assets": [{"name": "latest.yml"}]}
     ]);
+    if offers.iter().any(|o| o.0 == STABLE) {
+        let l = list.as_array_mut().unwrap();
+        l.push(json!({"tag_name": "v2.0.0", "assets": [{"name": "latest.json"}]}));
+    }
     m.texts.insert(
         "GET https://api.github.com/repos/derdasmax/TRM-Craft/releases?per_page=30".into(),
         list.to_string(),
@@ -165,6 +169,14 @@ fn quits_with_a_silent_install_and_beta_can_go_back() {
     t.app.shutdown(false);
     t.app.install_on_quit();
     assert!(t.log().ends_with("install false"));
+}
+
+#[test]
+fn first_beta_waits_quietly_for_the_first_stable_release() {
+    let d = tempfile::tempdir().unwrap();
+    let t = start(d.path(), "2.0.0-beta.2", &[]);
+    t.call("updater.check", Value::Null);
+    assert_eq!(t.state()["phase"], "uptodate", "{}", t.state());
 }
 
 #[test]

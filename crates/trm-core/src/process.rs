@@ -245,8 +245,10 @@ impl ServerProcess {
                     Ok(0) | Err(_) => break,
                     // Zeilenweise über Bytes: Mehrbyte-Zeichen werden nie an einer Blockgrenze zerrissen.
                     Ok(_) => {
-                        let line = String::from_utf8_lossy(&buf).trim_end_matches(['\n', '\r']).to_string();
-                        me.handle_line(line);
+                        let line = String::from_utf8_lossy(&buf);
+                        // Nach einem Wagenrücklauf überschreibt die Konsole die Zeile, z. B. BungeeCord seine Eingabeaufforderung „>“.
+                        let line = line.trim_end_matches(['\n', '\r']).rsplit('\r').next().unwrap_or_default();
+                        me.handle_line(line.to_string());
                     }
                 }
             }
