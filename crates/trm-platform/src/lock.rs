@@ -45,7 +45,9 @@ impl DataLock {
         if let Ok(text) = fs::read_to_string(path) {
             if let Ok(other) = serde_json::from_str::<LockInfo>(&text) {
                 let mine = other.os == os && other.host == host && other.pid == pid;
-                let stale = now_ms.saturating_sub(other.heartbeat_ms) > STALE_AFTER_MS;
+                // `abs_diff`: Windows stellt die Uhr des PCs auf Ortszeit, Linux auf Weltzeit. Nach dem Wechsel kann das letzte
+                // Lebenszeichen deshalb scheinbar Stunden in der Zukunft liegen; auch dann ist es keins.
+                let stale = now_ms.abs_diff(other.heartbeat_ms) > STALE_AFTER_MS;
                 if !mine && !stale {
                     return Err(LockError::HeldByOther {
                         os: other.os,

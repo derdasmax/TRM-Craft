@@ -455,3 +455,26 @@ fn stats_are_measured() {
     assert_eq!(h.as_array().unwrap().len(), 1);
     assert!(h[0]["ramMb"].is_u64() && h[0]["t"].as_u64().unwrap() > 0);
 }
+
+/// Dual-Boot: Unter dem anderen System angelegt, hier zum ersten Mal gestartet.
+#[test]
+fn bedrock_server_of_the_other_system_gets_its_own_program() {
+    let e = env(all());
+    let (id, dir) = make(&e, "bedrock");
+    let other = if cfg!(windows) { "bedrock_server" } else { "bedrock_server.exe" };
+    let f = e.app.dirs.data.join("servers.json");
+    let e = e.reopen(|h| {
+        *h = all();
+        fs::remove_file(dir.join(BEDROCK)).unwrap();
+        fs::write(dir.join(other), "anderes System").unwrap();
+        fs::write(dir.join("server.properties"), "server-name=Meine Welt\n").unwrap();
+        let t = fs::read_to_string(&f)
+            .unwrap()
+            .replace(&format!("\"{BEDROCK}\""), &format!("\"{other}\""));
+        fs::write(f, t).unwrap();
+    });
+    run_and_stop(&e, &id);
+    assert!(dir.join(BEDROCK).is_file() && dir.join(other).is_file());
+    assert!(fs::read_to_string(dir.join("server.properties")).unwrap().contains("Meine Welt"));
+    assert!(!dir.join(".trm/bedrock-programm").exists());
+}

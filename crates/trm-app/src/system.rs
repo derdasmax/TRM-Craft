@@ -71,7 +71,13 @@ impl App {
     }
 
     fn settings_cmd(&self, what: &str, a: &Value) -> Option<Result<Value, ApiError>> {
-        let path = || a.as_str().map(PathBuf::from).ok_or_else(|| bad("Es fehlt der Dateiname."));
+        // Ohne vollen Pfad landete die Datei irgendwo im Arbeitsordner des Programms.
+        let path = || {
+            a.as_str()
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .ok_or_else(|| bad("Es fehlt der vollständige Dateipfad."))
+        };
         let r = match what {
             "get" => return Some(Ok(lock(&self.settings).get())),
             // Schlüssel liegen nie in den Einstellungen; alles zu Gerät und Kopplung bleibt hier.

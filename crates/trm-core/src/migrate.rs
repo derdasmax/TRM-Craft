@@ -69,30 +69,77 @@ pub fn backup_metadata(data_dir: &Path, backup_root: &Path, stamp: &str) -> Resu
     Ok((dest, n))
 }
 
-fn copy_tree(src: &Path, dst: &Path, report: &mut MigrationReport) -> std::io::Result<()> {
+fn copy_tree(
+    src: &Path,
+    dst: &Path,
+    skip: &dyn Fn(&Path) -> bool,
+    report: &mut MigrationReport,
+    progress: &mut dyn FnMut(u64),
+) -> std::io::Result<()> {
     fs::create_dir_all(dst)?;
     for e in fs::read_dir(src)? {
         let e = e?;
         let t = e.file_type()?;
         let to = dst.join(e.file_name());
+        if skip(&e.path()) || e.file_name() == "session.lock" {
+            continue;
+        }
         if t.is_symlink() {
             // Verknüpfungen nie folgen: Sonst könnte eine Verknüpfung auf fremde Ordner Daten herausziehen.
             report.skipped.push(format!("{} (Verknüpfung)", e.path().display()));
         } else if t.is_dir() {
-            copy_tree(&e.path(), &to, report)?;
+            copy_tree(&e.path(), &to, skip, report, progress)?;
         } else if to.exists() {
             report.skipped.push(format!("{} (existiert schon)", to.display()));
         } else {
             report.bytes_copied += fs::copy(e.path(), &to)?;
             report.files_copied += 1;
+            progress(report.bytes_copied);
         }
     }
     Ok(())
 }
 
-/// Übernimmt einen alten Datenordner in den neuen. Bereits vorhandene Dateien im Ziel werden nie überschrieben.
+/// Was übernommen wird. Der Rest eines Electron-Ordners sind Zwischenspeicher des Browsers, Sperren und Geheimnisse,
+/// die nur am alten Ort lesbar sind.
+const DIRS: [&str; 3] = ["servers", "backups", "trash"];
+const FILES: [&str; 11] = [
+    "servers.json",
+    "settings.json",
+    "schedules.json",
+    "domains.json",
+    "benchmarks.json",
+    "errors-db.json",
+    "problems-app.json",
+    "security-rules.json",
+    "sftp-users.json",
+    "remote-devices.json",
+    "remote-tunnel.json",
+];
+
+/// Gesamtgröße dessen, was [`import_legacy`] kopieren würde.
+pub fn import_size(src: &Path) -> u64 {
+    fn walk(d: &Path) -> u64 {
+        let list = fs::read_dir(d).into_iter().flatten().flatten();
+        list.map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => walk(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        })
+        .sum()
+    }
+    DIRS.iter().map(|d| walk(&src.join(d))).sum()
+}
+
+/// Übernimmt einen alten Datenordner in den neuen. Server, die es im Ziel noch nicht gibt, kommen dazu. Bereits vorhandene Dateien im Ziel werden nie überschrieben.
 /// Gleicher Ordner (Windows: `%APPDATA%\TRM-Craft` bleibt gleich) heißt: nur prüfen und sichern, nichts kopieren.
-pub fn import_legacy(src: &Path, dst: &Path, backup_root: &Path, stamp: &str) -> Result<MigrationReport, MigrateError> {
+pub fn import_legacy(
+    src: &Path,
+    dst: &Path,
+    backup_root: &Path,
+    stamp: &str,
+    progress: &mut dyn FnMut(u64),
+) -> Result<MigrationReport, MigrateError> {
     let mut report = MigrationReport::default();
     let old = ServerFile::read(&src.join("servers.json"))?;
     report.servers_found = old.servers.len();
@@ -109,9 +156,43 @@ pub fn import_legacy(src: &Path, dst: &Path, backup_root: &Path, stamp: &str) ->
             .push("Die Daten liegen schon am richtigen Ort. Es wurde nur geprüft und gesichert.".into());
         return Ok(report);
     }
-    copy_tree(src, dst, &mut report)?;
-    let merged = ServerFile::read(&dst.join("servers.json"))?;
-    report.servers_imported = merged.servers.iter().map(|s| s.name.clone()).collect();
+    fs::create_dir_all(dst)?;
+    let list = dst.join("servers.json");
+    let mut merged = if list.is_file() {
+        ServerFile::read(&list)?
+    } else {
+        ServerFile::default()
+    };
+    let new: Vec<_> = old
+        .servers
+        .iter()
+        .filter(|s| !merged.servers.iter().any(|m| m.id == s.id))
+        .cloned()
+        .collect();
+    for d in DIRS {
+        let from = src.join(d);
+        // Einen Server, den es im Ziel schon gibt, nie mit alten Dateien auffüllen: Seine Welt wäre danach gemischt.
+        let known = |p: &Path| d == "servers" && merged.servers.iter().any(|m| p == from.join(&m.id));
+        if from.is_dir() {
+            copy_tree(&from, &dst.join(d), &known, &mut report, progress)?;
+        }
+    }
+    for f in FILES {
+        let (from, to) = (src.join(f), dst.join(f));
+        if f == "servers.json" || !from.is_file() {
+            continue;
+        }
+        if to.exists() {
+            report.skipped.push(format!("{f} (existiert schon)"));
+        } else {
+            report.bytes_copied += fs::copy(&from, &to)?;
+            report.files_copied += 1;
+        }
+    }
+    report.servers_imported = new.iter().map(|s| s.name.clone()).collect();
+    merged.servers.extend(new);
+    // Zuletzt: Erst wenn alle Dateien da sind, tauchen die Server auch in der Liste auf.
+    merged.write(&list)?;
     for s in &merged.servers {
         let dir = dst.join("servers").join(&s.id);
         if !dir.is_dir() {
@@ -155,7 +236,7 @@ mod tests {
         let dst = d.path().join("neu");
         fs::create_dir_all(&dst).unwrap_or_else(|e| panic!("{e}"));
         fs::write(dst.join("settings.json"), "{\"language\":\"en\"}").unwrap_or_else(|e| panic!("{e}"));
-        let r = import_legacy(&src, &dst, &d.path().join("backups"), "t1").unwrap_or_else(|e| panic!("{e}"));
+        let r = import_legacy(&src, &dst, &d.path().join("backups"), "t1", &mut |_| ()).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(r.servers_imported, vec!["Eins".to_string()]);
         assert!(dst.join("servers").join("a1").join("world").join("level.dat").is_file());
         assert_eq!(
@@ -172,10 +253,31 @@ mod tests {
     }
 
     #[test]
+    fn merges_into_a_folder_that_already_has_servers() {
+        let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let src = legacy(d.path());
+        fs::write(src.join("secrets.json"), "{}").unwrap_or_else(|e| panic!("{e}"));
+        fs::create_dir_all(src.join("GPUCache")).unwrap_or_else(|e| panic!("{e}"));
+        let dst = d.path().join("neu");
+        fs::create_dir_all(dst.join("servers/b2")).unwrap_or_else(|e| panic!("{e}"));
+        fs::write(dst.join("servers.json"), SF.replace("a1", "b2").replace("Eins", "Zwei")).unwrap_or_else(|e| panic!("{e}"));
+        let mut seen = 0;
+        let r = import_legacy(&src, &dst, &d.path().join("b"), "t9", &mut |n| seen = n).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((r.servers_imported.clone(), seen), (vec!["Eins".to_string()], 100));
+        let all = ServerFile::read(&dst.join("servers.json")).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(all.servers.len(), 2);
+        assert!(!dst.join("secrets.json").exists() && !dst.join("GPUCache").exists());
+        // Noch einmal: nichts mehr zu tun, und eine inzwischen weitergespielte Welt bleibt unberührt.
+        fs::remove_file(dst.join("servers/a1/world/level.dat")).unwrap_or_else(|e| panic!("{e}"));
+        let r = import_legacy(&src, &dst, &d.path().join("b"), "t8", &mut |_| ()).unwrap_or_else(|e| panic!("{e}"));
+        assert!(r.servers_imported.is_empty() && !dst.join("servers/a1/world/level.dat").exists());
+    }
+
+    #[test]
     fn same_folder_only_checks_and_backs_up() {
         let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let src = legacy(d.path());
-        let r = import_legacy(&src, &src, &d.path().join("b"), "t2").unwrap_or_else(|e| panic!("{e}"));
+        let r = import_legacy(&src, &src, &d.path().join("b"), "t2", &mut |_| ()).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((r.files_copied, r.servers_found), (0, 1));
         assert!(r.backup_dir.is_some_and(|b| b.join("servers.json").is_file()));
     }
@@ -187,7 +289,7 @@ mod tests {
         fs::create_dir_all(&src).unwrap_or_else(|e| panic!("{e}"));
         fs::write(src.join("servers.json"), "{kaputt").unwrap_or_else(|e| panic!("{e}"));
         let dst = d.path().join("neu");
-        assert!(import_legacy(&src, &dst, &d.path().join("b"), "t3").is_err());
+        assert!(import_legacy(&src, &dst, &d.path().join("b"), "t3", &mut |_| ()).is_err());
         assert!(!dst.exists() && !d.path().join("b").exists());
     }
 
@@ -201,7 +303,7 @@ mod tests {
         fs::write(secret.join("passwort.txt"), "x").unwrap_or_else(|e| panic!("{e}"));
         std::os::unix::fs::symlink(&secret, src.join("servers").join("link")).unwrap_or_else(|e| panic!("{e}"));
         let dst = d.path().join("neu");
-        let r = import_legacy(&src, &dst, &d.path().join("b"), "t4").unwrap_or_else(|e| panic!("{e}"));
+        let r = import_legacy(&src, &dst, &d.path().join("b"), "t4", &mut |_| ()).unwrap_or_else(|e| panic!("{e}"));
         assert!(!dst.join("servers").join("link").exists());
         assert!(r.skipped.iter().any(|s| s.contains("Verknüpfung")));
     }

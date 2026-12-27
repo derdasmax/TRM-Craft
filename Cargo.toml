@@ -19,11 +19,13 @@ tempfile = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
 tar = "0.4"
-tokio = { version = "1", features = ["rt-multi-thread", "io-std", "macros", "process", "io-util", "net", "time", "sync", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "io-std", "macros", "process", "io-util", "net", "time", "sync", "fs", "signal"] }
 libc = "0.2"
 ureq = { version = "3", features = ["platform-verifier"] }
 sha1 = "0.10"
 base64 = "0.22"
+aes-gcm = "0.11"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 md-5 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 getrandom = "0.3"
@@ -57,6 +59,11 @@ todo = "deny"
 unimplemented = "deny"
 
 # Passwort-Hashes sind absichtlich rechenintensiv; ohne Optimierung dauern Tests unnötig lange.
+# Volle Debug-Daten füllen die Platte (über 50 GB); Zeilennummern in Fehlermeldungen bleiben.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
 [profile.dev.package.scrypt]
 opt-level = 3
 [profile.dev.package.salsa20]
@@ -65,3 +72,8 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

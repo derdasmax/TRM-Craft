@@ -346,10 +346,24 @@ fn origins(http: &dyn Http, key: Option<&str>, files: &[(String, u32)]) -> HashM
     out
 }
 
-/// Zusätzliche Prüfung durch Windows Defender.
+/// Zusätzliche Prüfung durch ClamAV, falls installiert: zuerst über den laufenden Dienst, sonst als einzelner Aufruf.
+fn clamav(file: &Path) -> &'static str {
+    for (tool, args) in [("clamdscan", vec!["--fdpass", "--no-summary"]), ("clamscan", vec!["--no-summary"])] {
+        let mut c = trm_platform::quiet_command(tool);
+        c.args(args).arg(file);
+        match trm_platform::output_within(c, std::time::Duration::from_secs(120)).map(|o| o.status.code()) {
+            Ok(Some(0)) => return "sauber",
+            Ok(Some(1)) => return "bedroht",
+            _ => {}
+        }
+    }
+    "nicht verfügbar"
+}
+
+/// Zusätzliche Prüfung durch Windows Defender, unter Linux durch ClamAV.
 fn defender(file: &Path, os: Os) -> &'static str {
     if os != Os::Windows {
-        return "nicht verfügbar";
+        return clamav(file);
     }
     let var = |k: &str, d: &str| PathBuf::from(std::env::var_os(k).unwrap_or_else(|| d.into()));
     let mut exes = vec![var("ProgramFiles", "C:\\Program Files").join("Windows Defender\\MpCmdRun.exe")];
@@ -433,7 +447,11 @@ pub fn check(
                 let d = defender(p, os);
                 if d == "bedroht" && !ok {
                     v.verdict = "red".into();
-                    v.summary = format!("Windows Defender meldet eine Bedrohung. {}", v.summary);
+                    v.summary = format!(
+                        "{} meldet eine Bedrohung. {}",
+                        if os == Os::Windows { "Windows Defender" } else { "ClamAV" },
+                        v.summary
+                    );
                 }
                 v.defender = Some(d.into());
             }

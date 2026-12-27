@@ -14,6 +14,7 @@ pub mod insight;
 pub mod install;
 pub mod installer;
 pub mod javamgr;
+pub mod legacy;
 pub mod live;
 mod modpack;
 mod mods;
@@ -31,6 +32,7 @@ pub mod schedule;
 pub mod security;
 pub mod servers;
 pub mod settings;
+pub mod setup;
 pub mod sftp;
 mod storage;
 pub mod sys;
@@ -55,11 +57,11 @@ fn now_ms() -> u64 {
 }
 
 /// Sperrt den Datenordner. So schreiben nie zwei TRM-Craft-Fenster (oder Windows und Linux im Dual-Boot) gleichzeitig hinein.
-fn lock_data(dirs: &AppDirs) -> Result<DataLock, ApiError> {
-    let path = dirs.data.join("trm-craft.lock");
+pub(crate) fn lock_data(data: &Path, own: Os) -> Result<DataLock, ApiError> {
+    let path = data.join("trm-craft.lock");
     let host = sysinfo::System::host_name().unwrap_or_else(|| "pc".into());
     // Nach einem Absturz bleibt die Sperre liegen. Gibt es den Prozess auf diesem PC nicht mehr, gilt sie nicht.
-    if let Some(l) = DataLock::peek(&path).filter(|l| l.os == dirs.os && l.host == host) {
+    if let Some(l) = DataLock::peek(&path).filter(|l| l.os == own && l.host == host) {
         let pid = sysinfo::Pid::from_u32(l.pid);
         let mut s = sysinfo::System::new();
         s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
@@ -67,7 +69,14 @@ fn lock_data(dirs: &AppDirs) -> Result<DataLock, ApiError> {
             remove_stale(&path)?;
         }
     }
-    DataLock::acquire(&path, dirs.os, &host, std::process::id(), now_ms()).map_err(|e| match e {
+    DataLock::acquire(&path, own, &host, std::process::id(), now_ms()).map_err(|e| match e {
+        LockError::HeldByOther { os, host: h } if os != own || h != host => ApiError::new(
+            ErrorCode::Conflict,
+            format!(
+                "Der gemeinsame Datenordner wird gerade unter {} auf „{h}“ benutzt. Beende TRM-Craft dort zuerst. Wurde das andere System hart ausgeschaltet, warte 90 Sekunden und versuche es noch einmal.",
+                if os == Os::Windows { "Windows" } else { "Linux" }
+            ),
+        ),
         LockError::HeldByOther { .. } => ApiError::new(
             ErrorCode::Conflict,
             "TRM-Craft läuft bereits und benutzt diesen Datenordner. Schließe das andere Fenster zuerst.",
@@ -120,7 +129,7 @@ impl App {
     pub fn new(dirs: AppDirs, version: &str, packaged: bool, mut opts: servers::Options, with: Services) -> Result<Arc<App>, ApiError> {
         dirs.create_all()
             .map_err(|e| ApiError::new(ErrorCode::Internal, format!("Ordner konnten nicht angelegt werden: {e}")))?;
-        let guard = lock_data(&dirs)?;
+        let guard = lock_data(&dirs.data, dirs.os)?;
         let settings = SettingsStore::open(dirs.data.join("settings.json"));
         let problems = problems::Store::open(&dirs.data.join("errors-db.json")).map_err(servers::internal)?;
         let rules = security::Rules::load(&dirs.data.join("security-rules.json"));
@@ -304,6 +313,7 @@ impl App {
                 .or_else(|| self.remote_cmd(c, a))
                 .or_else(|| self.sftp_cmd(c, a))
                 .or_else(|| self.updater_cmd(c, a))
+                .or_else(|| self.setup_cmd(c, a))
                 .or_else(|| vault::command(self.vault.as_ref(), c, a))
                 .or_else(|| self.system_cmd(c, a))
                 .or_else(|| self.servers.handle(c, a.clone())),

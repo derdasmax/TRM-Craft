@@ -37,14 +37,14 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 
 export function Segmented<T extends string>({ value, options, onChange, id }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; id: string }) {
   return (
-    <div className="no-drag hairline inline-flex rounded-ctl bg-raised/60 p-0.5" role="radiogroup">
+    <div className="no-drag hairline inline-flex shrink-0 rounded-ctl bg-raised/60 p-0.5" role="radiogroup">
       {options.map((o) => (
         <button
           key={o.value}
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={clsx('relative h-8 rounded-[8px] px-3 text-[13px] transition-colors duration-150', value === o.value ? 'text-fg' : 'text-muted hover:text-fg')}
+          className={clsx('relative h-8 whitespace-nowrap rounded-[8px] px-3 text-[13px] transition-colors duration-150', value === o.value ? 'text-fg' : 'text-muted hover:text-fg')}
         >
           {value === o.value && (
             <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-[8px] bg-surface shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] hairline" transition={{ type: 'spring', duration: 0.35, bounce: 0.1 }} />

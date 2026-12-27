@@ -1,5 +1,6 @@
 //! Dual-Boot: gemeinsame Partition finden, Windows-Schnellstart prüfen, Einbinden unter Linux vorbereiten.
 
+use crate::firewall::{elevate_linux, Cmd};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -101,7 +102,71 @@ pub fn fstab_line(uuid: &str, mountpoint: &str, fstype: &str, uid: u32, gid: u32
     Ok(format!("UUID={uuid} {mountpoint} {fs} {opts} 0 0"))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Fester Einhängepunkt des gemeinsamen Ordners unter Linux.
+pub const MOUNTPOINT: &str = "/mnt/trm-shared";
+
+/// Trägt die Partition in `/etc/fstab` ein und bindet sie ein. `$1` = UUID, `$2` = Einhängepunkt, `$3` = Zeile.
+/// Vorher entsteht einmalig eine Sicherung der Datei. Hat der Desktop die Partition schon geöffnet, wird sie dort ausgehängt.
+/// Es wird nie mit Gewalt eingebunden: Wurde Windows nur in den Schnellstart geschickt, bricht der Vorgang ab.
+const MOUNT_SCRIPT: &str = r#"set -e
+[ -e /etc/fstab.trm-craft.bak ] || cp -p /etc/fstab /etc/fstab.trm-craft.bak
+mkdir -p "$2"
+if findmnt -n "UUID=$1" "$2" > /dev/null; then exit 0; fi
+if findmnt -n -S "UUID=$1" > /dev/null; then umount -A "/dev/disk/by-uuid/$1"; fi
+if ! grep -q "^UUID=$1[[:space:]]" /etc/fstab; then printf '\n# TRM-Craft: gemeinsamer Datenordner\n%s\n' "$3" >> /etc/fstab; fi
+systemctl daemon-reload || true
+if ! mount "$2"; then
+  grep -vF -e "$3" -e '# TRM-Craft: gemeinsamer Datenordner' /etc/fstab > /etc/fstab.trm-craft.new
+  cat /etc/fstab.trm-craft.new > /etc/fstab
+  rm -f /etc/fstab.trm-craft.new
+  systemctl daemon-reload || true
+  exit 32
+fi
+"#;
+
+/// Aufruf mit Passwort-Abfrage, der die Partition dauerhaft einbindet.
+pub fn mount_command(p: &Partition, uid: u32, gid: u32) -> Result<Cmd, MountError> {
+    let line = fstab_line(&p.uuid, MOUNTPOINT, &p.fstype, uid, gid)?;
+    Ok(elevate_linux(
+        "/bin/sh",
+        &["-c", MOUNT_SCRIPT, "trm-craft", &p.uuid, MOUNTPOINT, &line],
+    ))
+}
+
+/// Laufwerke von Windows, aus `Get-Volume … | ConvertTo-Json`. Das Systemlaufwerk eignet sich nicht.
+pub fn parse_volumes(json: &str, system_drive: &str) -> Vec<Partition> {
+    let v: Value = serde_json::from_str(json).unwrap_or_default();
+    let list = match v {
+        Value::Array(a) => a,
+        Value::Object(_) => vec![v],
+        _ => vec![],
+    };
+    let one = |d: &Value| {
+        let letter = d["DriveLetter"].as_str().filter(|l| l.len() == 1)?.to_uppercase();
+        if system_drive.to_uppercase().starts_with(&letter) {
+            return None;
+        }
+        Some(Partition {
+            name: format!("{letter}:"),
+            fstype: d["FileSystem"].as_str()?.to_lowercase(),
+            label: d["FileSystemLabel"].as_str().filter(|l| !l.is_empty()).map(str::to_string),
+            uuid: letter.clone(),
+            size_bytes: d["Size"].as_u64().unwrap_or(0),
+            mountpoint: Some(format!("{letter}:\\")),
+        })
+    };
+    list.iter().filter_map(one).collect()
+}
+
+/// Liest den Wert `HiberbootEnabled` aus der Ausgabe von `reg query`.
+pub fn parse_hiberboot(out: &str) -> Option<u32> {
+    let l = out.lines().find(|l| l.contains("HiberbootEnabled"))?;
+    let hex = l.split_whitespace().last()?.strip_prefix("0x")?;
+    u32::from_str_radix(hex, 16).ok()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum FastStartup {
     On,
     Off,
@@ -162,6 +227,40 @@ mod tests {
         assert_eq!(fstab_line("ABC", "/mnt/../etc", "ntfs", 1, 1), Err(MountError::BadMountpoint));
         assert_eq!(fstab_line("ABC", "/mnt/x", "ext4", 1, 1), Err(MountError::BadFs("ext4".into())));
         assert!(fstab_line("ABC\n/evil", "/mnt/x", "ntfs", 1, 1).is_err());
+    }
+
+    #[test]
+    fn mount_script_gets_checked_parts_only() {
+        let p = |uuid: &str, fstype: &str| Partition {
+            name: "sda5".into(),
+            fstype: fstype.into(),
+            label: None,
+            uuid: uuid.into(),
+            size_bytes: 1,
+            mountpoint: None,
+        };
+        let c = mount_command(&p("01D8B", "ntfs"), 1000, 1000).unwrap();
+        assert_eq!((c.program.as_str(), c.args[0].as_str()), ("pkexec", "/bin/sh"));
+        assert!(
+            c.args[6].starts_with("UUID=01D8B /mnt/trm-shared ntfs3 rw,uid=1000"),
+            "{:?}",
+            c.args
+        );
+        assert!(mount_command(&p("x;rm", "ntfs"), 1, 1).is_err() && mount_command(&p("AB", "ext4"), 1, 1).is_err());
+    }
+
+    #[test]
+    fn windows_volumes_and_registry() {
+        let one = r#"{"DriveLetter":"E","FileSystem":"NTFS","FileSystemLabel":"Spiele","Size":500000000000}"#;
+        let v = parse_volumes(one, "C:");
+        assert_eq!((v[0].name.as_str(), v[0].mountpoint.as_deref()), ("E:", Some("E:\\")));
+        assert_eq!(shared_candidates(&v).len(), 1);
+        let many =
+            format!(r#"[{one},{{"DriveLetter":"C","FileSystem":"NTFS","Size":9}},{{"DriveLetter":null,"FileSystem":"FAT32","Size":9}}]"#);
+        assert_eq!(parse_volumes(&many, "C:").len(), 1);
+        assert!(parse_volumes("kaputt", "C:").is_empty());
+        assert_eq!(parse_hiberboot("\r\n    HiberbootEnabled    REG_DWORD    0x1\r\n"), Some(1));
+        assert_eq!(parse_hiberboot("FEHLER"), None);
     }
 
     #[test]

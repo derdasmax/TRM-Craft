@@ -1,6 +1,7 @@
 import type { DeepPartial, Settings } from './settings'
 import type { ReleaseInfo, UpdaterState } from './updater'
 import type { DeviceInfo, RemoteStatus, UploadRecord } from './remote'
+import type { SetupCommands } from './setup'
 import type { StorageReport, TrashEntry } from './storage'
 import type { DiagCheck, Health } from './diagnose'
 import type { ModVerdict, SecurityRulesInfo } from './security'
@@ -28,7 +29,7 @@ export interface AppInfo {
   userName?: string
 }
 
-export interface CommandMap {
+export interface CommandMap extends SetupCommands {
   'app.info': { args: void; result: AppInfo }
   'app.crash.get': { args: void; result: { when: string; version: string; platform: string; kind: string; text: string } | null }
   'app.crash.clear': { args: void; result: void }
@@ -226,6 +227,17 @@ export const commandRoles: Record<CommandName, Role> = {
   'window.close': 'owner',
   'window.isMaximized': 'owner',
   'shell.openExternal': 'owner',
+  'setup.state': 'owner',
+  'setup.choose': 'owner',
+  'setup.partitions': 'owner',
+  'setup.mount': 'owner',
+  'setup.fastStartupOff': 'owner',
+  'setup.share': 'owner',
+  'setup.unshare': 'owner',
+  'setup.legacy': 'owner',
+  'setup.import': 'owner',
+  'setup.migrationSeen': 'owner',
+  'setup.autostart': 'owner',
   'updater.getState': 'viewer',
   'updater.check': 'admin',
   'updater.download': 'admin',

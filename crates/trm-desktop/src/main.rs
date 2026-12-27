@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
+mod headless;
 mod popups;
 mod shortcut;
 mod tray;
@@ -95,7 +96,7 @@ pub fn show_main(app: &AppHandle) {
 /// Ereignisse der App gehen als `trm:event` an die Oberfläche. Das Fenster wird erst nach dem Start bekannt, daher der Zwischenspeicher.
 static HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
-fn options() -> Options {
+pub(crate) fn options() -> Options {
     Options {
         emit: Arc::new(|name, payload| {
             if let Some(h) = HANDLE.get() {
@@ -154,8 +155,13 @@ pub fn quit(app: &AppHandle) {
         if UI_READY.load(Ordering::SeqCst) {
             core.mark_healthy();
         }
-        core.shutdown(false);
+        // Mit Hintergrunddienst übernimmt der die laufenden Server, sobald das Fenster weg ist.
+        let service = headless::installed();
+        core.shutdown(service);
         core.install_on_quit();
+        if service {
+            headless::control("start");
+        }
         app.exit(0);
     });
 }
@@ -170,35 +176,41 @@ pub fn confirm_quit(running: usize) -> bool {
     } else {
         format!("{running} Server laufen noch.")
     };
-    let text = format!("{head}\n\nBeim Beenden werden sie sauber gestoppt und die Welten gespeichert. Jetzt beenden?");
+    let then = if headless::installed() {
+        "Der Hintergrunddienst übernimmt sie. Dafür starten sie kurz neu, Spieler müssen sich neu verbinden."
+    } else {
+        "Beim Beenden werden sie sauber gestoppt und die Welten gespeichert."
+    };
+    ask("TRM-Craft beenden", &format!("{head}\n\n{then} Jetzt beenden?"))
+}
+
+/// Ja/Nein-Frage ohne eigenes Fenster. Ohne Dialogprogramm gilt „Ja“.
+fn ask(title: &str, text: &str) -> bool {
     #[cfg(windows)]
     return rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Info)
-        .set_title("TRM-Craft beenden")
-        .set_description(&text)
+        .set_title(title)
+        .set_description(text)
         .set_buttons(rfd::MessageButtons::YesNo)
         .show()
         == rfd::MessageDialogResult::Yes;
     #[cfg(not(windows))]
     {
         let ask: [(&str, &[&str]); 2] = [
-            ("kdialog", &["--title", "TRM-Craft beenden", "--yesno", &text]),
-            (
-                "zenity",
-                &["--question", "--title=TRM-Craft beenden", "--no-markup", "--text", &text],
-            ),
+            ("kdialog", &["--title", title, "--yesno", text]),
+            ("zenity", &["--question", "--title", title, "--no-markup", "--text", text]),
         ];
         let answer = ask
             .iter()
             .find_map(|(tool, args)| std::process::Command::new(tool).args(*args).status().ok());
-        // Ohne Dialogprogramm: beenden. Verloren geht dabei nichts, alle Server werden sauber gestoppt.
+        // Verloren geht bei keiner der Fragen etwas, die Server werden immer sauber gestoppt.
         answer.is_none_or(|s| s.success())
     }
 }
 
 /// Einstellungen für den Webteil, die vor dem ersten Fenster feststehen müssen.
-fn graphics(config: &std::path::Path) {
-    let text = std::fs::read_to_string(config.join("settings.json")).unwrap_or_default();
+fn graphics(data: &std::path::Path) {
+    let text = std::fs::read_to_string(data.join("settings.json")).unwrap_or_default();
     let set: Value = serde_json::from_str(&text).unwrap_or_default();
     let off = set["hardwareAcceleration"] == false;
     let set = |k: &str, v: &str| {
@@ -224,17 +236,25 @@ fn setup(a: &tauri::App, dirs: AppDirs) -> Result<(), Box<dyn std::error::Error>
     let _ = HANDLE.set(h.clone());
     let with = Services {
         host: Arc::new(desktop::Desktop),
-        vault: Arc::new(SystemVault::new(dirs.config.join("secrets.json"))),
+        vault: Arc::new(SystemVault::new(dirs.config.join("vault.json"))),
         sys: Arc::new(trm_app::sys::RealSys),
         updates: Arc::new(updates::TauriUpdates::default()),
     };
     // Nur eine veröffentlichte Version mit Schlüssel sucht nach Updates.
+    if headless::running() {
+        let text = "Deine Server laufen gerade im Hintergrunddienst. Damit das Fenster sie steuern kann, übernimmt es sie. Dafür starten sie kurz neu, Spieler müssen sich neu verbinden.\n\nJetzt übernehmen?";
+        if !ask("TRM-Craft öffnen", text) {
+            std::process::exit(0);
+        }
+        headless::control("stop");
+    }
     let packaged = !cfg!(debug_assertions) && updates::PUBKEY.is_some_and(|k| !k.is_empty());
     let app = match App::new(dirs, env!("CARGO_PKG_VERSION"), packaged, options(), with) {
         Ok(a) => a,
         Err(e) => fail(&e.error),
     };
     a.manage(app.clone());
+    app.adopt_secrets(&trm_app::legacy::dpapi);
     if app.startup_guard() {
         app.shutdown(false);
         h.restart();
@@ -273,7 +293,7 @@ fn args_flyout(args: &[String]) -> bool {
 }
 
 fn main() {
-    let dirs = match AppDirs::compute(Os::current(), &DirsInput::from_env()) {
+    let dirs = match trm_app::setup::prepare(Os::current(), &DirsInput::from_env(), env!("CARGO_PKG_VERSION")) {
         Ok(d) => d,
         Err(e) => fail(&format!("Die Ordner für die Daten lassen sich nicht bestimmen: {e}")),
     };
@@ -284,7 +304,10 @@ fn main() {
         system::record_crash(&data, env!("CARGO_PKG_VERSION"), "Rust", &format!("{i}\n{trace}"));
         eprintln!("TRM-Craft: {i}");
     }));
-    graphics(&dirs.config);
+    if std::env::args().any(|a| a == "--headless") {
+        return headless::run(dirs);
+    }
+    graphics(&dirs.data);
     START_HIDDEN.store(std::env::args().any(|a| a == "--hidden"), Ordering::SeqCst);
     let mut b = tauri::Builder::default();
     // Ein zweiter Start holt das offene Fenster nach vorn. Mit eigenem Datenordner (Tests) zählt allein dessen Sperre.

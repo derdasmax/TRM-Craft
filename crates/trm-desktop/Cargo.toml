@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png", "linux-ksni"] }
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 trm-app = { path = "../trm-app" }
 trm-platform = { path = "../trm-platform" }
 trm-remote = { path = "../trm-remote" }

@@ -757,6 +757,32 @@ impl Servers {
         Ok(())
     }
 
+    /// Das Programm eines Bedrock-Servers für dieses System. Im Dual-Boot fehlt es beim ersten Start noch.
+    fn native_program(&self, r: &ServerRecord, dir: &Path, exe: &str) -> Result<PathBuf, ApiError> {
+        let name = if r.loader == "bedrock" {
+            install::bedrock_exe(self.dirs.os)
+        } else {
+            exe.to_string()
+        };
+        let path = dir.join(&name);
+        // Fehlt es auch für das andere System, ist der Ordner kaputt: Das soll der Start melden, nicht ein Download verdecken.
+        if name != exe && !path.is_file() && dir.join(exe).is_file() {
+            let token = format!("start-{}", r.id);
+            install::Ctx {
+                dir,
+                version: &r.mc_version,
+                loader_version: None,
+                java: Path::new(""),
+                os: self.dirs.os,
+                http: self.o.http.as_ref(),
+                cancel: &self.shutting_down,
+                progress: &|l, p| self.progress(&token, l, p),
+            }
+            .bedrock_program(r.extra.get("build").and_then(Value::as_str))?;
+        }
+        Ok(path)
+    }
+
     fn start_now(self: &Arc<Self>, id: &str, rt: &Arc<Runtime>) -> Result<(), ApiError> {
         let rec = self.record(id)?;
         self.not_busy(id, &lock(&self.busy))?;
@@ -778,7 +804,7 @@ impl Servers {
         let dir = self.server_dir(id);
         let spec = match &rec.launch {
             Launch::Exe { exe } => LaunchSpec {
-                command: dir.join(exe),
+                command: self.native_program(&rec, &dir, exe)?,
                 args: vec![],
                 cwd: dir.clone(),
                 // Die mitgelieferten Bibliotheken liegen unter Linux neben dem Programm.

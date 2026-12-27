@@ -28,7 +28,7 @@ pub fn command_count() -> usize {
 
 /// Befehle, die NIE aus der Ferne laufen dürfen: Sie betreffen den lokalen PC (Fenster, Dialoge, Geheimnisse, Updates, Kopplung)
 /// oder nehmen lokale Dateipfade entgegen, die ein Angreifer sonst frei wählen könnte.
-const LOCAL_ONLY_PREFIX: [&str; 5] = ["window.", "shell.", "dialog.", "secrets.", "remote."];
+const LOCAL_ONLY_PREFIX: [&str; 6] = ["window.", "shell.", "dialog.", "secrets.", "remote.", "setup."];
 const LOCAL_ONLY: [&str; 9] = [
     "updater.installNow",
     "updater.skipCountdown",

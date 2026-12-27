@@ -195,6 +195,10 @@ pub fn make_executable(path: &Path) -> std::io::Result<()> {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = fs::metadata(path)?.permissions().mode();
+        // NTFS und exFAT kennen keine Rechte je Datei: Dort ist alles ausführbar, und Ändern wäre ein Fehler.
+        if mode & 0o100 != 0 {
+            return Ok(());
+        }
         fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755))?;
     }
     #[cfg(not(unix))]
@@ -333,6 +337,42 @@ impl Ctx<'_> {
             build: None,
             launch: Launch::Jar { jar: "server.jar".into() },
         })
+    }
+
+    /// Holt das Bedrock-Programm für dieses System nach, wenn der Server unter dem anderen angelegt wurde (Dual-Boot).
+    /// Welt und Einstellungen bleiben unberührt; es kommen nur das Programm und seine Bibliotheken dazu.
+    pub fn bedrock_program(&self, have: Option<&str>) -> Result<(), ApiError> {
+        let f = HttpFetch(self.http);
+        let b = bedrock::resolve(self.os == Os::Windows, &f).map_err(net)?;
+        // Mojang bietet jede Version unter demselben Namensmuster an. Es muss dieselbe sein, sonst passen Daten und Programm nicht.
+        let url = match have {
+            Some(v) if v.chars().all(|c| c.is_ascii_digit() || c == '.') => b.url.replace(&b.version, v),
+            _ => b.url,
+        };
+        let part = self.dir.join(".trm/bedrock-programm");
+        remove_tree(&part).and_then(|()| fs::create_dir_all(&part)).map_err(failed)?;
+        let made = (|| {
+            let zip = part.join("bedrock.zip");
+            let label = "Bedrock-Programm für dieses System wird geladen …";
+            fetch_file(self.http, &url, &zip, None, label, self.progress)?;
+            let files = part.join("files");
+            trm_java::archive::extract_zip_file(&zip, &files).map_err(failed)?;
+            let exe = bedrock_exe(self.os);
+            for e in fs::read_dir(&files).map_err(failed)?.flatten() {
+                let n = e.file_name().to_string_lossy().into_owned();
+                let lib = n.ends_with(".so") || n.contains(".so.") || n.ends_with(".dll");
+                if e.path().is_file() && (n == exe || lib) {
+                    fs::rename(e.path(), self.dir.join(&n)).map_err(failed)?;
+                }
+            }
+            let path = self.dir.join(&exe);
+            if !path.is_file() {
+                return Err(failed(format!("{exe} fehlt im Download.")));
+            }
+            make_executable(&path).map_err(failed)
+        })();
+        let _ = remove_tree(&part);
+        made
     }
 
     fn bedrock(&self, f: &HttpFetch) -> Result<Installed, ApiError> {

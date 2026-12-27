@@ -26,6 +26,20 @@ pub fn kill_process_tree(pid: u32) {
     }
 }
 
+/// Benutzer- und Gruppennummer des angemeldeten Nutzers.
+#[cfg(unix)]
+pub fn user_ids() -> (u32, u32) {
+    // SAFETY: Beide Aufrufe haben keine Argumente und können nicht fehlschlagen.
+    #[allow(unsafe_code)]
+    unsafe {
+        (libc::getuid(), libc::getgid())
+    }
+}
+#[cfg(not(unix))]
+pub fn user_ids() -> (u32, u32) {
+    (0, 0)
+}
+
 /// Setzt die Priorität eines Prozesses (höherer Wert = niedriger). Erhöhen darf nur root; das wird still ignoriert.
 #[cfg(unix)]
 pub fn set_nice(pid: u32, nice: i32) {

@@ -2,7 +2,8 @@
 //! Alles, was sich zwischen Windows und Linux (WildOS) unterscheidet, steht hinter diesen Typen.
 //! Der Rest von TRM-Craft fragt nur hier nach und enthält kein verstreutes `cfg(windows)`.
 
-mod dirs;
+pub mod boot;
+pub mod dirs;
 mod distro;
 pub mod dualboot;
 pub mod firewall;
@@ -15,7 +16,7 @@ pub use distro::{parse_os_release, Distro, DistroKind};
 pub use lock::{DataLock, LockError, LockInfo};
 #[cfg(unix)]
 pub use proc::set_nice;
-pub use proc::{kill_process_tree, output_within, quiet_command};
+pub use proc::{kill_process_tree, output_within, quiet_command, user_ids};
 
 use serde::{Deserialize, Serialize};
 

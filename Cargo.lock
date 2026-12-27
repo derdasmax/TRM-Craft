@@ -6027,6 +6027,7 @@ dependencies = [
 name = "trm-app"
 version = "2.0.0-dev"
 dependencies = [
+ "aes-gcm",
  "aho-corasick",
  "base64 0.22.1",
  "chrono",
@@ -6060,6 +6061,7 @@ dependencies = [
  "trm-remote",
  "trm-sftp",
  "ureq",
+ "windows-sys 0.61.2",
  "zip 2.6.1",
 ]
 
@@ -6092,6 +6094,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tokio",
  "trm-app",
  "trm-platform",
  "trm-remote",

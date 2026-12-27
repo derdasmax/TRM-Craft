@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 
 const exe = resolve(process.env.TRM_EXE ?? 'target/debug/trm-desktop' + (process.platform === 'win32' ? '.exe' : ''))
 const dataDir = mkdtempSync(join(tmpdir(), 'trm-e2e-'))
+const configDir = mkdtempSync(join(tmpdir(), 'trm-e2e-cfg-'))
 const PORT = 4444
 const base = `http://127.0.0.1:${PORT}`
 let driver, sid, failed = 0
@@ -28,7 +29,7 @@ function check(name, ok, extra = '') { console.log(`${ok ? 'OK  ' : 'FEHLER'} ${
 const settings = () => { const f = join(dataDir, 'settings.json'); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
 
 try {
-  driver = spawn('tauri-driver', ['--port', String(PORT)], { stdio: 'inherit', env: { ...process.env, TRM_DATA_DIR: dataDir } })
+  driver = spawn('tauri-driver', ['--port', String(PORT)], { stdio: 'inherit', env: { ...process.env, TRM_DATA_DIR: dataDir, XDG_CONFIG_HOME: configDir } })
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/status'); break } catch { await sleep(200) } }
   const caps = { 'tauri:options': { application: exe }, browserName: 'wry' }
   const created = await wd('POST', '/session', { capabilities: { alwaysMatch: caps } })
@@ -40,6 +41,15 @@ try {
   const bodyText = await script('return document.body.innerText')
   check('keine „Verbindung fehlt“-Meldung', !/Verbindung zum Programm fehlt/.test(bodyText))
   check('Programmversion in der Titelleiste', /v\d+\.\d+\.\d+/.test(bodyText), (bodyText.match(/v\d+\.\d+\.\d+\S*/) ?? [''])[0])
+
+  // Systemauswahl: Das falsche System wird erklärt, das richtige ist vorausgewählt.
+  const card = (x) => tryFind(`//button[@data-os='${x}']`)
+  check('dieses System ist vorausgewählt', !!(await tryFind("//button[@data-os='linux' and @aria-checked='true']")))
+  await click(await card('windows'))
+  await click(await tryFind("//button[contains(.,'Los geht')]"))
+  check('falsches System wird erklärt', !!(await tryFind("//*[@data-os-mismatch]")))
+  if (process.env.TRM_SHOT) { await sleep(400); const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-auswahl.png'), Buffer.from(b64, 'base64')) }
+  await click(await card('linux'))
 
   // 2. Sprache auf Englisch stellen und „Los geht's“: Einstellungen müssen in der Datei auf der Platte landen.
   const en = await tryFind("//button[normalize-space()='English']")
@@ -91,6 +101,15 @@ try {
   check('Updater antwortet', typeof upd.phase === 'string' && /^2\./.test(upd.currentVersion), JSON.stringify(upd))
   const diag = await ask('diagnose.run')
   check('Diagnose liefert Ergebnisse', diag.length >= 6 && diag.every((c) => c.label && c.status), `${diag.length} Punkte`)
+
+  const sys = await ask('setup.state')
+  check('Systemwahl gemerkt', sys.choice === 'linux' && sys.shared === null, JSON.stringify(sys.choice))
+  // Bereich „System & Dual-Boot“ in den Einstellungen.
+  await script("window.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true}))")
+  await click(await tryFind("//button[@data-section='system']"))
+  check('Einstellungen: System & Dual-Boot', !!(await tryFind("//*[@data-dual='off']")) && !!(await tryFind("//*[@data-import]")))
+  if (process.env.TRM_SHOT) { await sleep(800); const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-system.png'), Buffer.from(b64, 'base64')) }
+  await click(await tryFind("//nav//button[contains(.,'Dashboard')]"))
 
   // Zweites Fenster auf demselben Datenordner: muss sich mit einer verständlichen Meldung beenden (leerer PATH: kein Hinweisfenster).
   const second = await new Promise((done) => {
@@ -144,6 +163,7 @@ try {
     await sleep(1500)
     check('Hintergrundbetrieb: Server läuft nach dem Schließen weiter', (await invoke('servers.list'))[0].status === 'running')
     await invoke('settings.update', { runInBackground: false })
+    await invoke('servers.update', { id: srv.id, patch: { autostart: true } })
 
     // 7. Fenster schließen, während der Server läuft: Er wird sauber gestoppt, danach endet die App. Nichts bleibt übrig.
     const dir = join(dataDir, 'servers', srv.id)
@@ -161,6 +181,23 @@ try {
       check('kein Java-Prozess übrig', left.length === 0, left.join(','))
     }
     sid = undefined
+
+    // 8. Betrieb ohne Fenster (systemd-Dienst): Der Server mit Autostart läuft an und wird mit SIGTERM sauber gestoppt.
+    if (process.platform === 'linux') {
+      const { DISPLAY, WAYLAND_DISPLAY, ...bare } = process.env
+      const svc = spawn(exe, ['--headless'], { env: { ...bare, TRM_DATA_DIR: dataDir, XDG_CONFIG_HOME: configDir } })
+      let out = ''; let code = null
+      svc.stderr.on('data', (d) => { out += d }); svc.on('close', (c) => { code = c })
+      const before = Date.now()
+      let up = false
+      for (let i = 0; i < 180 && !up && code === null; i++) { await sleep(500); up = existsSync(join(dir, 'logs', 'latest.log')) && /Done \(/.test(log()) && (await import('node:fs')).statSync(join(dir, 'logs', 'latest.log')).mtimeMs > before }
+      check('Dienst ohne Bildschirm startet den Server', up, out.trim().split('\n').pop())
+      svc.kill('SIGTERM')
+      for (let i = 0; i < 120 && code === null; i++) await sleep(500)
+      check('Dienst beendet sich sauber', code === 0 && !existsSync(lock) && /All dimensions are saved|Saving worlds/.test(log()), `Code ${code}`)
+      const list = JSON.parse(readFileSync(join(dataDir, 'servers.json'), 'utf8'))
+      check('laufender Server ist fürs Fortsetzen gemerkt', list.resume?.includes(srv.id))
+    }
   }
 } catch (e) {
   console.error('Test abgebrochen:', e.message)
@@ -170,6 +207,7 @@ try {
   try { if (sid) await wd('DELETE', S('')) } catch { /* ignorieren */ }
   driver?.kill()
   rmSync(dataDir, { recursive: true, force: true })
+  rmSync(configDir, { recursive: true, force: true })
 }
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden')
 process.exit(failed ? 1 : 0)

@@ -44,13 +44,20 @@ pub fn http(good_sum: bool) -> MockHttp {
 /// Jeder Test ist eine eigene App mit echten Ports; nacheinander kommen sie sich bei der Portsuche nicht in die Quere.
 pub static SERIAL: Mutex<()> = Mutex::new(());
 
+/// Dasselbe über mehrere Testprogramme hinweg: Sie laufen oft gleichzeitig und benutzen dieselben festen Ports.
+pub fn only_one() -> std::fs::File {
+    let f = std::fs::File::create(std::env::temp_dir().join("trm-craft-tests.lock")).unwrap();
+    f.lock().unwrap();
+    f
+}
+
 pub struct Env {
     pub app: Arc<App>,
     pub host: Arc<QuietHost>,
     pub events: Arc<Mutex<Vec<(String, Value)>>>,
     pub rt: tokio::runtime::Runtime,
     pub dir: tempfile::TempDir,
-    _serial: std::sync::MutexGuard<'static, ()>,
+    _serial: (std::fs::File, std::sync::MutexGuard<'static, ()>),
 }
 
 pub fn options(events: &Arc<Mutex<Vec<(String, Value)>>>, rt: &tokio::runtime::Runtime, h: MockHttp) -> Options {
@@ -84,7 +91,8 @@ pub fn env(h: MockHttp) -> Env {
 }
 
 fn build(h: MockHttp, sys: Arc<MockSys>) -> Env {
-    let serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let own = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let serial = (only_one(), own);
     let dir = tempfile::tempdir().unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let events: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();

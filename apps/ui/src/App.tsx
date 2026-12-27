@@ -2,6 +2,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { copyText } from './lib/clipboard'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
+import { SystemNotices } from './components/SystemSection'
 import { Onboarding } from './components/Onboarding'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
@@ -115,6 +116,7 @@ export default function App() {
             {/* Seitenübergang per CSS (.page-in): Er kann den Inhalt höchstens 180 ms verzögern und nie unsichtbar hängen lassen. */}
             <div key={`${page}:${pageKey}`} data-page={page} data-tab={page === 'server' ? tab : undefined} className="page-in min-h-full">
               {bootError && (page === 'dashboard' || page === 'server') && <div className="px-8 pt-8"><ErrorState title="Die Serverliste konnte nicht geladen werden" message={bootError} onRetry={() => void loadCore()} /></div>}
+              {onboardingDone && <ErrorBoundary variant="inline"><SystemNotices /></ErrorBoundary>}
               <ErrorBoundary variant="page" resetKey={`${page}:${tab}`}>
                 {blank ? <div className="p-10"><ErrorState title="Diese Seite ist leer geblieben" message={`Die Seite konnte nicht angezeigt werden (${blank}). Die Ursache steht im Protokoll (Einstellungen → Protokolle öffnen).`} onRetry={() => { setBlank(null); setPageKey((k) => k + 1) }} /></div>
                   : page === 'dashboard' ? <Dashboard /> : page === 'server' ? <ServerPage /> : page === 'updates' ? <UpdatesPage /> : page === 'problems' ? <ProblemsPage /> : page === 'diagnose' ? <DiagnosePage /> : page === 'storage' ? <StoragePage /> : page === 'security' ? <SecurityPage /> : <Settings />}
