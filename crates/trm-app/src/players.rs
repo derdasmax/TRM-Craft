@@ -171,7 +171,9 @@ fn name_ok(n: &str, spaces: bool) -> bool {
 }
 
 /// Baut den Konsolenbefehl für eine Aktion. Namen und Texte werden streng geprüft, damit niemand weitere Befehle einschleust.
-pub fn action(bedrock: bool, action: &str, name: &str, arg: Option<&str>) -> Result<String, String> {
+/// `loader`: Mojangs Bedrock-Server kennt andere Befehle als alle übrigen, PocketMine nur dessen Namen mit Leerzeichen.
+pub fn action(loader: &str, action: &str, name: &str, arg: Option<&str>) -> Result<String, String> {
+    let (bedrock, spaces) = (loader == "bedrock", matches!(loader, "bedrock" | "pocketmine"));
     let clean = |s: &str| -> String {
         s.chars()
             .map(|c| if c.is_control() { ' ' } else { c })
@@ -189,7 +191,7 @@ pub fn action(bedrock: bool, action: &str, name: &str, arg: Option<&str>) -> Res
             Ok(format!("say {m}"))
         };
     }
-    if !name_ok(name, bedrock) || name.trim().is_empty() {
+    if !name_ok(name, spaces) || name.trim().is_empty() {
         return Err("Ungültiger Spielername.".into());
     }
     let quote = |n: &str| if n.contains(' ') { format!("\"{n}\"") } else { n.to_string() };
@@ -216,7 +218,7 @@ pub fn action(bedrock: bool, action: &str, name: &str, arg: Option<&str>) -> Res
             _ => return Err("Ungültiger Spielmodus.".into()),
         },
         "tp" => match arg {
-            Some(a) if name_ok(a, bedrock) => format!("tp {t} {}", quote(a)),
+            Some(a) if name_ok(a, spaces) => format!("tp {t} {}", quote(a)),
             _ => return Err("Ungültiges Teleport-Ziel.".into()),
         },
         _ => return Err("Unbekannte Aktion.".into()),
@@ -284,17 +286,22 @@ mod tests {
     #[test]
     fn actions_cannot_inject_commands() {
         assert_eq!(
-            action(false, "kick", "Alex", Some("Tschüss\nop Alex")).unwrap(),
+            action("paper", "kick", "Alex", Some("Tschüss\nop Alex")).unwrap(),
             "kick Alex Tschüss op Alex"
         );
-        assert!(action(false, "op", "Alex\nstop", None).is_err());
-        assert!(action(false, "op", "Al ex", None).is_err());
-        assert_eq!(action(true, "whitelistAdd", "Al ex", None).unwrap(), "allowlist add \"Al ex\"");
-        assert!(action(false, "gamemode", "Alex", Some("god")).is_err());
-        assert_eq!(action(false, "tp", "Alex", Some("Steve")).unwrap(), "tp Alex Steve");
-        assert!(action(false, "tp", "Alex", Some("0 0 0")).is_err());
-        assert!(action(false, "say", " \n ", None).is_err());
-        assert!(action(false, "stop", "Alex", None).is_err());
+        assert!(action("paper", "op", "Alex\nstop", None).is_err());
+        assert!(action("paper", "op", "Al ex", None).is_err());
+        assert_eq!(action("bedrock", "whitelistAdd", "Al ex", None).unwrap(), "allowlist add \"Al ex\"");
+        assert_eq!(
+            action("pocketmine", "whitelistAdd", "Al ex", None).unwrap(),
+            "whitelist add \"Al ex\""
+        );
+        assert_eq!(action("pocketmine", "ban", "Alex", None).unwrap(), "ban Alex");
+        assert!(action("paper", "gamemode", "Alex", Some("god")).is_err());
+        assert_eq!(action("paper", "tp", "Alex", Some("Steve")).unwrap(), "tp Alex Steve");
+        assert!(action("paper", "tp", "Alex", Some("0 0 0")).is_err());
+        assert!(action("paper", "say", " \n ", None).is_err());
+        assert!(action("paper", "stop", "Alex", None).is_err());
     }
 
     #[test]

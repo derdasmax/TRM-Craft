@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const SERVER_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
-export const LOADERS = ['bedrock', 'paper', 'purpur', 'folia', 'spigot', 'vanilla', 'fabric', 'quilt', 'forge', 'neoforge', 'velocity', 'waterfall', 'bungeecord'] as const
+export const LOADERS = ['bedrock', 'pocketmine', 'paper', 'purpur', 'folia', 'spigot', 'vanilla', 'fabric', 'quilt', 'forge', 'neoforge', 'velocity', 'waterfall', 'bungeecord'] as const
 export const LoaderSchema = z.enum(LOADERS)
 export type Loader = z.infer<typeof LoaderSchema>
 
@@ -25,6 +25,7 @@ export interface LoaderInfo {
 
 export const LOADER_INFO: Record<Loader, LoaderInfo> = {
   bedrock: { label: 'Bedrock', edition: 'bedrock', java: false, udp: true, group: 'bedrock', extFolder: null, proxy: false, defaultPort: 19132 },
+  pocketmine: { label: 'PocketMine', edition: 'bedrock', java: false, udp: true, group: 'bedrock', extFolder: null, proxy: false, defaultPort: 19132 },
   paper: { label: 'Paper', edition: 'java', java: true, crossplay: true, group: 'server', extFolder: 'plugins', proxy: false },
   purpur: { label: 'Purpur', edition: 'java', java: true, crossplay: true, group: 'server', extFolder: 'plugins', proxy: false },
   folia: { label: 'Folia', edition: 'java', java: true, crossplay: true, group: 'server', extFolder: 'plugins', proxy: false },

@@ -85,6 +85,18 @@ fn all() -> MockHttp {
         );
         m.files.insert(format!("{base}/downloads/spigot"), b.to_vec());
     }
+    t(
+        "https://update.pmmp.io/api?channel=stable",
+        r#"{"php_version":"8.2","base_version":"5.21.0","mcpe_version":"1.21.40"}"#,
+    );
+    let phar = hex::encode(Sha256::digest(b"PHAR"));
+    t(
+        "https://api.github.com/repos/pmmp/PocketMine-MP/releases/tags/5.21.0",
+        &format!(
+            r#"{{"assets":[{{"name":"PocketMine-MP.phar","digest":"sha256:{phar}","browser_download_url":"https://github.com/p.phar"}}]}}"#
+        ),
+    );
+    m.files.insert("https://github.com/p.phar".into(), b"PHAR".to_vec());
     let fake = fs::read(env!("CARGO_BIN_EXE_fake-java")).unwrap();
     let bedrock = zip_of(&[
         (BEDROCK, &fake),
@@ -183,6 +195,7 @@ fn every_loader_installs_and_starts() {
             Some("mods"),
         ),
         ("bedrock", BEDROCK, None),
+        ("pocketmine", "PocketMine-MP.phar", Some("plugins")),
     ] {
         let (id, dir) = make(&e, loader);
         let l = call(&e, "servers.list", Value::Null);
@@ -195,7 +208,7 @@ fn every_loader_installs_and_starts() {
         for rest in ["quilt-installer.jar", "forge-installer.jar", ".buildtools", "bedrock-server.zip"] {
             assert!(!dir.join(rest).exists(), "{loader}: {rest} blieb liegen");
         }
-        assert_eq!(dir.join("eula.txt").exists(), loader != "bedrock");
+        assert_eq!(dir.join("eula.txt").exists(), !["bedrock", "pocketmine"].contains(&loader));
         run_and_stop(&e, &id);
     }
     // BungeeCord läuft anfangs immer auf 25577 und braucht weder EULA noch server.properties.

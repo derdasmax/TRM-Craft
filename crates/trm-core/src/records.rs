@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::Path;
 
-pub const LOADERS: [&str; 13] = [
+pub const LOADERS: [&str; 14] = [
     "bedrock",
+    "pocketmine",
     "paper",
     "purpur",
     "folia",

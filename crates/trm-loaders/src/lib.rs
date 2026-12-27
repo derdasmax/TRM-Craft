@@ -11,6 +11,7 @@ pub mod geyser;
 pub mod info;
 pub mod mojang;
 pub mod paper;
+pub mod pocketmine;
 pub mod purpur;
 
 use serde::Serialize;

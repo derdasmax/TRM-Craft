@@ -144,7 +144,7 @@ impl Servers {
     fn software_status(&self, id: &str) -> Res {
         let r = self.record(id)?;
         let current = r.extra.get("build").and_then(Value::as_str);
-        let replaceable = matches!(&r.launch, Launch::Jar { jar } if jar == "server.jar");
+        let replaceable = r.loader == "pocketmine" || matches!(&r.launch, Launch::Jar { jar } if jar == "server.jar");
         let latest = if replaceable {
             install::latest(&r.loader, &r.mc_version, self.o.http.as_ref())?
         } else {
@@ -193,16 +193,24 @@ impl Servers {
         }
         .install(&r.loader)
         .and_then(|new| {
-            let (jar, old) = (dir.join("server.jar"), dir.join(".trm/server.jar.alt"));
+            let name = match &r.launch {
+                Launch::Exe { exe } => exe.as_str(),
+                _ => "server.jar",
+            };
+            let (jar, old) = (dir.join(name), dir.join(".trm").join(format!("{name}.alt")));
             let had = jar.exists();
             if had {
                 fs::rename(&jar, &old).map_err(internal)?;
             }
             let build = new.build.map(Value::from);
-            let swapped = fs::rename(tmp.join("server.jar"), &jar).map_err(internal).and_then(|()| {
+            let swapped = fs::rename(tmp.join(name), &jar).map_err(internal).and_then(|()| {
                 self.change(id, |r| {
                     if let Some(b) = build {
                         r.extra.insert("build".into(), b);
+                    }
+                    if let Some(p) = new.pocketmine {
+                        r.extra.insert("phpVersion".into(), p.php.into());
+                        r.mc_version = p.mc;
                     }
                 })
             });
@@ -324,7 +332,12 @@ impl Servers {
         }
         let launch = install::detect_launch(&src, i.id, self.dirs.os).ok_or_else(|| {
             bad(if i.bedrock {
-                format!("Im Ordner fehlt das Programm „{}“.", install::bedrock_exe(self.dirs.os))
+                let exe = if i.id == "bedrock" {
+                    install::bedrock_exe(self.dirs.os)
+                } else {
+                    trm_loaders::pocketmine::FILE.into()
+                };
+                format!("Im Ordner fehlt das Programm „{exe}“.")
             } else {
                 "Im Ordner wurde keine Server-JAR gefunden (erwartet: server.jar oder genau eine .jar-Datei).".into()
             })
@@ -409,13 +422,7 @@ impl Servers {
         if info::get(&r.loader).is_none_or(|i| i.proxy) {
             return Err(bad("Auf Proxys sind Spieleraktionen nicht verfügbar."));
         }
-        let c = players::action(
-            Self::is_bedrock(&r),
-            arg(a, "action")?,
-            arg(a, "name")?,
-            a.get("arg").and_then(Value::as_str),
-        )
-        .map_err(bad)?;
+        let c = players::action(&r.loader, arg(a, "action")?, arg(a, "name")?, a.get("arg").and_then(Value::as_str)).map_err(bad)?;
         self.command(&json!({ "id": r.id, "command": c })).map(|()| Value::Null)
     }
 
@@ -673,7 +680,7 @@ impl Servers {
     }
 
     pub(crate) fn say(self: &Arc<Self>, id: &str, text: &str) -> Result<(), ApiError> {
-        let c = players::action(false, "say", text, None).map_err(bad)?;
+        let c = players::action("", "say", text, None).map_err(bad)?;
         self.command(&json!({ "id": id, "command": c }))
     }
 

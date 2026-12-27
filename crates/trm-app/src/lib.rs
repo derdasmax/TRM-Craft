@@ -23,6 +23,7 @@ pub mod net;
 pub mod notify;
 mod ops;
 pub mod paths;
+mod phpmgr;
 mod place;
 pub mod players;
 pub mod problems;

@@ -96,7 +96,7 @@ impl CreateInput {
                 return Err(bad("Die Beschreibung (200 Zeichen) oder der Seed (100 Zeichen) ist zu lang."));
             }
             let clean = t.replace(['\r', '\n'], " ");
-            if key == "motd" && info.bedrock {
+            if key == "motd" && info.id == "bedrock" {
                 // Ein Semikolon trennt bei Bedrock Felder in der Serverliste.
                 props.push(("server-name".to_string(), clean.replace(';', " ")));
             } else {
@@ -112,7 +112,12 @@ impl CreateInput {
                 if !allowed.contains(&v) {
                     return Err(bad(format!("Ungültiger Wert für {k}.")));
                 }
-                props.push((k.into(), v.into()));
+                let v = if info.id == "pocketmine" && k == "difficulty" {
+                    crate::properties::pocketmine_difficulty(v, true)
+                } else {
+                    v.into()
+                };
+                props.push((k.into(), v));
             }
         }
         if let Some(m) = i.get("maxPlayers").and_then(Value::as_u64) {
@@ -135,7 +140,7 @@ impl CreateInput {
     }
 
     pub fn world_name(&self) -> &'static str {
-        if self.info.bedrock {
+        if self.info.id == "bedrock" {
             "Bedrock level"
         } else {
             "world"
@@ -146,6 +151,9 @@ impl CreateInput {
         let mut p = vec![("server-port".to_string(), port.to_string())];
         if self.info.bedrock {
             p.push(("server-portv6".into(), port.saturating_add(1).to_string()));
+        }
+        if self.info.id == "pocketmine" {
+            p.push(("level-name".into(), self.world_name().into()));
         }
         p.extend(self.props.iter().cloned());
         p

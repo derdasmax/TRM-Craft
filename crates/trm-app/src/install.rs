@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use trm_core::records::Launch;
+use trm_loaders::pocketmine::{self, Release};
 use trm_loaders::{bedrock, fabric, forge, geyser, mojang, paper, purpur, LoaderError, VersionInfo, VersionKind};
 use trm_platform::Os;
 use trm_remote::protocol::{ApiError, ErrorCode};
@@ -30,6 +31,8 @@ pub struct Ctx<'a> {
 pub struct Installed {
     pub build: Option<String>,
     pub launch: Launch,
+    /// PocketMine gibt es nur in der neuesten Version: Sie bestimmt auch Bedrock-Version und PHP.
+    pub pocketmine: Option<Release>,
 }
 
 fn net(e: impl std::fmt::Display) -> ApiError {
@@ -81,6 +84,7 @@ pub fn versions(loader: &str, os: Os, http: &dyn Http) -> Result<Vec<VersionInfo
         "forge" => forge::list_forge(&f).map_err(net),
         "neoforge" => forge::list_neoforge(&f).map_err(net),
         "bedrock" => Ok(single(bedrock::resolve(os == Os::Windows, &f).map_err(net)?.version)),
+        "pocketmine" => Ok(single(pocketmine::resolve(&f).map_err(net)?.mc)),
         "bungeecord" => Ok(single("latest".into())),
         other => Err(ApiError::new(
             ErrorCode::InvalidArgs,
@@ -92,7 +96,7 @@ pub fn versions(loader: &str, os: Os, http: &dyn Http) -> Result<Vec<VersionInfo
 /// Benötigte Java-Hauptversion; `None` für Bedrock (natives Programm).
 pub fn java_major(loader: &str, version: &str, http: &dyn Http) -> Result<Option<u32>, ApiError> {
     match loader {
-        "bedrock" => Ok(None),
+        "bedrock" | "pocketmine" => Ok(None),
         "velocity" | "waterfall" | "bungeecord" => Ok(Some(21)),
         _ => match mojang::resolve_vanilla(version, &HttpFetch(http)) {
             Ok(v) => Ok(Some(v.java_major)),
@@ -111,6 +115,7 @@ pub fn latest(loader: &str, version: &str, http: &dyn Http) -> Result<Option<Str
         "paper" | "folia" | "velocity" | "waterfall" => paper::resolve_build(loader, version, &f).map_err(net)?.build,
         "purpur" => purpur::resolve(version, &f).map_err(net)?.build,
         "fabric" => fabric::resolve_fabric(version, None, &f).map_err(net)?.loader,
+        "pocketmine" => pocketmine::resolve(&f).map_err(net)?.build,
         _ => return Ok(None),
     }))
 }
@@ -153,6 +158,10 @@ fn forge_launch(dir: &Path, group: &str, version: &str) -> Result<Launch, ApiErr
 pub fn detect_launch(dir: &Path, loader: &str, os: Os) -> Option<Launch> {
     if loader == "bedrock" {
         let exe = bedrock_exe(os);
+        return dir.join(&exe).is_file().then_some(Launch::Exe { exe });
+    }
+    if loader == "pocketmine" {
+        let exe = pocketmine::FILE.to_string();
         return dir.join(&exe).is_file().then_some(Launch::Exe { exe });
     }
     for group in [FORGE, NEOFORGE] {
@@ -211,6 +220,7 @@ impl Ctx<'_> {
         let f = HttpFetch(self.http);
         let jar = |build: Option<String>| {
             Ok(Installed {
+                pocketmine: None,
                 build,
                 launch: Launch::Jar { jar: "server.jar".into() },
             })
@@ -251,6 +261,7 @@ impl Ctx<'_> {
             }
             "spigot" => self.spigot(),
             "bedrock" => self.bedrock(&f),
+            "pocketmine" => self.pocketmine(&f),
             other => Err(ApiError::new(
                 ErrorCode::InvalidArgs,
                 format!("Unbekannte Server-Software: {other}"),
@@ -281,6 +292,7 @@ impl Ctx<'_> {
             return Err(failed("Quilt-Startdatei wurde nicht gefunden."));
         }
         Ok(Installed {
+            pocketmine: None,
             build: self.loader_version.map(str::to_string),
             launch: Launch::Jar { jar: start.into() },
         })
@@ -294,6 +306,7 @@ impl Ctx<'_> {
         let _ = fs::remove_file(self.dir.join(&file));
         let _ = fs::remove_file(self.dir.join(format!("{file}.log")));
         Ok(Installed {
+            pocketmine: None,
             build: Some(r.version.clone()),
             launch: forge_launch(self.dir, group, artifact)?,
         })
@@ -320,6 +333,7 @@ impl Ctx<'_> {
         fs::rename(self.dir.join(built), self.dir.join("server.jar")).map_err(failed)?;
         remove_tree(&work).map_err(failed)?;
         Ok(Installed {
+            pocketmine: None,
             build: None,
             launch: Launch::Jar { jar: "server.jar".into() },
         })
@@ -361,6 +375,29 @@ impl Ctx<'_> {
         made
     }
 
+    fn pocketmine(&self, f: &HttpFetch) -> Result<Installed, ApiError> {
+        let r = pocketmine::resolve(f).map_err(net)?;
+        (self.progress)("PocketMine wird geladen …", None);
+        let rank = |n: &str| (n == pocketmine::FILE).then_some(0);
+        let release = format!("tags/{}", r.build);
+        crate::net::agent::fetch_asset(
+            self.http,
+            pocketmine::REPO,
+            &release,
+            &rank,
+            &self.dir.join(pocketmine::FILE),
+            "PocketMine",
+        )
+        .map_err(net)?;
+        Ok(Installed {
+            pocketmine: Some(r.clone()),
+            build: Some(r.build),
+            launch: Launch::Exe {
+                exe: pocketmine::FILE.into(),
+            },
+        })
+    }
+
     fn bedrock(&self, f: &HttpFetch) -> Result<Installed, ApiError> {
         const ZIP: &str = "bedrock-server.zip";
         let b = bedrock::resolve(self.os == Os::Windows, f).map_err(net)?;
@@ -376,6 +413,7 @@ impl Ctx<'_> {
         }
         make_executable(&path).map_err(failed)?;
         Ok(Installed {
+            pocketmine: None,
             build: Some(b.version),
             launch: Launch::Exe { exe },
         })

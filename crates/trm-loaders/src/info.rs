@@ -36,7 +36,7 @@ const fn proxy(id: &'static str, label: &'static str) -> LoaderInfo {
     }
 }
 
-pub const ALL: [LoaderInfo; 13] = [
+pub const ALL: [LoaderInfo; 14] = [
     LoaderInfo {
         id: "bedrock",
         label: "Bedrock",
@@ -44,6 +44,15 @@ pub const ALL: [LoaderInfo; 13] = [
         proxy: false,
         crossplay: false,
         ext_folder: None,
+        default_port: 19132,
+    },
+    LoaderInfo {
+        id: "pocketmine",
+        label: "PocketMine",
+        bedrock: true,
+        proxy: false,
+        crossplay: false,
+        ext_folder: Some("plugins"),
         default_port: 19132,
     },
     server("paper", "Paper", true, Some("plugins")),

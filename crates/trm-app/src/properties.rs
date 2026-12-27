@@ -59,6 +59,17 @@ pub fn update(text: &str, values: &[(String, String)]) -> Result<String, String>
     Ok(format!("{}\n", lines.join("\n")))
 }
 
+/// PocketMine speichert die Schwierigkeit als Zahl; ein Wort würde es als „friedlich“ lesen.
+pub fn pocketmine_difficulty(v: &str, to_number: bool) -> String {
+    const NAMES: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
+    let hit = if to_number {
+        NAMES.iter().position(|n| *n == v).map(|i| i.to_string())
+    } else {
+        v.trim().parse::<usize>().ok().and_then(|i| NAMES.get(i)).map(|n| n.to_string())
+    };
+    hit.unwrap_or_else(|| v.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

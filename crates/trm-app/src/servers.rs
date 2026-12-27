@@ -1,11 +1,11 @@
 //! Server anlegen, starten, stoppen, löschen. Die Befehle heißen und verhalten sich wie in der Electron-Version.
 
 use crate::create::{new_record, write_eula, CreateInput};
-use crate::http::Http;
+use crate::http::{Http, HttpFetch};
 use crate::live::Sample;
 use crate::players::Tracker;
 use crate::schedule::Schedules;
-use crate::{install, javamgr, properties, trash};
+use crate::{install, javamgr, phpmgr, properties, trash};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -22,6 +22,7 @@ use trm_core::process::{Event, LaunchSpec, Priority, ProcessError, ServerProcess
 use trm_core::records::{Launch, RecordError, ServerFile, ServerRecord};
 use trm_core::smartstart::SleepServer;
 use trm_core::{ping, rcon};
+use trm_loaders::pocketmine::{self, Release};
 use trm_platform::{AppDirs, Os};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
@@ -714,7 +715,12 @@ impl Servers {
         if let Some(b) = done.build {
             extra.insert("build".into(), b.into());
         }
-        Ok(new_record(id, &i.name, info, &i.version, port, i.ram_mb, done.launch, extra))
+        let mut version = i.version.clone();
+        if let Some(r) = done.pocketmine {
+            extra.insert("phpVersion".into(), r.php.into());
+            version = r.mc;
+        }
+        Ok(new_record(id, &i.name, info, &version, port, i.ram_mb, done.launch, extra))
     }
 
     /// Java bereitstellen (bei Bedarf laden). Zwei Server laden dieselbe Version nie gleichzeitig.
@@ -739,6 +745,32 @@ impl Servers {
     fn java_for(&self, r: &ServerRecord) -> Result<PathBuf, ApiError> {
         let major = extra_u32(r, "javaMajor").unwrap_or_else(|| trm_java::fallback_major(&r.mc_version));
         self.ensure_java(major, false, &format!("start-{}", r.id))
+    }
+
+    /// PHP für einen PocketMine-Server. Nach einem Import ist die Version unbekannt, dann gilt die aktuelle.
+    fn php_for(&self, r: &ServerRecord) -> Result<PathBuf, ApiError> {
+        if let Some(j) = &self.o.java_override {
+            return Ok(j.clone());
+        }
+        if let Some(m) = phpmgr::missing_runtime(self.dirs.os) {
+            return Err(internal(m));
+        }
+        let http = self.o.http.as_ref();
+        let known = |k: &str| r.extra.get(k).and_then(Value::as_str).map(str::to_string);
+        let release = match (known("build"), known("phpVersion")) {
+            (Some(build), Some(php)) => Release {
+                build,
+                php,
+                mc: r.mc_version.clone(),
+            },
+            _ => pocketmine::resolve(&HttpFetch(http)).map_err(internal)?,
+        };
+        let token = format!("start-{}", r.id);
+        let _one = lock(&self.java_lock);
+        phpmgr::ensure(&self.dirs.tools.join("php"), self.dirs.os, &release, http, &|l, p| {
+            self.progress(&token, l, p)
+        })
+        .map_err(internal)
     }
 
     pub(crate) fn start(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
@@ -813,6 +845,16 @@ impl Servers {
         self.ports_free(&rec)?;
         let dir = self.server_dir(id);
         let spec = match &rec.launch {
+            Launch::Exe { .. } if rec.loader == "pocketmine" => {
+                let php = self.php_for(&rec)?;
+                LaunchSpec {
+                    args: phpmgr::args(&php),
+                    command: php,
+                    cwd: dir.clone(),
+                    env: vec![],
+                    priority: priority(&rec),
+                }
+            }
             Launch::Exe { exe } => LaunchSpec {
                 command: self.native_program(&rec, &dir, exe)?,
                 args: vec![],
@@ -1048,6 +1090,11 @@ impl Servers {
         let t = fs::read_to_string(self.props_path(id)?).unwrap_or_default();
         let mut all = properties::parse(&t);
         all.retain(|k, _| !is_rcon_key(k));
+        if self.record(id)?.loader == "pocketmine" {
+            if let Some(d) = all.get_mut("difficulty") {
+                *d = properties::pocketmine_difficulty(d, false);
+            }
+        }
         serde_json::to_value(all).map_err(internal)
     }
 
@@ -1060,11 +1107,16 @@ impl Servers {
             .get("values")
             .and_then(Value::as_object)
             .ok_or_else(|| bad("Erwartet Werte."))?;
-        let kv: Vec<(String, String)> = vals
+        let mut kv: Vec<(String, String)> = vals
             .iter()
             .filter(|(k, _)| !is_rcon_key(k))
             .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string)))
             .collect();
+        if self.record(id)?.loader == "pocketmine" {
+            for (_, v) in kv.iter_mut().filter(|(k, _)| k == "difficulty") {
+                *v = properties::pocketmine_difficulty(v, true);
+            }
+        }
         let path = self.props_path(id)?;
         // Erst alles prüfen, dann schreiben.
         let port = match kv.iter().find(|(k, _)| k == "server-port") {

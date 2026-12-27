@@ -61,10 +61,23 @@ pub(crate) fn kill(pid: u32) {
 /// Lädt ein Programm aus der neuesten Veröffentlichung auf GitHub. `names`: erlaubte Dateinamen, der erste gewinnt.
 /// Ohne passende Prüfsumme wird nichts ausgeführt.
 pub(crate) fn fetch_release(http: &dyn Http, repo: &str, names: &[&str], dest: &Path, what: &str) -> Result<(), String> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    fetch_asset(http, repo, "latest", &|n| names.iter().position(|x| *x == n), dest, what)
+}
+
+/// Wie [`fetch_release`] für eine bestimmte Veröffentlichung. `rank` bewertet die Dateinamen; die kleinste Zahl gewinnt.
+pub(crate) fn fetch_asset(
+    http: &dyn Http,
+    repo: &str,
+    release: &str,
+    rank: &dyn Fn(&str) -> Option<usize>,
+    dest: &Path,
+    what: &str,
+) -> Result<(), String> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/{release}");
     let rel = json_request(http, "GitHub", "GET", &url, &[], None)?;
     let assets = rel["assets"].as_array().cloned().unwrap_or_default();
-    let hit = names.iter().find_map(|n| assets.iter().find(|a| a["name"] == *n));
+    let ranked = assets.iter().filter_map(|a| Some((rank(a["name"].as_str()?)?, a)));
+    let hit = ranked.min_by_key(|(r, _)| *r).map(|(_, a)| a);
     let a = hit.ok_or_else(|| format!("Für dieses System wurde kein Programm „{what}“ gefunden."))?;
     let sum = a["digest"]
         .as_str()

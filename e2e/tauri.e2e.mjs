@@ -27,6 +27,8 @@ const S = (p) => `/session/${sid}${p}`
 const find = (xpath) => wd('POST', S('/element'), { using: 'xpath', value: xpath }).then((e) => Object.values(e)[0])
 const tryFind = async (xpath, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { try { return await find(xpath) } catch { await sleep(200) } } return null }
 const click = (id) => wd('POST', S(`/element/${id}/click`), {})
+// Findet und klickt neu, falls die Oberfläche den Knopf dazwischen neu gezeichnet hat.
+const clickOn = async (xpath, ms) => { for (let i = 0; ; i++) { try { return await click(await tryFind(xpath, ms)) } catch (e) { if (i > 4 || !/stale/.test(e.message)) throw e } } }
 const text = (id) => wd('GET', S(`/element/${id}/text`))
 const script = (js, args = []) => wd('POST', S('/execute/sync'), { script: js, args })
 function check(name, ok, extra = '') { console.log(`${ok ? 'OK  ' : 'FEHLER'} ${name}${extra ? ' – ' + extra : ''}`); if (!ok) failed++ }
@@ -50,7 +52,7 @@ try {
   const card = (x) => tryFind(`//button[@data-os='${x}']`)
   check('dieses System ist vorausgewählt', !!(await tryFind(`//button[@data-os='${OWN}' and @aria-checked='true']`)))
   await click(await card(OTHER))
-  await click(await tryFind("//button[contains(.,'Los geht')]"))
+  await clickOn("//button[contains(.,'Los geht')]")
   check('falsches System wird erklärt', !!(await tryFind("//*[@data-os-mismatch]")))
   if (process.env.TRM_SHOT) { await sleep(400); const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-auswahl.png'), Buffer.from(b64, 'base64')) }
   await click(await card(OWN))
@@ -110,10 +112,10 @@ try {
   check('Systemwahl gemerkt', sys.choice === OWN && sys.shared === null, JSON.stringify(sys.choice))
   // Bereich „System & Dual-Boot“ in den Einstellungen.
   await script("window.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true}))")
-  await click(await tryFind("//button[@data-section='system']"))
+  await clickOn("//button[@data-section='system']")
   check('Einstellungen: System & Dual-Boot', !!(await tryFind("//*[@data-dual='off']")) && !!(await tryFind("//*[@data-import]")))
   if (process.env.TRM_SHOT) { await sleep(800); const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-system.png'), Buffer.from(b64, 'base64')) }
-  await click(await tryFind("//nav//button[contains(.,'Dashboard')]"))
+  await clickOn("//nav//button[contains(.,'Dashboard')]")
 
   // Zweites Fenster auf demselben Datenordner: muss sich mit einer verständlichen Meldung beenden (leerer PATH: kein Hinweisfenster).
   const second = await new Promise((done) => {
@@ -144,27 +146,27 @@ try {
     }).then((r) => { if (r.error) throw new Error(`${command}: ${JSON.stringify(r.error)}`); return r.ok })
     const button = (label) => `//div[@role='dialog']//button[normalize-space()='${label}' and not(@disabled)]`
     await wd('POST', S('/timeouts'), { script: 120000 })
-    await click(await tryFind("//button[contains(.,'New server') or contains(.,'Create server') or contains(.,'Create your first')]"))
-    await click(await tryFind("//button[@role='radio'][.//div[normalize-space()='Vanilla']]"))
-    await click(await tryFind(button('Next')))
+    await clickOn("//button[contains(.,'New server') or contains(.,'Create server') or contains(.,'Create your first')]")
+    await clickOn("//button[@role='radio'][.//div[normalize-space()='Vanilla']]")
+    await clickOn(button('Next'))
     const firstVersion = await tryFind("//div[@role='dialog']//button[@aria-pressed='true' and contains(@class,'font-mono')]", 20000)
     // Während der Einblendung ist der Text für WebDriver noch unsichtbar und damit leer.
     let version = ''
     for (let i = 0; firstVersion && !version && i < 50; i++) { version = await text(firstVersion); if (!version) await sleep(200) }
     check('Versionsliste von Mojang geladen', /^\d+\.\d+/.test(version), version)
-    await click(await tryFind(button('Next')))
+    await clickOn(button('Next'))
     const name = await tryFind("//div[@role='dialog']//input[@maxlength='40']")
     await wd('POST', S(`/element/${name}/value`), { text: 'E2E' })
-    for (let i = 0; i < 3; i++) { await click(await tryFind(button('Next'))); await sleep(500) }
+    for (let i = 0; i < 3; i++) { await clickOn(button('Next')); await sleep(500) }
     check('ohne EULA-Häkchen bleibt „Erstellen“ gesperrt', !(await tryFind(button('Create server'), 500)))
-    await click(await tryFind("//button[@role='checkbox']"))
-    await click(await tryFind(button('Create server')))
+    await clickOn("//button[@role='checkbox']")
+    await clickOn(button('Create server'))
     const start = await tryFind("//button[@aria-label='Start']", 180000)
     if (!start) console.log(await script('return document.querySelector("[role=alert]")?.innerText ?? document.body.innerText'))
     check('Server erstellt, Server-Seite offen', !!start)
     const [srv] = await invoke('servers.list')
     await invoke('servers.update', { id: srv.id, patch: { ramMb: 1024 } })
-    await click(start)
+    await clickOn("//button[@aria-label='Start']")
     let st = ''
     for (let i = 0; i < 360 && !['running', 'crashed'].includes(st); i++) { await sleep(500); st = (await invoke('servers.list'))[0].status }
     check('echter Minecraft-Server läuft', st === 'running', st)
