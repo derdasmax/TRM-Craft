@@ -3,6 +3,8 @@
 use crate::{Fetch, LoaderError};
 use serde::Deserialize;
 
+/// Beschreibung der neuesten Veröffentlichung; dieselben Felder liefert auch der Update-Server des Projekts.
+pub const INFO_URL: &str = "https://github.com/pmmp/PocketMine-MP/releases/latest/download/build_info.json";
 pub const UPDATE_URL: &str = "https://update.pmmp.io/api?channel=stable";
 pub const FILE: &str = "PocketMine-MP.phar";
 pub const REPO: &str = "pmmp/PocketMine-MP";
@@ -27,8 +29,11 @@ fn version_ok(v: &str) -> bool {
 
 /// Die aktuelle stabile Version. Ältere passen nicht mehr zu den Bedrock-Clients, die sich selbst aktualisieren.
 pub fn resolve(f: &dyn Fetch) -> Result<Release, LoaderError> {
-    let t = f.get(UPDATE_URL).map_err(|_| LoaderError::Unreachable(NAME))?;
-    let r: Release = serde_json::from_str(&t).map_err(|_| LoaderError::BadResponse(NAME))?;
+    let read = |url: &str| -> Result<Release, LoaderError> {
+        let t = f.get(url).map_err(|_| LoaderError::Unreachable(NAME))?;
+        serde_json::from_str(&t).map_err(|_| LoaderError::BadResponse(NAME))
+    };
+    let r = read(INFO_URL).or_else(|_| read(UPDATE_URL))?;
     // Die Angaben landen in Adressen und Ordnernamen.
     [&r.build, &r.mc, &r.php]
         .iter()
@@ -69,6 +74,7 @@ mod tests {
         let r = resolve(&Map::new(&[(UPDATE_URL, ok)])).unwrap();
         assert_eq!((r.build.as_str(), r.mc.as_str()), ("5.21.0", "1.21.40"));
         assert_eq!(php_tag(&r), "pm5-php-8.2-latest");
+        assert_eq!(resolve(&Map::new(&[(INFO_URL, ok)])).unwrap(), r);
         let evil = ok.replace("5.21.0", "../x");
         assert!(resolve(&Map::new(&[(UPDATE_URL, &evil)])).is_err());
         assert!(resolve(&Map::new(&[])).is_err());

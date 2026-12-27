@@ -203,6 +203,25 @@ fn every_loader_with_real_downloads() {
             Ok(v) => println!("OK     {} {v} ({} s)", i.id, start.elapsed().as_secs()),
             Err(e) => {
                 println!("FEHLER {}: {e}", i.id);
+                if i.id == "pocketmine" {
+                    use trm_loaders::pocketmine::{php_tag, resolve, INFO_URL, PHP_REPO, REPO, UPDATE_URL};
+                    let api = |r: &str, t: &str| format!("https://api.github.com/repos/{r}/releases/{t}");
+                    let tag = resolve(&trm_app::http::HttpFetch(&UreqHttp))
+                        .map(|r| php_tag(&r))
+                        .unwrap_or_default();
+                    for u in [
+                        INFO_URL.to_string(),
+                        UPDATE_URL.to_string(),
+                        api(REPO, "latest"),
+                        api(PHP_REPO, &format!("tags/{tag}")),
+                        api(PHP_REPO, ""),
+                    ] {
+                        use trm_app::http::Http;
+                        let t = UreqHttp.get_text(&u).unwrap_or_else(|e| format!("Fehler: {e}"));
+                        let names: Vec<&str> = t.split("\"name\":").skip(1).filter_map(|x| x.split('"').nth(1)).take(40).collect();
+                        println!("  {u}: {} {names:?}", t.chars().take(400).collect::<String>());
+                    }
+                }
                 bad.push(i.id);
             }
         }
