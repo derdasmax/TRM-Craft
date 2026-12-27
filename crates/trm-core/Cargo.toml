@@ -9,6 +9,15 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 regex.workspace = true
+tokio.workspace = true
+trm-platform = { path = "../trm-platform" }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[[bin]]
+name = "fake-mc"
+path = "src/bin/fake_mc.rs"
 
 [dev-dependencies]
 tempfile.workspace = true

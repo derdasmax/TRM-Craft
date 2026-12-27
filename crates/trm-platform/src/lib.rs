@@ -4,10 +4,12 @@
 mod dirs;
 mod distro;
 mod lock;
+mod proc;
 
 pub use dirs::{AppDirs, DirsInput};
 pub use distro::{parse_os_release, Distro, DistroKind};
 pub use lock::{DataLock, LockError, LockInfo};
+pub use proc::kill_process_tree;
 
 use serde::{Deserialize, Serialize};
 
