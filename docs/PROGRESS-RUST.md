@@ -2,7 +2,7 @@
 
 Legende: **[x]** gebaut, getestet **auf beiden Systemen** (Linux lokal, Windows in der CI) · **[~]** gebaut und auf Linux getestet, Windows-Lauf der CI steht noch aus · **[ ]** offen
 
-## Ehrlicher Stand (27.12.2026)
+## Ehrlicher Stand (27.12.2026): CI grün auf Windows, Ubuntu und Debian 13
 
 Der Umbau ist ein Projekt von mehreren Wochen. In dieser Sitzung ist das **Fundament** entstanden: ein Cargo-Workspace mit den Crates, die die
 Plattformunterschiede, die Datenübernahme, den Fernzugriff-Vertrag und den Error-Assistenten tragen, jeweils mit Tests. Die Electron-App bleibt bis
@@ -24,11 +24,11 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [x] Bekannte Fehler der alten Version, die nicht wiederkehren dürfen: schwarzer Bildschirm nach „Speichern“, Spieler nicht erkannt, leere Seiten, nicht klickbare Menüs, Java-Installation, `window.prompt` (gibt es in Webviews nicht), Kopieren ohne Fokus. Jeder bekommt einen Test, sobald die Oberfläche in Rust läuft.
 
 ## 2. Architektur (Cargo-Workspace)
-- [~] `trm-platform`: Betriebssystem, WildOS-Erkennung (`/etc/os-release`), Speicherorte (Windows `%APPDATA%`/`%LOCALAPPDATA%`, Linux XDG), gemeinsamer Datenordner mit Programmen pro System, Sperre gegen gleichzeitige Nutzung (Dual-Boot) mit Lebenszeichen
-- [~] `trm-errors`: Error-Assistent: 94 Fehler aus der bestehenden Datenbank, Erkennung, Parameter, deutsche Texte; jede Datenbankzeile wird mit ihrer Beispielzeile getestet
-- [~] `trm-core`: Log-Auswertung (Join/Leave/Start für Vanilla, Paper, Fabric, Forge, BungeeCord/Velocity, Bedrock, Floodgate-Namen, `list`-Antworten), Server-Datensätze (`servers.json`, verlustfrei), Datenübernahme mit Backup und Bericht
-- [~] `trm-java`: Java-Version aus dem Mojang-Manifest, eingebaute Tabelle ohne Netz, Adoptium-Pakete je System, Prüfsumme, sicheres Entpacken
-- [~] `trm-remote`: Fehlercodes und Protokollversion exakt wie `docs/remote-api.md`, Rollen, Sperrliste der lokalen Befehle, Prüfung der Argumente
+- [x] `trm-platform`: Betriebssystem, WildOS-Erkennung (`/etc/os-release`), Speicherorte (Windows `%APPDATA%`/`%LOCALAPPDATA%`, Linux XDG), gemeinsamer Datenordner mit Programmen pro System, Sperre gegen gleichzeitige Nutzung (Dual-Boot) mit Lebenszeichen
+- [x] `trm-errors`: Error-Assistent: 94 Fehler aus der bestehenden Datenbank, Erkennung, Parameter, deutsche Texte; jede Datenbankzeile wird mit ihrer Beispielzeile getestet
+- [x] `trm-core`: Log-Auswertung (Join/Leave/Start für Vanilla, Paper, Fabric, Forge, BungeeCord/Velocity, Bedrock, Floodgate-Namen, `list`-Antworten), Server-Datensätze (`servers.json`, verlustfrei), Datenübernahme mit Backup und Bericht
+- [x] `trm-java`: Java-Version aus dem Mojang-Manifest, eingebaute Tabelle ohne Netz, Adoptium-Pakete je System, Prüfsumme, sicheres Entpacken
+- [x] `trm-remote`: Fehlercodes und Protokollversion exakt wie `docs/remote-api.md`, Rollen, Sperrliste der lokalen Befehle, Prüfung der Argumente
 - [ ] `trm-loaders`, `trm-mods`, `trm-net`, `trm-sftp`, `trm-map`
 - [ ] Prozess-Manager (tokio): Start, Stopp, Kill, Prozessgruppen (Linux) und Job-Objects (Windows), Crash-Erkennung, RCON, Server-List-Ping
 - [ ] Tauri-2-Anwendung: Befehle und Ereignisse, Oberfläche (Design v2) an Tauri anschließen, kein Electron
@@ -36,9 +36,9 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [ ] SQLite, `tracing`-Protokolle, Schlüsselbund (Credential Manager / Secret Service)
 
 ## 3. Auswahl Windows oder Linux – WildOS, Dual-Boot
-- [~] Logik: System erkennen, Wahl prüfen, verständliche Meldung bei falscher Wahl mit Link (`check_choice`)
+- [x] Logik: System erkennen, Wahl prüfen, verständliche Meldung bei falscher Wahl mit Link (`check_choice`)
 - [ ] Ersteinrichtungs-Assistent mit den zwei Karten (braucht die Oberfläche)
-- [~] Gemeinsamer Datenordner mit Programmen pro System und Sperre (Logik getestet)
+- [x] Gemeinsamer Datenordner mit Programmen pro System und Sperre (Logik getestet, CI grün auf Windows, Ubuntu, Debian 13)
 - [ ] Partitionen finden, Schnellstart-Prüfung unter Windows, Einbinden unter Linux (`pkexec`, fstab/systemd-Mount)
 - [ ] Einstellungen und Kopplungen zwischen den Systemen synchron halten, Geheimnisse je System im eigenen Schlüsselbund
 
@@ -64,15 +64,14 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [ ] Brücken-Update der Electron-Version (lädt die Rust-Version, übernimmt Daten, entfernt die alte)
 
 ## 7. Datenübernahme
-- [~] Erkennen alter Daten, Sicherung der Metadaten, Import ohne Überschreiben, Verknüpfungen nie folgen, Bericht (getestet)
+- [x] Erkennen alter Daten, Sicherung der Metadaten, Import ohne Überschreiben, Verknüpfungen nie folgen, Bericht (getestet, CI grün)
 - [ ] Anbindung an die Oberfläche („Übernahme-Bericht“), Übernahme von Kopplungen, SFTP-Benutzern und playit-Verbindung (Format dieser Dateien wird beim Portieren der jeweiligen Funktion geprüft)
 
 ## 8. Leistung (noch nicht messbar, es gibt noch keine App)
 - [ ] Startzeit < 1,5 s, RAM-Vergleich mit Electron, UI-CPU im Leerlauf < 3 %
 
 ## 9. Tests und Nachweis
-- [~] 63 Rust-Tests (platform 9, errors 9, core 17, java 11, remote 9 plus Doku-Abgleiche), `cargo fmt`, `cargo clippy -D warnings` sauber (Linux)
-- [~] CI: `.github/workflows/rust.yml` baut und testet auf Ubuntu, Windows und im Debian-13-Container
+- [x] 63 Rust-Tests (platform 9, errors 9, core 17, java 11, remote 9 plus Doku-Abgleiche), `cargo fmt`, `cargo clippy -D warnings`: grün auf Ubuntu, Windows und im Debian-13-Container (CI-Lauf auf Commit des Branches `claude/rust-rewrite`)
 - [ ] Oberflächen-Tests, Ende-zu-Ende-Tests, Dual-Boot-Test, Kompatibilitätstest gegen die TRM-Seite
 
 ## Braucht Max
