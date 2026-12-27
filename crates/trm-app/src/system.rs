@@ -64,6 +64,7 @@ impl App {
     /// Nach jeder Änderung: Oberfläche und alle Dienste erfahren davon.
     pub(crate) fn settings_changed(&self, new: Value) -> Value {
         self.servers.emit("settings.changed", new.clone());
+        self.sync_playit();
         new
     }
 

@@ -22,6 +22,8 @@ export interface UpnpStatus {
 export interface FirewallStatus {
   supported: boolean
   rules: { port: number; protocol: 'TCP' | 'UDP'; present: boolean }[]
+  /** Hinweis, wenn TRM-Craft die Firewall nicht selbst ändern kann oder keine aktiv ist (nur Rust-Version). */
+  note?: string
 }
 
 export interface CloudflareStatus {

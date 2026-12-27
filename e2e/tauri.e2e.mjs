@@ -68,8 +68,8 @@ try {
   check('Dashboard sichtbar', !!dash)
 
   // 5. Unbekannte Befehle liefern einen deutlichen Fehler statt erfundener Daten.
-  const err = await script('return window.__TAURI__.core.invoke("trm_invoke",{command:"bench.run",args:null}).then(()=>"ok",(e)=>JSON.stringify(e))')
-  check('nicht umgesetzter Befehl meldet ehrlich', /noch nicht umgesetzt/.test(err), err)
+  const err = await script('return window.__TAURI__.core.invoke("trm_invoke",{command:"gibt.es.nicht",args:null}).then(()=>"ok",(e)=>JSON.stringify(e))')
+  check('unbekannter Befehl meldet einen Fehler', /Unbekannter Befehl/.test(err), err)
 
   // Zweites Fenster auf demselben Datenordner: muss sich mit einer verständlichen Meldung beenden (leerer PATH: kein Hinweisfenster).
   const second = await new Promise((done) => {

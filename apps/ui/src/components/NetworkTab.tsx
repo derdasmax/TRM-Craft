@@ -139,7 +139,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
       </Card>
 
       <Card icon={ShieldCheck} title={t('net.fw')}>
-        {fw && !fw.supported ? <p className="text-[13px] text-muted">{t('net.fw.unsupported')}</p> : <>
+        {fw && !fw.supported ? <p className="text-[13px] text-muted">{fw.note ?? t('net.fw.unsupported')}</p> : <>
           <ul className="mb-3 space-y-1 font-mono text-[12.5px]">{fw?.rules.map((r) => <li key={`${r.protocol}${r.port}`} className="flex justify-between"><span>{r.protocol} {r.port}</span><span className={r.present ? 'text-accent' : 'text-warn'}>{r.present ? t('net.fw.present') : t('net.fw.missing')}</span></li>)}</ul>
           <div className="flex flex-wrap gap-2"><Button disabled={!!busy} onClick={() => run('fa', () => invoke('net.firewall.add', server.id), t('net.fw.done'))}>{t('net.fw.add')}</Button><Button variant="ghost" disabled={!!busy} onClick={() => run('fr', () => invoke('net.firewall.remove', server.id), t('net.fw.done'))}>{t('net.fw.remove')}</Button></div>
           <p className="mt-2 text-[12px] text-muted">{t('net.fw.admin')}</p></>}

@@ -16,6 +16,20 @@ fn put(p: impl AsRef<Path>, text: &str) {
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let has = |x: &str| a.iter().any(|v| v == x);
+    // Ersatz für die Agenten von playit und Cloudflare.
+    if has("--agent") {
+        println!("\u{1b}[32mVisit https://playit.gg/claim/abc123\u{1b}[0m");
+        println!("Token {}", std::env::var("TUNNEL_TOKEN").unwrap_or_default());
+        while !Path::new("weiter").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        println!("Registered tunnel connection, agent connected");
+        while !Path::new("ende").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let _ = fs::remove_file("ende");
+        std::process::exit(3);
+    }
     if has("--installServer") {
         // Der Inhalt der nachgeahmten Installer-Datei nennt den Ordner, in den das echte Programm installiert.
         let target = fs::read_to_string(&a[1]).unwrap();

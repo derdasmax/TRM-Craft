@@ -122,6 +122,7 @@ fn main() {
     let with = Services {
         host: Arc::new(desktop::Desktop),
         vault: Arc::new(SystemVault::new(dirs.config.join("secrets.json"))),
+        sys: std::sync::Arc::new(trm_app::sys::RealSys),
     };
     let app = match App::new(dirs, env!("CARGO_PKG_VERSION"), !cfg!(debug_assertions), options(), with) {
         Ok(a) => a,

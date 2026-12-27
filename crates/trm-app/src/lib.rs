@@ -16,6 +16,7 @@ pub mod live;
 mod modpack;
 mod mods;
 mod modsources;
+pub mod net;
 pub mod notify;
 mod ops;
 pub mod paths;
@@ -27,6 +28,7 @@ pub mod security;
 pub mod servers;
 pub mod settings;
 mod storage;
+pub mod sys;
 pub mod system;
 pub mod trash;
 pub mod vault;
@@ -76,6 +78,7 @@ fn remove_stale(path: &Path) -> Result<(), ApiError> {
 pub struct Services {
     pub host: Arc<dyn host::Host>,
     pub vault: Arc<dyn vault::Vault>,
+    pub sys: Arc<dyn sys::Sys>,
 }
 
 pub struct App {
@@ -85,6 +88,8 @@ pub struct App {
     pub packaged: bool,
     pub(crate) host: Arc<dyn host::Host>,
     pub(crate) vault: Arc<dyn vault::Vault>,
+    pub(crate) sys: Arc<dyn sys::Sys>,
+    pub(crate) net: net::Net,
     pub(crate) settings: Mutex<SettingsStore>,
     pub servers: Arc<servers::Servers>,
     lock: Mutex<Option<DataLock>>,
@@ -118,6 +123,7 @@ impl App {
                 a.on_event(name, &payload);
             }
         });
+        let net = net::Net::new(&dirs, &opts, &with);
         let servers = Arc::new(servers::Servers::new(dirs.clone(), opts)?);
         let (tx, rx) = mpsc::channel();
         let app = Arc::new_cyclic(|me| App {
@@ -127,6 +133,8 @@ impl App {
             packaged,
             host: with.host,
             vault: with.vault,
+            sys: with.sys,
+            net,
             settings: Mutex::new(settings),
             servers,
             lock: Mutex::new(Some(guard)),
@@ -183,7 +191,14 @@ impl App {
                 servers::lock(&self.snaps).remove(&id);
                 servers::lock(&self.doctors).remove(&id);
                 let _ = self.vault.delete(&format!("discord:{id}"));
+                let me = self.me.clone();
+                self.servers.o.rt.spawn_blocking(move || {
+                    if let Some(a) = me.upgrade() {
+                        a.net_forget(&id);
+                    }
+                });
             }
+            "net.tunnel" => self.tunnel_changed(),
             _ => {}
         }
     }
@@ -191,6 +206,7 @@ impl App {
     /// Hintergrundarbeit: Spieler abgleichen, Autostart, Lebenszeichen der Datensperre, Aufräumen.
     pub fn start_background(self: &Arc<Self>, rt: &tokio::runtime::Handle) -> Result<(), ApiError> {
         self.servers.start_monitoring();
+        self.net_start();
         let me = self.me.clone();
         rt.spawn(async move {
             loop {
@@ -224,6 +240,7 @@ impl App {
 
     /// Stoppt alle Server sauber und gibt den Datenordner frei. Mehrfacher Aufruf ist harmlos.
     pub fn shutdown(&self, resume: bool) {
+        self.net_stop();
         self.servers.shutdown(resume);
         if let Some(l) = servers::lock(&self.lock).take() {
             let _ = l.release();
@@ -254,6 +271,7 @@ impl App {
                 .or_else(|| self.security_cmd(c, a))
                 .or_else(|| self.storage_cmd(c, a))
                 .or_else(|| self.problems_cmd(c, a))
+                .or_else(|| self.net_cmd(c, a))
                 .or_else(|| vault::command(self.vault.as_ref(), c, a))
                 .or_else(|| self.system_cmd(c, a))
                 .or_else(|| self.servers.handle(c, a.clone())),
@@ -327,6 +345,7 @@ mod tests {
             Services {
                 host: Arc::new(host::QuietHost::default()),
                 vault: Arc::new(vault::MemVault::default()),
+                sys: Arc::new(sys::testing::MockSys::default()),
             },
         )
         .unwrap()
@@ -344,7 +363,7 @@ mod tests {
         assert_eq!(i["name"], "TRM-Craft");
         assert_eq!(i["platform"], "linux");
         assert_eq!(a.handle("gibt.es.nicht", Value::Null).unwrap_err().code, ErrorCode::UnknownCommand);
-        let e = a.handle("net.ddns.run", Value::Null).unwrap_err();
+        let e = a.handle("remote.status", Value::Null).unwrap_err();
         assert_eq!(e.code, ErrorCode::Internal);
         assert!(e.error.contains("noch nicht umgesetzt"));
     }

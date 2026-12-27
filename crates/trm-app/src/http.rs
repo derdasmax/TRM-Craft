@@ -15,6 +15,16 @@ pub trait Http: Send + Sync {
     fn request(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String>;
     /// Lädt nach `dest` (erst in eine `.part`-Datei, dann umbenennen). `progress(gelesen, gesamt)`.
     fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
+    /// Anfrage an ein Gerät im Heimnetz (Router). Andere Adressen sind verboten, Weiterleitungen werden nicht befolgt.
+    fn lan(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String>;
+}
+
+/// Router nennen Adressen in ihren Antworten. Wir folgen nur unverschlüsselten Adressen im Heimnetz (Schutz vor untergeschobenen Zielen).
+pub fn lan_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let ip = host.rsplit_once(':').map_or(host, |(h, _)| h);
+    ip.parse().is_ok_and(crate::sys::is_lan)
 }
 
 pub struct UreqHttp;
@@ -47,6 +57,41 @@ fn part_of(dest: &Path) -> std::path::PathBuf {
     dest.with_file_name(n)
 }
 
+fn send(
+    agent: &ureq::Agent,
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+    limit: Duration,
+) -> Result<(u16, String), String> {
+    let mut b = ureq::http::Request::builder().method(method).uri(url);
+    for (k, v) in headers {
+        b = b.header(*k, *v);
+    }
+    let read = |r: Result<ureq::http::Response<ureq::Body>, ureq::Error>| -> Result<(u16, String), String> {
+        let mut r = r.map_err(|e| e.to_string())?;
+        let code = r.status().as_u16();
+        let text = r.body_mut().with_config().limit(32 * 1024 * 1024).read_to_string();
+        text.map(|t| (code, t)).map_err(|e| e.to_string())
+    };
+    macro_rules! go {
+        ($body:expr) => {{
+            let r = b.body($body).map_err(|e| e.to_string())?;
+            let r = agent
+                .configure_request(r)
+                .http_status_as_error(false)
+                .timeout_global(Some(limit))
+                .build();
+            read(agent.run(r))
+        }};
+    }
+    match body {
+        Some(t) => go!(t.to_string()),
+        None => go!(()),
+    }
+}
+
 impl Http for UreqHttp {
     fn get_text(&self, url: &str) -> Result<String, String> {
         if !allowed(url) {
@@ -64,32 +109,16 @@ impl Http for UreqHttp {
         if !allowed(url) {
             return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
         }
-        let mut b = ureq::http::Request::builder().method(method).uri(url);
-        for (k, v) in headers {
-            b = b.header(*k, *v);
+        send(&agent(url), method, url, headers, body, Duration::from_secs(60))
+    }
+
+    fn lan(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
+        if !lan_url(url) {
+            return Err("Die Adresse des Routers liegt nicht im lokalen Netz.".into());
         }
-        let run = |r: Result<ureq::http::Response<ureq::Body>, ureq::Error>| -> Result<(u16, String), String> {
-            let mut r = r.map_err(|e| e.to_string())?;
-            let code = r.status().as_u16();
-            let text = r.body_mut().with_config().limit(32 * 1024 * 1024).read_to_string();
-            text.map(|t| (code, t)).map_err(|e| e.to_string())
-        };
-        let a = agent(url);
-        macro_rules! send {
-            ($body:expr) => {{
-                let r = b.body($body).map_err(|e| e.to_string())?;
-                let r = a
-                    .configure_request(r)
-                    .http_status_as_error(false)
-                    .timeout_global(Some(Duration::from_secs(60)))
-                    .build();
-                run(a.run(r))
-            }};
-        }
-        match body {
-            Some(t) => send!(t.to_string()),
-            None => send!(()),
-        }
+        // Ohne Proxy: Der Router steht im Heimnetz.
+        let a = ureq::Agent::config_builder().max_redirects(0).proxy(None).build().into();
+        send(&a, method, url, headers, body, Duration::from_secs(5))
     }
 
     fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
@@ -239,6 +268,8 @@ pub mod testing {
     pub struct MockHttp {
         pub texts: BTreeMap<String, String>,
         pub files: BTreeMap<String, Vec<u8>>,
+        /// Antworten der Reihe nach (vor `texts`): „METHODE Adresse“ → (Status, Text). Die letzte bleibt stehen.
+        pub queue: Mutex<BTreeMap<String, Vec<(u16, String)>>>,
         pub log: std::sync::Arc<Mutex<Vec<String>>>,
     }
     impl Http for MockHttp {
@@ -256,8 +287,15 @@ pub mod testing {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(format!("{key} {}", body.unwrap_or("")));
+            let mut q = self.queue.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(v) = q.get_mut(&key).filter(|v| !v.is_empty()) {
+                return Ok(if v.len() > 1 { v.remove(0) } else { v[0].clone() });
+            }
             let hit = self.texts.get(&key).or_else(|| self.texts.get(url).filter(|_| method == "GET"));
             Ok(hit.map_or_else(|| (404, String::new()), |t| (200, t.clone())))
+        }
+        fn lan(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
+            self.request(method, url, headers, body)
         }
         fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
             self.log
@@ -299,6 +337,23 @@ mod tests {
             .download("http://example.com/x", &d.path().join("x"), &mut |_, _| {})
             .is_err());
         assert!(UreqHttp.get_text("file:///etc/passwd").is_err());
+    }
+
+    #[test]
+    fn lan_requests_stay_at_home() {
+        for ok in ["http://192.168.1.1:49000/d.xml", "http://10.0.0.1/x", "http://172.16.0.1"] {
+            assert!(lan_url(ok), "{ok}");
+        }
+        for no in [
+            "https://192.168.1.1/x",
+            "http://8.8.8.8/x",
+            "http://127.0.0.1/x",
+            "http://192.168.1.1.beispiel.de/x",
+            "http://192.168.1.1@beispiel.de/x",
+        ] {
+            assert!(!lan_url(no), "{no}");
+            assert!(UreqHttp.lan("GET", no, &[], None).is_err());
+        }
     }
 
     fn serve_once(body: Vec<u8>, lie_about_length: bool) -> String {

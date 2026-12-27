@@ -25,6 +25,7 @@ base64.workspace = true
 getrandom.workspace = true
 aho-corasick.workspace = true
 fs4.workspace = true
+if-addrs.workspace = true
 keyring.workspace = true
 trm-errors = { path = "../trm-errors" }
 zip.workspace = true

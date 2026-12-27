@@ -229,7 +229,10 @@ fn problems_are_found_explained_and_fixed() {
     until("Speicherfehler erkannt", || list().iter().any(|p| p["defId"] == "java-oom-heap"));
     let p = list().into_iter().find(|p| p["defId"] == "java-oom-heap").unwrap();
     assert!(p["status"] == "open" && p["firstSeen"].is_u64() && p["steps"].as_array().is_some_and(|s| !s.is_empty()));
-    assert_eq!(call(&e, "problems.counts", Value::Null)[&id], json!(list().len()));
+    // Weitere Zeilen des Absturzes können noch Probleme ergänzen.
+    until("Zähler stimmt", || {
+        call(&e, "problems.counts", Value::Null)[&id] == json!(list().len())
+    });
     assert_eq!(call(&e, "health.all", Value::Null)[&id]["level"], "red");
     let r = call(&e, "problems.fix", json!({"serverId":id,"key":p["key"]}));
     assert_eq!(r["ok"], true, "{r}");

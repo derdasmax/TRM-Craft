@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use trm_app::host::QuietHost;
 use trm_app::http::testing::MockHttp;
 use trm_app::servers::Options;
+use trm_app::sys::testing::MockSys;
 use trm_app::vault::MemVault;
 use trm_app::{App, Services};
 use trm_platform::{AppDirs, DirsInput, Os};
@@ -68,10 +69,19 @@ pub fn services(host: &Arc<QuietHost>) -> Services {
     Services {
         host: host.clone(),
         vault: Arc::new(MemVault::default()),
+        sys: Arc::new(MockSys::default()),
     }
 }
 
+pub fn env_with(h: MockHttp, sys: Arc<MockSys>) -> Env {
+    build(h, sys)
+}
+
 pub fn env(h: MockHttp) -> Env {
+    build(h, Arc::default())
+}
+
+fn build(h: MockHttp, sys: Arc<MockSys>) -> Env {
     let serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -87,7 +97,7 @@ pub fn env(h: MockHttp) -> Env {
         "2.0.0-dev",
         false,
         options(&events, &rt, h),
-        services(&host),
+        Services { sys, ..services(&host) },
     )
     .unwrap();
     Env {
