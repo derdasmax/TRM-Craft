@@ -3,22 +3,24 @@
 //! Der Rest von TRM-Craft fragt nur hier nach und enthält kein verstreutes `cfg(windows)`.
 
 pub mod boot;
+pub mod desktop;
 pub mod dirs;
 mod distro;
 pub mod dualboot;
+pub mod files;
 pub mod firewall;
 mod lock;
 mod mounts;
 mod proc;
+mod secret;
 pub mod services;
 
 pub use dirs::{AppDirs, DirsInput};
 pub use distro::{parse_os_release, Distro, DistroKind};
 pub use lock::{DataLock, LockError, LockInfo};
 pub use mounts::noexec;
-#[cfg(unix)]
-pub use proc::set_nice;
-pub use proc::{kill_process_tree, output_within, quiet_command, user_ids};
+pub use proc::{background, kill_process_tree, output_within, quiet_command, set_nice, user_ids, Class};
+pub use secret::{dpapi, dpapi_protect};
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,9 @@ pub enum Os {
     Windows,
     Linux,
 }
+
+/// Läuft das Programm unter Windows? Für Stellen, an denen sich nur ein Name oder Text unterscheidet.
+pub const WINDOWS: bool = cfg!(windows);
 
 impl Os {
     /// Das System, auf dem das Programm gerade läuft.

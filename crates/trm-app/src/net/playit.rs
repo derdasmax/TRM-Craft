@@ -168,7 +168,7 @@ fn read_secret(file: &Path) -> Option<String> {
 }
 
 fn asset_names() -> &'static [&'static str] {
-    if cfg!(windows) {
+    if trm_platform::WINDOWS {
         // Ab playit 2.0 gibt es mehrere Programme. Nur dieses läuft ohne eigenen Dienst.
         &[
             "playit-windows-x86_64-signed.exe",

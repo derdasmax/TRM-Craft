@@ -20,7 +20,7 @@ use trm_app::http::UreqHttp;
 use trm_app::servers::Options;
 use trm_app::vault::SystemVault;
 use trm_app::{system, App, Services};
-use trm_platform::{AppDirs, DirsInput, Os};
+use trm_platform::{AppDirs, DirsInput, Os, WINDOWS};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
 fn internal(e: impl std::fmt::Display) -> ApiError {
@@ -118,28 +118,27 @@ pub(crate) fn options() -> Options {
 /// Fehler vor dem ersten Fenster: Wer die App über das Startmenü öffnet, sieht keine Konsole, also muss ein Hinweisfenster her.
 fn fail(text: &str) -> ! {
     eprintln!("TRM-Craft: {text}");
-    #[cfg(windows)]
-    rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Error)
-        .set_title("TRM-Craft")
-        .set_description(text)
-        .show();
-    // Unter Linux über die Bordmittel von KDE bzw. GNOME; fehlt beides, bleibt die Meldung in der Konsole.
-    #[cfg(not(windows))]
-    for (tool, args) in [
-        ("kdialog", ["--title", "TRM-Craft", "--error", text]),
-        ("zenity", ["--error", "--title=TRM-Craft", "--no-markup", "--text"]),
-    ] {
-        let mut c = std::process::Command::new(tool);
-        c.args(args);
-        if tool == "zenity" {
-            c.arg(text);
-        }
-        if c.status().is_ok() {
-            break;
-        }
+    if WINDOWS {
+        message(rfd::MessageLevel::Error, "TRM-Craft", text).show();
+    } else {
+        kde_or_gnome("TRM-Craft", "--error", text);
     }
     std::process::exit(1);
+}
+
+fn message(level: rfd::MessageLevel, title: &str, text: &str) -> rfd::MessageDialog {
+    rfd::MessageDialog::new().set_level(level).set_title(title).set_description(text)
+}
+
+/// Dialog über die Bordmittel von KDE bzw. GNOME. `None`: Beide fehlen.
+fn kde_or_gnome(title: &str, kind: &str, text: &str) -> Option<bool> {
+    let gnome = if kind == "--yesno" { "--question" } else { kind };
+    let tools: [(&str, &[&str]); 2] = [
+        ("kdialog", &["--title", title, kind, text]),
+        ("zenity", &[gnome, "--title", title, "--no-markup", "--text", text]),
+    ];
+    let run = |(tool, args): &(&str, &[&str])| std::process::Command::new(tool).args(*args).status().ok();
+    tools.iter().find_map(run).map(|s| s.success())
 }
 
 static CLOSING: AtomicBool = AtomicBool::new(false);
@@ -186,26 +185,12 @@ pub fn confirm_quit(running: usize) -> bool {
 
 /// Ja/Nein-Frage ohne eigenes Fenster. Ohne Dialogprogramm gilt „Ja“.
 fn ask(title: &str, text: &str) -> bool {
-    #[cfg(windows)]
-    return rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Info)
-        .set_title(title)
-        .set_description(text)
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
-        == rfd::MessageDialogResult::Yes;
-    #[cfg(not(windows))]
-    {
-        let ask: [(&str, &[&str]); 2] = [
-            ("kdialog", &["--title", title, "--yesno", text]),
-            ("zenity", &["--question", "--title", title, "--no-markup", "--text", text]),
-        ];
-        let answer = ask
-            .iter()
-            .find_map(|(tool, args)| std::process::Command::new(tool).args(*args).status().ok());
-        // Verloren geht bei keiner der Fragen etwas, die Server werden immer sauber gestoppt.
-        answer.is_none_or(|s| s.success())
+    if WINDOWS {
+        let m = message(rfd::MessageLevel::Info, title, text).set_buttons(rfd::MessageButtons::YesNo);
+        return m.show() == rfd::MessageDialogResult::Yes;
     }
+    // Verloren geht bei keiner der Fragen etwas, die Server werden immer sauber gestoppt.
+    kde_or_gnome(title, "--yesno", text).unwrap_or(true)
 }
 
 /// Einstellungen für den Webteil, die vor dem ersten Fenster feststehen müssen.
@@ -218,9 +203,9 @@ fn graphics(data: &std::path::Path) {
             std::env::set_var(k, v);
         }
     };
-    if cfg!(windows) && off {
+    if WINDOWS && off {
         set("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu");
-    } else if cfg!(not(windows)) {
+    } else if !WINDOWS {
         if off {
             set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
         }
@@ -257,7 +242,7 @@ fn setup(a: &tauri::App, dirs: AppDirs) -> Result<(), Box<dyn std::error::Error>
         Err(e) => fail(&e.error),
     };
     a.manage(app.clone());
-    app.adopt_secrets(&trm_app::legacy::dpapi);
+    app.adopt_secrets(&trm_platform::dpapi);
     if app.startup_guard() {
         app.shutdown(false);
         h.restart();

@@ -79,7 +79,7 @@ fn token_ok(t: &str) -> bool {
     (20..=4000).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=_-".contains(&b))
 }
 
-const ASSET: &str = if cfg!(windows) {
+const ASSET: &str = if trm_platform::WINDOWS {
     "cloudflared-windows-amd64.exe"
 } else if cfg!(target_arch = "aarch64") {
     "cloudflared-linux-arm64"
@@ -278,7 +278,7 @@ impl Runner {
             // Läuft der Tunnel schon als Kindprozess, würde er sich doppelt verbinden.
             self.stop();
         }
-        let c = if cfg!(windows) {
+        let c = if trm_platform::WINDOWS {
             // `Start-Process` trennt Argumente an Leerzeichen; Token und Befehle enthalten keine.
             elevate_windows(&exe, &args)
         } else {

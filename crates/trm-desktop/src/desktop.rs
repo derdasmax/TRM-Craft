@@ -30,15 +30,7 @@ impl Host for Desktop {
         let (title, body) = (title.to_string(), body.to_string());
         // Der Hinweisdienst des Systems kann hängen; das darf keinen Server aufhalten.
         std::thread::spawn(move || {
-            let mut n = notify_rust::Notification::new();
-            n.summary(&title).body(&body).appname("TRM-Craft");
-            #[cfg(target_os = "linux")]
-            n.icon("trm-craft").hint(notify_rust::Hint::DesktopEntry("trm-craft".into()));
-            #[cfg(windows)]
-            if !cfg!(debug_assertions) {
-                n.app_id("store.trmcoding.trmcraft");
-            }
-            if let Err(e) = n.show() {
+            if let Err(e) = trm_platform::desktop::notify(&title, &body, !cfg!(debug_assertions)) {
                 eprintln!("TRM-Craft: Hinweis nicht angezeigt: {e}");
             }
         });

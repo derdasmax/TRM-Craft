@@ -14,7 +14,7 @@ const UNIT: &str = "trm-craft.service";
 
 fn systemctl(args: &[&str]) -> bool {
     let r = Command::new("systemctl").arg("--user").args(args).output();
-    cfg!(target_os = "linux") && r.is_ok_and(|o| o.status.success())
+    !trm_platform::WINDOWS && r.is_ok_and(|o| o.status.success())
 }
 
 /// Führt der Dienst gerade die Server?
@@ -64,18 +64,6 @@ impl Host for Journal {
     }
 }
 
-#[cfg(unix)]
-async fn stop_signal() -> std::io::Result<()> {
-    use tokio::signal::unix::{signal, SignalKind};
-    let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
-    tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
-    Ok(())
-}
-#[cfg(not(unix))]
-async fn stop_signal() -> std::io::Result<()> {
-    tokio::signal::ctrl_c().await
-}
-
 pub fn run(dirs: AppDirs) {
     let rt = match tokio::runtime::Runtime::new() {
         Ok(r) => r,
@@ -102,7 +90,7 @@ pub fn run(dirs: AppDirs) {
         return stop(&e.error);
     }
     eprintln!("TRM-Craft {} läuft ohne Fenster.", env!("CARGO_PKG_VERSION"));
-    if let Err(e) = rt.block_on(stop_signal()) {
+    if let Err(e) = rt.block_on(trm_platform::desktop::stop_signal()) {
         eprintln!("TRM-Craft: Signale sind nicht verfügbar: {e}");
     }
     // Was gerade läuft, startet beim nächsten Mal von selbst wieder, im Dienst wie im Fenster.

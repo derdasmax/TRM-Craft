@@ -10,7 +10,7 @@ use trm_app::App;
 static NOW: Mutex<String> = Mutex::new(String::new());
 
 pub fn wayland() -> bool {
-    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
+    !trm_platform::WINDOWS && std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
 /// Belegt das eingestellte Kürzel. Ungültige oder schon belegte werden protokolliert.

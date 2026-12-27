@@ -122,31 +122,6 @@ fn set_times(f: &File, a: &FileAttributes) -> io::Result<()> {
     }
 }
 
-#[cfg(unix)]
-fn read_at(f: &File, b: &mut [u8], at: u64) -> io::Result<usize> {
-    std::os::unix::fs::FileExt::read_at(f, b, at)
-}
-
-#[cfg(windows)]
-fn read_at(f: &File, b: &mut [u8], at: u64) -> io::Result<usize> {
-    std::os::windows::fs::FileExt::seek_read(f, b, at)
-}
-
-fn write_at(f: &File, mut b: &[u8], mut at: u64) -> io::Result<()> {
-    while !b.is_empty() {
-        #[cfg(unix)]
-        let n = std::os::unix::fs::FileExt::write_at(f, b, at)?;
-        #[cfg(windows)]
-        let n = std::os::windows::fs::FileExt::seek_write(f, b, at)?;
-        if n == 0 {
-            return Err(io::ErrorKind::WriteZero.into());
-        }
-        b = &b[n..];
-        at += n as u64;
-    }
-    Ok(())
-}
-
 /// Zwei SSH-Zeichenketten (Länge, dann Bytes) aus einer Erweiterungsanfrage.
 fn two_strings(b: &[u8]) -> Option<(String, String)> {
     let next = |b: &[u8]| {
@@ -283,7 +258,7 @@ impl Inner {
     fn read(&self, h: &SftpHandle, at: u64, len: u32) -> Res<Vec<u8>> {
         let f = self.file(h, |o| o.file.clone())?;
         let mut b = vec![0; (len as usize).min(MAX_READ)];
-        let n = read_at(&f, &mut b, at).map_err(|e| code(&e))?;
+        let n = trm_platform::files::read_at(&f, &mut b, at).map_err(|e| code(&e))?;
         if n == 0 && len > 0 {
             return Err(StatusCode::Eof.into());
         }
@@ -294,7 +269,7 @@ impl Inner {
 
     fn write(&self, h: &SftpHandle, at: u64, data: &[u8]) -> Res<()> {
         let f = self.writable(h)?;
-        write_at(&f, data, at).map_err(|e| code(&e))?;
+        trm_platform::files::write_at(&f, data, at).map_err(|e| code(&e))?;
         self.file(h, |o| o.written += data.len() as u64)
     }
 

@@ -42,7 +42,7 @@ impl Net {
     pub fn new(dirs: &AppDirs, o: &crate::servers::Options, with: &Services) -> Net {
         let e = DirsInput::from_env();
         // Je nach Version und Installationsweise liegt der Schlüssel woanders.
-        let secret_files = if cfg!(windows) {
+        let secret_files = if trm_platform::WINDOWS {
             vec![e.localappdata.map(|p| p.join("playit_gg"))]
         } else {
             let cfg = e.xdg_config_home.or_else(|| e.home.map(|h| h.join(".config")));
@@ -280,7 +280,11 @@ impl App {
         let http = self.servers.o.http.as_ref();
         let net = |m: &str| err(ErrorCode::Network, m);
         let ip = public_ip(http).ok_or_else(|| net("Die öffentliche IP konnte nicht ermittelt werden. Bist du online?"))?;
-        let fw = if cfg!(windows) { "die Windows-Firewall" } else { "die Firewall" };
+        let fw = if trm_platform::WINDOWS {
+            "die Windows-Firewall"
+        } else {
+            "die Firewall"
+        };
         let one = |(port, proto): (u16, Proto)| {
             let udp = proto == Proto::Udp;
             let address = format!("{ip}:{port}");
@@ -422,9 +426,9 @@ impl App {
         }
         Err(internal(if run.missing {
             "Die Passwort-Abfrage (pkexec) ist nicht installiert. Installiere das Paket „pkexec“."
-        } else if !cfg!(windows) && matches!(run.code, 126 | 127) {
+        } else if !trm_platform::WINDOWS && matches!(run.code, 126 | 127) {
             "Die Administrator-Abfrage wurde abgebrochen."
-        } else if cfg!(windows) {
+        } else if trm_platform::WINDOWS {
             "Die Firewall-Regel konnte nicht geändert werden. Wurde die Windows-Abfrage bestätigt, liegt es an einer Gruppenrichtlinie oder einer anderen Firewall-Software; Port manuell freigeben: Windows-Sicherheit → Firewall → Eingehende Regeln."
         } else {
             "Die Firewall-Regel konnte nicht geändert werden."

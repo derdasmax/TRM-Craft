@@ -38,10 +38,7 @@ pub fn run(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut c, 0);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    trm_platform::background(&mut c, trm_platform::Class::Normal);
     let mut child = c
         .spawn()
         .map_err(|e| format!("Das Installationsprogramm ließ sich nicht starten: {e}"))?;

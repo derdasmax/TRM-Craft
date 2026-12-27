@@ -60,9 +60,8 @@ fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
         }
         return Ok(());
     }
-    #[cfg(unix)]
-    if m.is_symlink() {
-        return std::os::unix::fs::symlink(fs::read_link(from)?, to);
+    if m.is_symlink() && trm_platform::files::symlink(&fs::read_link(from)?, to)? {
+        return Ok(());
     }
     fs::copy(from, to).map(drop)
 }

@@ -82,7 +82,7 @@ fn ufw_asks_once_and_remembers() {
     assert!(m.contains("pkexec"), "{m}");
     sys.answer("pkexec", 126, "");
     let m = e.app.handle("net.firewall.add", json!(id)).unwrap_err().error;
-    assert!(m.contains("abgebrochen") || cfg!(windows), "{m}");
+    assert!(m.contains("abgebrochen") || trm_platform::WINDOWS, "{m}");
     assert!(!present());
     sys.answer("pkexec", 0, "");
     e.app.handle("net.firewall.add", json!(id)).unwrap();

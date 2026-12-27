@@ -80,10 +80,9 @@ fn add(z: &mut zip::ZipWriter<BufWriter<File>>, path: &Path, name: &str, skip: O
             Err(e) if gone(&e) => return Ok(()),
             f => f?,
         };
-        #[cfg(unix)]
-        let opts = {
-            use std::os::unix::fs::PermissionsExt;
-            opts.unix_permissions(meta.permissions().mode() & 0o777)
+        let opts = match trm_platform::files::mode(&meta) {
+            Some(m) => opts.unix_permissions(m),
+            None => opts,
         };
         z.start_file(name, opts)?;
         io::copy(&mut f, z)?;

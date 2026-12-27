@@ -33,8 +33,7 @@ pub(crate) fn spawn(
     on_line: impl Fn(&str) + Send + Sync + 'static,
     on_exit: impl FnOnce(Option<i32>) + Send + 'static,
 ) -> std::io::Result<u32> {
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    trm_platform::background(&mut c, trm_platform::Class::Normal);
     let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let (pid, out, err) = (child.id(), child.stdout.take(), child.stderr.take());
     let on_line = std::sync::Arc::new(on_line);
@@ -77,17 +76,12 @@ pub(crate) fn fetch_release(http: &dyn Http, repo: &str, names: &[&str], dest: &
     let tmp = dest.with_extension("neu");
     http.download(file, &tmp, &mut |_, _| {})?;
     verify_sha_file(&tmp, sum)?;
-    #[cfg(unix)]
-    std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(|e| e.to_string())?;
+    trm_platform::files::make_executable(&tmp).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
 }
 
 pub(crate) fn exe_name(base: &str) -> String {
-    if cfg!(windows) {
-        format!("{base}.exe")
-    } else {
-        base.into()
-    }
+    format!("{base}{}", trm_platform::Os::current().exe_suffix())
 }
 
 #[cfg(test)]

@@ -219,11 +219,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(http.log.lock().unwrap().len(), n);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o100 != 0);
-        }
+        assert!(trm_platform::files::mode(&std::fs::metadata(&p).unwrap()).is_none_or(|m| m & 0o100 != 0));
     }
 
     #[test]

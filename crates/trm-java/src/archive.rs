@@ -130,12 +130,8 @@ pub fn extract_tar_gz(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
                 fs::remove_file(&target)?;
             }
             fs::write(&target, &buf)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Ok(mode) = e.header().mode() {
-                    fs::set_permissions(&target, fs::Permissions::from_mode(mode & 0o755))?;
-                }
+            if let Ok(mode) = e.header().mode() {
+                trm_platform::files::set_mode(&target, mode & 0o755)?;
             }
             n += 1;
         } else if kind.is_symlink() {
@@ -150,14 +146,11 @@ pub fn extract_tar_gz(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
             if !link_stays_inside(dest, base, &link) {
                 return Err(ArchiveError::UnsafePath(format!("{name} → {link}")));
             }
-            #[cfg(unix)]
-            {
-                if let Some(parent) = target.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                let _ = fs::remove_file(&target);
-                std::os::unix::fs::symlink(&link, &target)?;
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
             }
+            let _ = fs::remove_file(&target);
+            trm_platform::files::symlink(Path::new(&link), &target)?;
         }
     }
     Ok(n)
@@ -210,14 +203,11 @@ mod tests {
         let d2 = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(extract_tar_gz(&t, d2.path()).unwrap_or_else(|e| panic!("{e}")), 2);
         assert!(d2.path().join("jdk-21/bin/java").is_file());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(d2.path().join("jdk-21/bin/java"))
-                .map(|m| m.permissions().mode())
-                .unwrap_or(0);
-            assert!(mode & 0o100 != 0, "java ist nicht ausführbar");
-        }
+        let m = fs::metadata(d2.path().join("jdk-21/bin/java")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            trm_platform::files::mode(&m).is_none_or(|m| m & 0o100 != 0),
+            "java ist nicht ausführbar"
+        );
     }
 
     #[test]
@@ -282,8 +272,7 @@ mod tests {
         }
         let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         assert!(extract_tar_gz(&tgz_link("../../java.base/LICENSE"), d.path()).is_ok());
-        #[cfg(unix)]
-        assert!(d.path().join("jdk/legal/mod/LICENSE").is_symlink());
+        assert!(trm_platform::WINDOWS || d.path().join("jdk/legal/mod/LICENSE").is_symlink());
         let d2 = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         assert!(matches!(
             extract_tar_gz(&tgz_link("../../../../../etc/passwd"), d2.path()),

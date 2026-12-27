@@ -6476,7 +6476,6 @@ dependencies = [
  "trm-remote",
  "trm-sftp",
  "ureq",
- "windows-sys 0.61.2",
  "zip 2.6.1",
 ]
 
@@ -6499,7 +6498,6 @@ name = "trm-desktop"
 version = "2.0.0-dev"
 dependencies = [
  "arboard",
- "notify-rust",
  "open",
  "rfd",
  "serde",
@@ -6513,7 +6511,6 @@ dependencies = [
  "trm-app",
  "trm-platform",
  "trm-remote",
- "winreg",
 ]
 
 [[package]]
@@ -6555,10 +6552,14 @@ name = "trm-platform"
 version = "2.0.0-dev"
 dependencies = [
  "libc",
+ "notify-rust",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "tokio",
+ "windows-sys 0.61.2",
+ "winreg",
 ]
 
 [[package]]
@@ -6577,6 +6578,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "trm-platform",
 ]
 
 [[package]]
@@ -6594,6 +6596,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "trm-platform",
  "unicode-normalization",
 ]
 

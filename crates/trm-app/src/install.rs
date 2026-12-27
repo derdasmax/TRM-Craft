@@ -186,24 +186,10 @@ pub fn detect_launch(dir: &Path, loader: &str, os: Os) -> Option<Launch> {
     }
 }
 
+pub use trm_platform::files::{make_executable, remove_tree};
+
 pub fn bedrock_exe(os: Os) -> String {
     format!("bedrock_server{}", os.exe_suffix())
-}
-
-pub fn make_executable(path: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(path)?.permissions().mode();
-        // NTFS und exFAT kennen keine Rechte je Datei: Dort ist alles ausführbar, und Ändern wäre ein Fehler.
-        if mode & 0o100 != 0 {
-            return Ok(());
-        }
-        fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o755))?;
-    }
-    #[cfg(not(unix))]
-    let _ = path;
-    Ok(())
 }
 
 impl Ctx<'_> {
@@ -393,32 +379,6 @@ impl Ctx<'_> {
             build: Some(b.version),
             launch: Launch::Exe { exe },
         })
-    }
-}
-
-/// Löscht einen Ordner auch dann, wenn schreibgeschützte Dateien darin liegen (Git legt solche an; Windows verweigert sonst das Löschen).
-pub fn remove_tree(dir: &Path) -> std::io::Result<()> {
-    #[cfg(windows)]
-    fn unlock(p: &Path) {
-        if let Ok(rd) = fs::read_dir(p) {
-            for e in rd.flatten() {
-                let Ok(m) = e.metadata() else { continue };
-                if m.is_dir() {
-                    unlock(&e.path());
-                } else if m.permissions().readonly() {
-                    let mut pr = m.permissions();
-                    #[allow(clippy::permissions_set_readonly_false)]
-                    pr.set_readonly(false);
-                    let _ = fs::set_permissions(e.path(), pr);
-                }
-            }
-        }
-    }
-    #[cfg(windows)]
-    unlock(dir);
-    match fs::remove_dir_all(dir) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        r => r,
     }
 }
 

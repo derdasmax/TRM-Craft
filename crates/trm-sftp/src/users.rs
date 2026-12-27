@@ -183,11 +183,7 @@ impl Users {
 
     fn save(&self, users: &[User]) -> std::io::Result<()> {
         let tmp = self.file.with_extension("json.tmp");
-        let mut o = std::fs::OpenOptions::new();
-        o.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-        let mut f = o.open(&tmp)?;
+        let mut f = trm_platform::files::private().open(&tmp)?;
         f.write_all(&serde_json::to_vec_pretty(&serde_json::json!({ "users": users }))?)?;
         f.sync_all()?;
         std::fs::rename(tmp, &self.file)
@@ -325,11 +321,7 @@ mod tests {
         assert!(u.create(new("max", "ein-gutes-Passwort")).unwrap_err().contains("schon"));
         let t = std::fs::read_to_string(&f).unwrap();
         assert!(t.contains("scrypt$16384$8$1$") && !t.contains("ein-gutes"));
-        #[cfg(unix)]
-        assert_eq!(
-            std::os::unix::fs::PermissionsExt::mode(&f.metadata().unwrap().permissions()) & 0o777,
-            0o600
-        );
+        assert!(trm_platform::files::mode(&f.metadata().unwrap()).is_none_or(|m| m == 0o600));
         let u = Users::open(f);
         assert!(u.verify_password("MAX", "ein-gutes-Passwort").is_some());
         assert!(u.verify_password("max", "falsch-falsch").is_none() && u.verify_password("anna", "x").is_none());

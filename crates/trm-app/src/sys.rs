@@ -73,7 +73,7 @@ impl Sys for RealSys {
     }
 
     fn firewall(&self) -> Firewall {
-        if cfg!(windows) {
+        if trm_platform::WINDOWS {
             return Firewall::Windows;
         }
         let ok = |p: &str, a: &[&str]| self.run(p, a, Duration::from_secs(5)).code == 0;

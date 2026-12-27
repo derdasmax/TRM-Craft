@@ -293,7 +293,6 @@ mod tests {
         assert!(!dst.exists() && !d.path().join("b").exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlinks_are_never_followed() {
         let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
@@ -301,7 +300,9 @@ mod tests {
         let secret = d.path().join("geheim");
         fs::create_dir_all(&secret).unwrap_or_else(|e| panic!("{e}"));
         fs::write(secret.join("passwort.txt"), "x").unwrap_or_else(|e| panic!("{e}"));
-        std::os::unix::fs::symlink(&secret, src.join("servers").join("link")).unwrap_or_else(|e| panic!("{e}"));
+        if !trm_platform::files::symlink(&secret, &src.join("servers").join("link")).unwrap_or_else(|e| panic!("{e}")) {
+            return; // Windows erlaubt Verknüpfungen nur mit Sonderrechten.
+        }
         let dst = d.path().join("neu");
         let r = import_legacy(&src, &dst, &d.path().join("b"), "t4", &mut |_| ()).unwrap_or_else(|e| panic!("{e}"));
         assert!(!dst.join("servers").join("link").exists());

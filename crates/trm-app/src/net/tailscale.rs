@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::net::IpAddr;
 use std::time::Duration;
 
-const PROGRAMS: [&str; 3] = if cfg!(windows) {
+const PROGRAMS: [&str; 3] = if trm_platform::WINDOWS {
     [
         "tailscale",
         "C:\\Program Files\\Tailscale\\tailscale.exe",
@@ -43,7 +43,7 @@ fn parse(text: &str) -> Value {
     }
     let mut v = off(&match state {
         "NeedsLogin" => "Tailscale ist nicht angemeldet. Öffne Tailscale und melde dich an.".to_string(),
-        "Stopped" if cfg!(windows) => "Tailscale ist ausgeschaltet. Schalte es in der Taskleiste ein.".into(),
+        "Stopped" if trm_platform::WINDOWS => "Tailscale ist ausgeschaltet. Schalte es in der Taskleiste ein.".into(),
         "Stopped" => "Tailscale ist ausgeschaltet. Schalte es mit „tailscale up“ ein.".into(),
         s => format!("Tailscale ist nicht verbunden ({s})."),
     });

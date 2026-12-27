@@ -41,12 +41,49 @@ pub fn user_ids() -> (u32, u32) {
 }
 
 /// Setzt die Priorität eines Prozesses (höherer Wert = niedriger). Erhöhen darf nur root; das wird still ignoriert.
-#[cfg(unix)]
-pub fn set_nice(pid: u32, nice: i32) {
-    // SAFETY: reiner Systemaufruf mit Zahlen, keine Zeiger; ein ungültiges Ziel liefert nur einen Fehlercode.
-    #[allow(unsafe_code)]
-    unsafe {
-        libc::setpriority(libc::PRIO_PROCESS, pid, nice);
+pub fn set_nice(pid: u32, class: Class) {
+    #[cfg(unix)]
+    {
+        let nice = match class {
+            Class::Low => 10,
+            Class::Normal => return,
+            Class::High => -7,
+        };
+        // SAFETY: reiner Systemaufruf mit Zahlen, keine Zeiger; ein ungültiges Ziel liefert nur einen Fehlercode.
+        #[allow(unsafe_code)]
+        unsafe {
+            libc::setpriority(libc::PRIO_PROCESS, pid, nice);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (pid, class);
+}
+
+/// Wie viel Rechenzeit ein Programm bekommen soll. „Hoch“ ist nur leicht erhöht, damit der PC bedienbar bleibt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Class {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+/// Bereitet ein Programm so vor, dass es sich samt Unterprozessen beenden lässt und kein Konsolenfenster zeigt.
+/// Unter Linux setzt [`set_nice`] die Priorität erst nach dem Start.
+pub fn background(c: &mut std::process::Command, class: Class) {
+    #[cfg(unix)]
+    {
+        let _ = class;
+        std::os::unix::process::CommandExt::process_group(c, 0);
+    }
+    #[cfg(windows)]
+    {
+        let class = match class {
+            Class::Low => 0x4000,
+            Class::Normal => 0,
+            Class::High => 0x8000,
+        };
+        std::os::windows::process::CommandExt::creation_flags(c, 0x0800_0000 | class);
     }
 }
 
@@ -62,8 +99,7 @@ pub fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Comm
 /// Ausgabe eines Programms, höchstens `limit` lang. Danach wird es samt Unterprozessen beendet.
 pub fn output_within(mut c: std::process::Command, limit: std::time::Duration) -> std::io::Result<std::process::Output> {
     use std::process::Stdio;
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    background(&mut c, Class::Normal);
     let child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let pid = child.id();
     let (tx, rx) = std::sync::mpsc::channel();

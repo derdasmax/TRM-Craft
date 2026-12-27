@@ -113,7 +113,7 @@ fn finds_loads_and_installs_with_countdown_for_running_servers() {
         .filter_map(|(_, p)| p["secondsLeft"].as_u64())
         .collect();
     assert_eq!((left.first(), left.last(), left.len()), (Some(&60), Some(&1), 60));
-    if cfg!(not(windows)) {
+    if !trm_platform::WINDOWS {
         assert!(running(), "nach abgebrochener Installation läuft der Server weiter");
         t.up.fail_install.store(false, Ordering::SeqCst);
         t.call("updater.check", Value::Null);

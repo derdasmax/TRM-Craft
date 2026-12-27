@@ -96,15 +96,17 @@ mod tests {
         assert_eq!(relative("plugins\\a.yml").unwrap(), "plugins/a.yml");
     }
 
-    #[cfg(unix)]
     #[test]
     fn links_to_the_outside_are_refused() {
         let d = tempfile::tempdir().unwrap();
         let (root, out) = (d.path().join("s"), d.path().join("geheim"));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::create_dir_all(&out).unwrap();
-        std::os::unix::fs::symlink(&out, root.join("link")).unwrap();
-        std::os::unix::fs::symlink(d.path().join("fehlt"), root.join("tot")).unwrap();
+        let link = |to: &Path, name: &str| trm_platform::files::symlink(to, &root.join(name)).unwrap();
+        if !link(&out, "link") {
+            return; // Windows erlaubt Verknüpfungen nur mit Sonderrechten.
+        }
+        link(&d.path().join("fehlt"), "tot");
         assert!(join(&root, "link/x").is_err());
         assert!(join(&root, "tot").is_err());
         assert!(join(&root, "neu/tief/x.txt").is_ok());

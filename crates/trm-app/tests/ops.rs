@@ -15,7 +15,11 @@ use std::time::{Duration, Instant};
 use trm_app::http::testing::MockHttp;
 use trm_remote::protocol::ErrorCode;
 
-const BEDROCK: &str = if cfg!(windows) { "bedrock_server.exe" } else { "bedrock_server" };
+const BEDROCK: &str = if trm_platform::WINDOWS {
+    "bedrock_server.exe"
+} else {
+    "bedrock_server"
+};
 
 fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -461,7 +465,11 @@ fn stats_are_measured() {
 fn bedrock_server_of_the_other_system_gets_its_own_program() {
     let e = env(all());
     let (id, dir) = make(&e, "bedrock");
-    let other = if cfg!(windows) { "bedrock_server" } else { "bedrock_server.exe" };
+    let other = if trm_platform::WINDOWS {
+        "bedrock_server"
+    } else {
+        "bedrock_server.exe"
+    };
     let f = e.app.dirs.data.join("servers.json");
     let e = e.reopen(|h| {
         *h = all();

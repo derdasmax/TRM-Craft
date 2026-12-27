@@ -62,6 +62,6 @@ impl Updates for TauriUpdates {
 
     /// Ein .deb braucht das Passwort. Beim Beenden soll keine Abfrage aufgehen.
     fn silent(&self) -> bool {
-        cfg!(windows) || std::env::var_os("APPIMAGE").is_some()
+        trm_platform::WINDOWS || std::env::var_os("APPIMAGE").is_some()
     }
 }

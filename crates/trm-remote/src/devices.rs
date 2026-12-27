@@ -77,11 +77,7 @@ impl Devices {
         let tmp = self.file.with_extension("json.tmp");
         let text = serde_json::to_vec_pretty(&self.all).map_err(|e| e.to_string())?;
         let write = || -> std::io::Result<()> {
-            let mut o = std::fs::OpenOptions::new();
-            o.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-            std::io::Write::write_all(&mut o.open(&tmp)?, &text)?;
+            std::io::Write::write_all(&mut trm_platform::files::private().open(&tmp)?, &text)?;
             std::fs::rename(&tmp, &self.file)
         };
         write().map_err(|e| format!("Die Geräteliste konnte nicht gespeichert werden: {e}"))

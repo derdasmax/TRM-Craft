@@ -42,14 +42,9 @@ impl SystemVault {
             let _ = std::fs::remove_file(&self.fallback);
             return Ok(());
         }
-        let mut o = std::fs::OpenOptions::new();
-        o.write(true).create(true).truncate(true);
-        // Die Rechte gelten schon beim Anlegen; dazwischen kann niemand mitlesen.
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
         let tmp = self.fallback.with_extension("tmp");
         let _ = std::fs::remove_file(&tmp);
-        let mut f = o.open(&tmp).map_err(|e| e.to_string())?;
+        let mut f = trm_platform::files::private().open(&tmp).map_err(|e| e.to_string())?;
         std::io::Write::write_all(&mut f, Value::Object(m.clone()).to_string().as_bytes()).map_err(|e| e.to_string())?;
         std::fs::rename(tmp, &self.fallback).map_err(|e| e.to_string())
     }
@@ -79,7 +74,7 @@ impl Vault for SystemVault {
                     self.write_file(&m)?;
                 }
             }
-            Err(e) if cfg!(windows) => return Err(format!("Der Schlüsselspeicher von Windows ist nicht verfügbar: {e}")),
+            Err(e) if trm_platform::WINDOWS => return Err(format!("Der Schlüsselspeicher von Windows ist nicht verfügbar: {e}")),
             Err(_) => {
                 m.insert(name.into(), value.into());
                 self.write_file(&m)?;

@@ -21,33 +21,7 @@ pub enum Status {
     Crashed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Priority {
-    Low,
-    #[default]
-    Normal,
-    High,
-}
-
-impl Priority {
-    /// „Hoch“ ist nur leicht erhöht, damit der PC bedienbar bleibt.
-    #[cfg(unix)]
-    fn nice(self) -> Option<i32> {
-        match self {
-            Priority::Low => Some(10),
-            Priority::Normal => None,
-            Priority::High => Some(-7),
-        }
-    }
-    #[cfg(windows)]
-    fn windows_class(self) -> u32 {
-        match self {
-            Priority::Low => 0x4000,
-            Priority::Normal => 0,
-            Priority::High => 0x8000,
-        }
-    }
-}
+pub use trm_platform::Class as Priority;
 
 #[derive(Debug, Clone, Default)]
 pub struct LaunchSpec {
@@ -223,10 +197,7 @@ impl ServerProcess {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        #[cfg(unix)]
-        cmd.process_group(0);
-        #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000 | spec.priority.windows_class()); // CREATE_NO_WINDOW + Priorität
+        trm_platform::background(cmd.as_std_mut(), spec.priority);
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -243,9 +214,8 @@ impl ServerProcess {
             st.pid = child.id();
             st.started = Some(Instant::now());
         }
-        #[cfg(unix)]
-        if let (Some(pid), Some(n)) = (child.id(), spec.priority.nice()) {
-            trm_platform::set_nice(pid, n);
+        if let Some(pid) = child.id() {
+            trm_platform::set_nice(pid, spec.priority);
         }
         *self.inner.stdin.lock().await = child.stdin.take();
         let mut readers = Vec::new();

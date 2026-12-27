@@ -116,22 +116,9 @@ fn st<T>(f: impl FnOnce(&mut St) -> T) -> T {
     f(&mut ST.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Windows 11 ab Build 22621 zeichnet Acrylic hinter dem Fenster, sonst übernimmt die Oberfläche den Hintergrund.
-#[cfg(windows)]
-fn material() -> bool {
-    let k = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE);
-    let build = k
-        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
-        .and_then(|k| k.get_value::<String, _>("CurrentBuildNumber"));
-    build.is_ok_and(|b| b.parse::<u32>().is_ok_and(|n| n >= 22621))
-}
-#[cfg(not(windows))]
-fn material() -> bool {
-    false
-}
-
 fn create(app: &AppHandle, v: View) -> tauri::Result<WebviewWindow> {
-    let mat = material();
+    // Sonst übernimmt die Oberfläche den Hintergrund.
+    let mat = trm_platform::desktop::acrylic();
     let url = format!("index.html?view={}&mat={}", v.label(), u8::from(mat));
     let mut b = WebviewWindowBuilder::new(app, v.label(), WebviewUrl::App(url.into()))
         .title("TRM-Craft")

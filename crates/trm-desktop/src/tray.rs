@@ -9,6 +9,7 @@ use tauri::image::Image;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use trm_app::App;
+use trm_platform::WINDOWS;
 
 const ID: &str = "trm-craft";
 
@@ -84,23 +85,16 @@ fn icon(dark: bool, state: &str, size: usize) -> tauri::Result<Image<'static>> {
     Image::from_bytes(set[size.min(2)])
 }
 
-/// Ist die Taskleiste dunkel? Windows trennt das von den Farben der Programme.
-#[cfg(windows)]
-fn dark_bar(_: &AppHandle) -> bool {
-    let k = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-    let v = k
-        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
-        .and_then(|k| k.get_value::<u32, _>("SystemUsesLightTheme"));
-    v.map_or(true, |v| v == 0)
-}
-#[cfg(not(windows))]
+/// Ist die Leiste dunkel? Wo das System es nicht verrät, zählt das Aussehen des Fensters.
 fn dark_bar(app: &AppHandle) -> bool {
-    let t = app.get_webview_window("main").and_then(|w| w.theme().ok());
-    t.is_none_or(|t| t == tauri::Theme::Dark)
+    trm_platform::desktop::dark_taskbar().unwrap_or_else(|| {
+        let t = app.get_webview_window("main").and_then(|w| w.theme().ok());
+        t.is_none_or(|t| t == tauri::Theme::Dark)
+    })
 }
 
 fn size(app: &AppHandle) -> usize {
-    if !cfg!(windows) {
+    if !WINDOWS {
         return 2;
     }
     match app.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor()) {
@@ -132,13 +126,13 @@ fn update(app: &AppHandle) {
     if let Ok(i) = icon(now.1, now.0.state(), size(app)) {
         let _ = t.set_icon(Some(i));
     }
-    #[cfg(not(windows))]
-    if let Ok(m) = native_menu(app, &core) {
-        let _ = t.set_menu(Some(m));
+    if !WINDOWS {
+        if let Ok(m) = native_menu(app, &core) {
+            let _ = t.set_menu(Some(m));
+        }
     }
 }
 
-#[cfg(not(windows))]
 fn native_menu(app: &AppHandle, core: &App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     let en = core.setting("language") == "en";
@@ -198,7 +192,7 @@ pub fn action(app: &AppHandle, what: &str, id: Option<&str>) -> Result<(), Strin
         "open-app" => main_window(app),
         "open-flyout" => popups::show(app, View::Flyout, None),
         // Ohne eigenes Menüfenster (Linux) übernimmt die Schnellansicht.
-        "open-menu" => popups::show(app, if cfg!(windows) { View::Menu } else { View::Flyout }, None),
+        "open-menu" => popups::show(app, if WINDOWS { View::Menu } else { View::Flyout }, None),
         "settings" => navigate(app, "settings", None),
         "open-server" => navigate(app, "server", id),
         "check-updates" => drop(core.handle("updater.check", Value::Null).map_err(|e| e.error)?),
@@ -268,7 +262,7 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
                 let at = area(rect, position);
                 match button {
                     MouseButton::Left => spawn(t.app_handle(), move |a| popups::toggle(a, View::Flyout, at)),
-                    MouseButton::Right if cfg!(windows) => spawn(t.app_handle(), move |a| popups::toggle(a, View::Menu, at)),
+                    MouseButton::Right if WINDOWS => spawn(t.app_handle(), move |a| popups::toggle(a, View::Menu, at)),
                     _ => {}
                 }
             }
@@ -278,8 +272,11 @@ pub fn start(app: &AppHandle) -> tauri::Result<()> {
             }),
             _ => {}
         });
-    #[cfg(not(windows))]
-    let b = b.menu(&native_menu(app, app.state::<Arc<App>>().inner())?);
+    let b = if WINDOWS {
+        b
+    } else {
+        b.menu(&native_menu(app, app.state::<Arc<App>>().inner())?)
+    };
     b.build(app)?;
     let app = app.clone();
     std::thread::spawn(move || loop {

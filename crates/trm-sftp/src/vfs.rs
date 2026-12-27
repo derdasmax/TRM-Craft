@@ -61,7 +61,7 @@ pub fn normalize(input: &str) -> String {
 
 /// Zeichen, die unter Windows verboten sind oder Umwege erlauben (Alternate Data Streams `datei:strom`).
 pub fn bad_name(s: &str) -> bool {
-    s.contains([':', '*', '?', '"', '<', '>', '|', '\0', '\\']) || s.ends_with(['.', ' ']) || (cfg!(windows) && device(s))
+    s.contains([':', '*', '?', '"', '<', '>', '|', '\0', '\\']) || s.ends_with(['.', ' ']) || (trm_platform::WINDOWS && device(s))
 }
 
 /// Gerätenamen wie `CON` oder `NUL.txt`, die Windows nie als Datei behandelt.

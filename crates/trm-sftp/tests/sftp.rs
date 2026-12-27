@@ -194,10 +194,9 @@ async fn nobody_gets_out_of_the_shared_folders() {
         assert!(s.remove_dir(p).await.is_err() && s.remove_file(p).await.is_err() && s.rename(p, "/Survival/weg").await.is_err());
     }
     assert_eq!(s.read("/Creative/server.properties").await.unwrap(), b"motd=Hallo");
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(t.d.path(), t.path("a1/raus")).unwrap();
-        std::os::unix::fs::symlink(t.path("gibtsnicht"), t.path("a1/leer")).unwrap();
+    let link = |to: &std::path::Path, name: &str| trm_platform::files::symlink(to, &t.path(name)).unwrap();
+    // Windows erlaubt Verknüpfungen nur mit Sonderrechten.
+    if link(t.d.path(), "a1/raus") && link(&t.path("gibtsnicht"), "a1/leer") {
         assert_eq!(names(&s, "/Survival").await, ["mods", "server.properties"]);
         assert!(s.read("/Survival/raus/geheim.txt").await.is_err());
         assert!(!put(&s, "/Survival/raus/neu.txt", b"x").await && !put(&s, "/Survival/leer", b"x").await);

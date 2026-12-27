@@ -49,46 +49,6 @@ pub fn secrets(dir: &Path, unprotect: &dyn Fn(&[u8]) -> Option<Vec<u8>>) -> (BTr
     (found, lost)
 }
 
-/// Entschlüsselt mit DPAPI für das angemeldete Windows-Konto.
-#[cfg(windows)]
-pub fn dpapi(data: &[u8]) -> Option<Vec<u8>> {
-    use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
-    let input = CRYPT_INTEGER_BLOB {
-        cbData: u32::try_from(data.len()).ok()?,
-        pbData: data.as_ptr().cast_mut(),
-    };
-    let mut out = CRYPT_INTEGER_BLOB {
-        cbData: 0,
-        pbData: std::ptr::null_mut(),
-    };
-    let null = std::ptr::null_mut();
-    // SAFETY: `input` zeigt auf `data`, das während des Aufrufs lebt und nur gelesen wird. `out` füllt Windows; der Speicher
-    // wird genau einmal kopiert und danach mit `LocalFree` freigegeben.
-    #[allow(unsafe_code)]
-    unsafe {
-        let ok = CryptUnprotectData(
-            &input,
-            null.cast(),
-            null.cast_const().cast(),
-            null.cast_const().cast(),
-            null.cast_const().cast(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out,
-        );
-        if ok == 0 || out.pbData.is_null() {
-            return None;
-        }
-        let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(out.pbData.cast());
-        Some(v)
-    }
-}
-#[cfg(not(windows))]
-pub fn dpapi(_: &[u8]) -> Option<Vec<u8>> {
-    None
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -134,32 +94,13 @@ mod tests {
         assert!(secrets(&d.path().join("leer"), &|_| None).1.is_empty());
     }
 
-    #[cfg(windows)]
+    /// Mit der echten Windows-Verschlüsselung; auf anderen Systemen gibt es sie nicht.
     #[test]
     fn real_windows_encryption() {
-        use windows_sys::Win32::Foundation::LocalFree;
-        use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
-        #[allow(unsafe_code)]
-        fn protect(b: &[u8]) -> Vec<u8> {
-            let i = CRYPT_INTEGER_BLOB {
-                cbData: b.len() as u32,
-                pbData: b.as_ptr().cast_mut(),
-            };
-            let mut o = CRYPT_INTEGER_BLOB {
-                cbData: 0,
-                pbData: std::ptr::null_mut(),
-            };
-            // SAFETY: wie in `dpapi`.
-            unsafe {
-                let n = std::ptr::null();
-                assert_ne!(CryptProtectData(&i, n, n.cast(), n.cast(), n.cast(), 0, &mut o), 0);
-                let v = std::slice::from_raw_parts(o.pbData, o.cbData as usize).to_vec();
-                LocalFree(o.pbData.cast());
-                v
-            }
+        if trm_platform::WINDOWS {
+            let d = tempfile::tempdir().unwrap();
+            electron(d.path(), &|b| trm_platform::dpapi_protect(b).unwrap());
+            check(d.path(), &trm_platform::dpapi);
         }
-        let d = tempfile::tempdir().unwrap();
-        electron(d.path(), &protect);
-        check(d.path(), &dpapi);
     }
 }

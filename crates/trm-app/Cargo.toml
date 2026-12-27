@@ -36,9 +36,6 @@ tar.workspace = true
 thiserror.workspace = true
 aes-gcm.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true
-
 [dev-dependencies]
 russh.workspace = true
 russh-sftp.workspace = true
