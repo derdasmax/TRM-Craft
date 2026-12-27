@@ -6,3 +6,6 @@ out
 .DS_Store
 .env
 release-notes.md
+
+# Rust
+/target
