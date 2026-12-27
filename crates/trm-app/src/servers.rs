@@ -28,7 +28,7 @@ use trm_remote::protocol::{ApiError, ErrorCode};
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 const LOG_LIMIT: usize = 2000;
-const PROXIES: [&str; 3] = ["velocity", "waterfall", "bungeecord"];
+pub(crate) const PROXIES: [&str; 3] = ["velocity", "waterfall", "bungeecord"];
 const RESTART_WINDOW: Duration = Duration::from_secs(600);
 const MAX_RESTARTS: u32 = 5;
 /// So lange nach einem Join/Leave im Log wird nicht abgeglichen, sonst überschreibt eine ältere Antwort die frische Änderung.
@@ -120,7 +120,11 @@ pub struct Servers {
     pub(crate) shutting_down: AtomicBool,
     /// RCON-Port suchen und belegen in einem Schritt: Gleichzeitig startende Server bekommen nie denselben.
     rcon_lock: Mutex<()>,
+    /// Wird vor jedem Start gerufen, auch beim Autostart, Aufwecken und bei Zeitplänen.
+    pub(crate) guard: std::sync::OnceLock<Hook>,
 }
+
+pub(crate) type Hook = Box<dyn Fn(&str) + Send + Sync>;
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -287,6 +291,7 @@ impl Servers {
             java_lock: Mutex::new(()),
             shutting_down: AtomicBool::new(false),
             rcon_lock: Mutex::new(()),
+            guard: std::sync::OnceLock::new(),
         })
     }
 
@@ -343,6 +348,7 @@ impl Servers {
                     Ok(Event::Exit(e)) => {
                         me.sync_players(&r);
                         if e.crashed {
+                            me.emit("servers.crashed", json!(id));
                             me.on_crash(&id, &r, e.code);
                         }
                         me.push_status(&id);
@@ -371,6 +377,25 @@ impl Servers {
     pub(crate) fn log(&self, id: &str, rt: &Runtime, line: &str) {
         rt.push_log(line);
         self.emit("servers.log", json!({ "id": id, "line": line }));
+    }
+
+    /// Zeile in der Konsole eines Servers, ohne den Prozess zu brauchen.
+    pub(crate) fn note(self: &Arc<Self>, id: &str, line: &str) {
+        if self.record(id).is_ok() {
+            let rt = self.runtime(id);
+            self.log(id, &rt, line);
+        }
+    }
+
+    pub(crate) fn logs(&self, id: &str) -> Vec<String> {
+        let rt = lock(&self.runtimes).get(id).cloned();
+        rt.map(|r| lock(&r.logs).iter().cloned().collect()).unwrap_or_default()
+    }
+
+    pub(crate) fn last_sample(&self, id: &str) -> Option<Sample> {
+        let rt = lock(&self.runtimes).get(id).cloned()?;
+        let s = lock(&rt.stats).back().cloned();
+        s.filter(|_| rt.proc.status() == Status::Running)
     }
 
     pub(crate) fn push_status(&self, id: &str) {
@@ -528,10 +553,7 @@ impl Servers {
                 .map(|()| Value::Null),
             "servers.delete" => id_arg(&args).and_then(|i| self.delete(&i)).map(|()| Value::Null),
             "servers.command" => self.command(&args).map(|()| Value::Null),
-            "servers.logs" => id_arg(&args).and_then(|i| self.record(&i)).map(|r| {
-                let rt = lock(&self.runtimes).get(&r.id).cloned();
-                json!(rt.map(|r| lock(&r.logs).iter().cloned().collect::<Vec<_>>()).unwrap_or_default())
-            }),
+            "servers.logs" => id_arg(&args).and_then(|i| self.record(&i)).map(|r| json!(self.logs(&r.id))),
             "servers.properties.get" => id_arg(&args).and_then(|i| self.props_get(&i)),
             "servers.properties.set" => self.props_set(&args).map(|()| Value::Null),
             "servers.update" => self.update(&args),
@@ -747,6 +769,9 @@ impl Servers {
         if !proxy && !rec.extra.get("eulaAcceptedAt").is_some_and(Value::is_string) {
             return Err(err(ErrorCode::Conflict, "Die Minecraft-EULA wurde nicht akzeptiert."));
         }
+        if let Some(g) = self.guard.get() {
+            g(id);
+        }
         // Ein unterbrochenes Wiederherstellen (Stromausfall) zuerst rückgängig machen, sonst fehlen Teile der Welt.
         crate::backups::recover(&self.server_dir(id)).map_err(internal)?;
         self.ports_free(&rec)?;
@@ -927,7 +952,7 @@ impl Servers {
     }
 
     /// Löschen verschiebt den Ordner in den Papierkorb der App, er wird nie sofort gelöscht. Nur gestoppte Server.
-    fn delete(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
+    pub(crate) fn delete(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
         let rec = self.record(id)?;
         let rt = self.runtime(id);
         if !matches!(rt.proc.status(), Status::Stopped | Status::Crashed) {
@@ -939,8 +964,14 @@ impl Servers {
         let dir = self.server_dir(id);
         let moved = if dir.exists() {
             Some(
-                trash::put(&self.dirs.trash(), &dir, &format!("Server „{}“", rec.name), &rec)
-                    .map_err(|e| internal(format!("Der Ordner konnte nicht in den Papierkorb verschoben werden: {e}")))?,
+                trash::put(
+                    &self.dirs.trash(),
+                    &dir,
+                    &format!("Server „{}“", rec.name),
+                    &format!("server-{id}"),
+                    Some(&rec),
+                )
+                .map_err(|e| internal(format!("Der Ordner konnte nicht in den Papierkorb verschoben werden: {e}")))?,
             )
         } else {
             None
@@ -978,7 +1009,7 @@ impl Servers {
         serde_json::to_value(all).map_err(internal)
     }
 
-    fn props_set(&self, args: &Value) -> Result<(), ApiError> {
+    pub(crate) fn props_set(&self, args: &Value) -> Result<(), ApiError> {
         let id = args
             .get("id")
             .and_then(Value::as_str)
@@ -1036,7 +1067,7 @@ impl Servers {
         }
     }
 
-    fn update(self: &Arc<Self>, args: &Value) -> Result<Value, ApiError> {
+    pub(crate) fn update(self: &Arc<Self>, args: &Value) -> Result<Value, ApiError> {
         let id = args
             .get("id")
             .and_then(Value::as_str)

@@ -40,5 +40,10 @@ fn main() {
         put(format!("../spigot-{}.jar", a[i + 1]), "spigot");
         return;
     }
+    // Ein Server mit einer Mod, die ihn beim Start abstürzen lässt.
+    if Path::new("mods/kaputt.jar").exists() {
+        println!("[12:00:01] [main/ERROR]: Failed to start the minecraft server");
+        std::process::exit(1);
+    }
     mc::main();
 }

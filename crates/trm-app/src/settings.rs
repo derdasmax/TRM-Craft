@@ -93,7 +93,10 @@ fn with_defaults(def: &Value, saved: &Value, path: &str) -> Value {
 fn merge(def: &Value, cur: &Value, patch: &Value, path: &str) -> Result<Value, ApiError> {
     match (def, cur, patch) {
         (Value::Object(d), Value::Object(c), Value::Object(p)) => {
-            let free = d.is_empty();
+            // Tabellen ohne feste Schlüssel werden als Ganzes ersetzt, sonst ließe sich nie ein Eintrag entfernen.
+            if d.is_empty() {
+                return Ok(patch.clone());
+            }
             let mut out = c.clone();
             for (k, pv) in p {
                 let sub = format!("{path}{k}.");
@@ -101,9 +104,6 @@ fn merge(def: &Value, cur: &Value, patch: &Value, path: &str) -> Result<Value, A
                     Some(dv) => {
                         let cv = c.get(k).cloned().unwrap_or_else(|| dv.clone());
                         out.insert(k.clone(), merge(dv, &cv, pv, &sub)?);
-                    }
-                    None if free => {
-                        out.insert(k.clone(), pv.clone());
                     }
                     None => return Err(ApiError::new(ErrorCode::InvalidArgs, format!("Unbekannte Einstellung: {path}{k}"))),
                 }
@@ -161,6 +161,15 @@ impl SettingsStore {
             return Err(ApiError::new(ErrorCode::InvalidArgs, "Erwartet ein Objekt mit Änderungen."));
         }
         let next = merge(&defaults(), &self.current, patch, "")?;
+        self.commit(next)
+    }
+
+    /// Fremde Datei einlesen: Passende Werte gelten, alles andere bleibt, wie es ist.
+    pub fn import(&mut self, v: &Value) -> Result<Value, ApiError> {
+        let mut next = with_defaults(&self.current, v, "");
+        if let (Some(o), Value::Object(known)) = (next.as_object_mut(), defaults()) {
+            o.retain(|k, _| known.contains_key(k) || self.current.get(k).is_some());
+        }
         self.commit(next)
     }
 

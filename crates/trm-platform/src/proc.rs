@@ -35,3 +35,30 @@ pub fn set_nice(pid: u32, nice: i32) {
         libc::setpriority(libc::PRIO_PROCESS, pid, nice);
     }
 }
+
+/// Programm im Hintergrund, unter Windows ohne aufblitzendes Konsolenfenster.
+pub fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    c
+}
+
+/// Ausgabe eines Programms, höchstens `limit` lang. Danach wird es samt Unterprozessen beendet.
+pub fn output_within(mut c: std::process::Command, limit: std::time::Duration) -> std::io::Result<std::process::Output> {
+    use std::process::Stdio;
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    let child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(child.wait_with_output()));
+    rx.recv_timeout(limit).unwrap_or_else(|_| {
+        kill_process_tree(pid);
+        Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "Das Programm hat zu lange gebraucht.",
+        ))
+    })
+}

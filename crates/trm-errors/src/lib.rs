@@ -87,7 +87,7 @@ pub fn builtin_db() -> Result<ErrorDb, DbError> {
     parse_error_db(BUILTIN_JSON)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
     pub line: usize,
     pub text: String,

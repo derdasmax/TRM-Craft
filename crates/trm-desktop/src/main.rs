@@ -2,6 +2,8 @@
 //! Fensterbefehle (`window.*`) brauchen das Fenster und werden deshalb hier beantwortet.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod desktop;
+
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -9,7 +11,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use trm_app::http::UreqHttp;
 use trm_app::servers::Options;
-use trm_app::App;
+use trm_app::vault::SystemVault;
+use trm_app::{system, App, Services};
 use trm_platform::{AppDirs, DirsInput, Os};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
@@ -109,8 +112,19 @@ fn main() {
         Ok(d) => d,
         Err(e) => fail(&format!("Die Ordner für die Daten lassen sich nicht bestimmen: {e}")),
     };
-    let app = match App::new(dirs, env!("CARGO_PKG_VERSION"), !cfg!(debug_assertions), options()) {
-        Ok(a) => Arc::new(a),
+    let data = dirs.data.clone();
+    // Stürzt die App selbst ab, liegt beim nächsten Start ein Bericht bereit (ohne persönliche Angaben).
+    std::panic::set_hook(Box::new(move |i| {
+        let trace = std::backtrace::Backtrace::force_capture();
+        system::record_crash(&data, env!("CARGO_PKG_VERSION"), "Rust", &format!("{i}\n{trace}"));
+        eprintln!("TRM-Craft: {i}");
+    }));
+    let with = Services {
+        host: Arc::new(desktop::Desktop),
+        vault: Arc::new(SystemVault::new(dirs.config.join("secrets.json"))),
+    };
+    let app = match App::new(dirs, env!("CARGO_PKG_VERSION"), !cfg!(debug_assertions), options(), with) {
+        Ok(a) => a,
         Err(e) => fail(&e.error),
     };
     let result = tauri::Builder::default()

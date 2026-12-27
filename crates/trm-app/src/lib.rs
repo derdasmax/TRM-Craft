@@ -6,26 +6,38 @@
 pub mod backups;
 mod create;
 pub mod files;
+pub mod host;
 pub mod http;
+pub mod insight;
 pub mod install;
 pub mod installer;
 pub mod javamgr;
 pub mod live;
+mod modpack;
+mod mods;
+mod modsources;
+pub mod notify;
 mod ops;
 pub mod paths;
 pub mod players;
+pub mod problems;
 pub mod properties;
 pub mod schedule;
+pub mod security;
 pub mod servers;
 pub mod settings;
+mod storage;
+pub mod system;
 pub mod trash;
+pub mod vault;
 pub mod worlds;
 pub mod ziputil;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use settings::SettingsStore;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use trm_platform::{AppDirs, DataLock, LockError, Os};
 use trm_remote::protocol::{ApiError, ErrorCode};
@@ -60,101 +72,223 @@ fn remove_stale(path: &Path) -> Result<(), ApiError> {
     std::fs::remove_file(path).map_err(|e| ApiError::new(ErrorCode::Internal, format!("Alte Sperrdatei: {e}")))
 }
 
+/// Was die App von außen braucht. In Tests durch Attrappen ersetzbar.
+pub struct Services {
+    pub host: Arc<dyn host::Host>,
+    pub vault: Arc<dyn vault::Vault>,
+}
+
 pub struct App {
+    pub(crate) me: Weak<App>,
     pub dirs: AppDirs,
     pub version: String,
     pub packaged: bool,
-    settings: Mutex<SettingsStore>,
+    pub(crate) host: Arc<dyn host::Host>,
+    pub(crate) vault: Arc<dyn vault::Vault>,
+    pub(crate) settings: Mutex<SettingsStore>,
     pub servers: Arc<servers::Servers>,
     lock: Mutex<Option<DataLock>>,
+    pub(crate) mods_lock: Mutex<()>,
+    pub(crate) scan_lock: Mutex<()>,
+    pub(crate) bench_lock: Mutex<()>,
+    pub(crate) rules: Mutex<security::Rules>,
+    pub(crate) problems: Mutex<problems::Store>,
+    pub(crate) doctors: Mutex<HashMap<String, problems::Doctor>>,
+    pub(crate) snaps: Mutex<HashMap<String, notify::Snap>>,
+    pub(crate) event_counts: Mutex<BTreeMap<String, u64>>,
+    /// Neue Logzeilen auf dem Weg zum Error-Assistenten.
+    lines: Mutex<mpsc::Sender<(String, String)>>,
 }
 
 impl App {
-    pub fn new(dirs: AppDirs, version: &str, packaged: bool, opts: servers::Options) -> Result<App, ApiError> {
+    pub fn new(dirs: AppDirs, version: &str, packaged: bool, mut opts: servers::Options, with: Services) -> Result<Arc<App>, ApiError> {
         dirs.create_all()
             .map_err(|e| ApiError::new(ErrorCode::Internal, format!("Ordner konnten nicht angelegt werden: {e}")))?;
         let guard = lock_data(&dirs)?;
-        let store = SettingsStore::open(dirs.data.join("settings.json"));
+        let settings = SettingsStore::open(dirs.data.join("settings.json"));
+        let problems = problems::Store::open(&dirs.data.join("errors-db.json")).map_err(servers::internal)?;
+        let rules = security::Rules::load(&dirs.data.join("security-rules.json"));
+        // Jedes Ereignis geht an die Oberfläche und danach an die Dienste der App.
+        let link: Arc<OnceLock<Weak<App>>> = Arc::default();
+        let (outside, l) = (opts.emit.clone(), link.clone());
+        opts.emit = Arc::new(move |name, payload| {
+            let app = l.get().and_then(Weak::upgrade);
+            outside(name, payload.clone());
+            if let Some(a) = app {
+                a.on_event(name, &payload);
+            }
+        });
         let servers = Arc::new(servers::Servers::new(dirs.clone(), opts)?);
-        Ok(App {
+        let (tx, rx) = mpsc::channel();
+        let app = Arc::new_cyclic(|me| App {
+            me: me.clone(),
             dirs,
             version: version.to_string(),
             packaged,
-            settings: Mutex::new(store),
+            host: with.host,
+            vault: with.vault,
+            settings: Mutex::new(settings),
             servers,
             lock: Mutex::new(Some(guard)),
-        })
+            mods_lock: Mutex::default(),
+            scan_lock: Mutex::default(),
+            bench_lock: Mutex::default(),
+            rules: Mutex::new(rules),
+            problems: Mutex::new(problems),
+            doctors: Mutex::default(),
+            snaps: Mutex::default(),
+            event_counts: Mutex::default(),
+            lines: Mutex::new(tx),
+        });
+        let _ = link.set(app.me.clone());
+        let me = app.me.clone();
+        let _ = app.servers.guard.set(Box::new(move |id| {
+            if let Some(a) = me.upgrade() {
+                a.guard_start(id);
+            }
+        }));
+        let (me, sec) = (app.me.clone(), app.servers.o.second);
+        std::thread::spawn(move || watch_lines(&rx, &me, sec));
+        Ok(app)
     }
 
-    /// Hintergrundarbeit: Spieler abgleichen, Autostart, Lebenszeichen der Datensperre.
+    /// Reagiert auf Ereignisse der Server. Läuft auf dem Faden des Absenders und darf deshalb nie lange dauern.
+    fn on_event(&self, name: &str, p: &Value) {
+        *servers::lock(&self.event_counts).entry(name.to_string()).or_default() += 1;
+        let id = || p.as_str().or(p["id"].as_str()).unwrap_or("").to_string();
+        match name {
+            "servers.log" => {
+                let line = p["line"].as_str().unwrap_or("").to_string();
+                let _ = servers::lock(&self.lines).send((id(), line));
+            }
+            "servers.status" => drop(self.notify_status(p)),
+            "servers.lowTps" => {
+                let v = self.servers.view(&id()).unwrap_or(Value::Null);
+                if v["notify"]["desktop"] == true && self.setting("notifications")["desktop"] == true {
+                    let (n, t) = (v["name"].as_str().unwrap_or(""), p["tps"].as_f64().unwrap_or(0.0));
+                    self.host.notify("TRM-Craft", &format!("{n}: Die TPS sind niedrig ({t:.1})."));
+                }
+            }
+            "servers.crashed" => {
+                let (me, id) = (self.me.clone(), id());
+                self.servers.o.rt.spawn_blocking(move || {
+                    if let Some(a) = me.upgrade() {
+                        a.feed_crash(&id, Duration::from_secs(600));
+                    }
+                });
+            }
+            "servers.removed" => {
+                let id = id();
+                self.forget_problems(&id);
+                servers::lock(&self.snaps).remove(&id);
+                servers::lock(&self.doctors).remove(&id);
+                let _ = self.vault.delete(&format!("discord:{id}"));
+            }
+            _ => {}
+        }
+    }
+
+    /// Hintergrundarbeit: Spieler abgleichen, Autostart, Lebenszeichen der Datensperre, Aufräumen.
     pub fn start_background(self: &Arc<Self>, rt: &tokio::runtime::Handle) -> Result<(), ApiError> {
         self.servers.start_monitoring();
-        let me = Arc::downgrade(self);
+        let me = self.me.clone();
         rt.spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(20)).await;
                 let Some(app) = me.upgrade() else { return };
-                let mut guard = app.lock.lock().unwrap_or_else(PoisonError::into_inner);
-                match guard.as_mut() {
-                    Some(l) => {
-                        if let Err(e) = l.heartbeat(now_ms()) {
-                            eprintln!("TRM-Craft: Sperrdatei nicht erneuert: {e}");
-                        }
-                    }
-                    None => return,
+                if !app.beat() {
+                    return;
                 }
+            }
+        });
+        let me = self.me.clone();
+        rt.spawn(async move {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            loop {
+                let Some(app) = me.upgrade() else { return };
+                let _ = tokio::task::spawn_blocking(move || app.housekeeping()).await;
+                tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
             }
         });
         self.servers.resume()
     }
 
+    /// Lebenszeichen der Datensperre. `false`, wenn sie schon freigegeben ist.
+    fn beat(&self) -> bool {
+        let r = servers::lock(&self.lock).as_mut().map(|l| l.heartbeat(now_ms()));
+        if let Some(Err(e)) = &r {
+            self.warn(&format!("Sperrdatei nicht erneuert: {e}"));
+        }
+        r.is_some()
+    }
+
     /// Stoppt alle Server sauber und gibt den Datenordner frei. Mehrfacher Aufruf ist harmlos.
     pub fn shutdown(&self, resume: bool) {
         self.servers.shutdown(resume);
-        if let Some(l) = self.lock.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        if let Some(l) = servers::lock(&self.lock).take() {
             let _ = l.release();
         }
     }
 
     /// Führt einen Befehl aus. Unbekannte Befehle und noch nicht umgesetzte liefern einen ehrlichen Fehler, nie erfundene Daten.
     pub fn handle(&self, command: &str, args: Value) -> Result<Value, ApiError> {
-        if let Some(r) = self.servers.handle(command, args.clone()) {
-            return r;
+        let r = self.dispatch(command, &args);
+        // Ohne Argumente: Sie könnten Geheimnisse enthalten.
+        if let Err(e) = r.as_ref().map_err(|e| &e.error) {
+            if command != "app.log" {
+                self.warn(&format!("Befehl {command} fehlgeschlagen: {e}"));
+            }
         }
-        match command {
-            "app.info" => Ok(json!({
-                "name": "TRM-Craft",
-                "version": self.version,
-                "platform": self.dirs.os.folder(),
-                "dataDir": self.dirs.data.to_string_lossy(),
-                "isPackaged": self.packaged,
-            })),
-            "settings.get" => Ok(self.settings.lock().unwrap_or_else(|e| e.into_inner()).get()),
-            "settings.update" => self.settings.lock().unwrap_or_else(|e| e.into_inner()).update(&args),
-            "settings.reset" => {
-                let keys: Vec<String> = serde_json::from_value(args)
-                    .map_err(|_| ApiError::new(ErrorCode::InvalidArgs, "Erwartet eine Liste von Bereichen."))?;
-                self.settings.lock().unwrap_or_else(|e| e.into_inner()).reset(&keys)
+        r
+    }
+
+    fn dispatch(&self, c: &str, a: &Value) -> Result<Value, ApiError> {
+        let found = match c {
+            "modpacks.install" => Some(self.modpack_install(a)),
+            "health.all" => Some(Ok(self.health_all())),
+            "bench.run" => Some(self.bench_run(a["network"] == true)),
+            "bench.history" => Some(Ok(self.bench_history().into())),
+            "notify.discordTest" => Some(self.discord_test(a.as_str().unwrap_or(""))),
+            _ => self
+                .mods_cmd(c, a)
+                .or_else(|| self.security_cmd(c, a))
+                .or_else(|| self.storage_cmd(c, a))
+                .or_else(|| self.problems_cmd(c, a))
+                .or_else(|| vault::command(self.vault.as_ref(), c, a))
+                .or_else(|| self.system_cmd(c, a))
+                .or_else(|| self.servers.handle(c, a.clone())),
+        };
+        found.unwrap_or_else(|| {
+            if trm_remote::guard::known_command(c) {
+                Err(ApiError::new(
+                    ErrorCode::Internal,
+                    format!("„{c}“ ist in der Rust-Version noch nicht umgesetzt."),
+                ))
+            } else {
+                Err(ApiError::new(ErrorCode::UnknownCommand, format!("Unbekannter Befehl: {c}")))
             }
-            "system.memory" => {
-                let mut s = sysinfo::System::new();
-                s.refresh_memory();
-                Ok(json!({ "totalMb": s.total_memory() / 1_048_576, "freeMb": s.available_memory() / 1_048_576 }))
-            }
-            // Neu in der Rust-Version: Welches System läuft, und wurde die Wahl getroffen?
-            "system.info" => {
-                Ok(json!({ "os": self.dirs.os.folder(), "arch": std::env::consts::ARCH, "dataDir": self.dirs.data.to_string_lossy() }))
-            }
-            other => {
-                if trm_remote::guard::known_command(other) {
-                    Err(ApiError::new(
-                        ErrorCode::Internal,
-                        format!("„{other}“ ist in der Rust-Version noch nicht umgesetzt."),
-                    ))
-                } else {
-                    Err(ApiError::new(ErrorCode::UnknownCommand, format!("Unbekannter Befehl: {other}")))
-                }
-            }
+        })
+    }
+}
+
+/// Sammelt Logzeilen eine Sekunde lang und prüft sie gebündelt, damit viele Zeilen den Rechner nicht bremsen.
+fn watch_lines(rx: &mpsc::Receiver<(String, String)>, me: &Weak<App>, wait: Duration) {
+    const CONTEXT: usize = 20;
+    let mut before: HashMap<String, Vec<String>> = HashMap::new();
+    while let Ok(first) = rx.recv() {
+        std::thread::sleep(wait);
+        let mut new: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (id, line) in std::iter::once(first).chain(rx.try_iter()) {
+            new.entry(id).or_default().push(line);
+        }
+        let Some(app) = me.upgrade() else { return };
+        for (id, mut lines) in new {
+            lines.drain(..lines.len().saturating_sub(2000));
+            let ctx = before.entry(id.clone()).or_default();
+            let from = ctx.len();
+            ctx.append(&mut lines);
+            app.feed(&id, ctx, from);
+            ctx.drain(..ctx.len().saturating_sub(CONTEXT));
         }
     }
 }
@@ -167,9 +301,10 @@ pub fn current_os() -> Os {
 mod tests {
     use super::*;
     use crate::http::testing::MockHttp;
+    use serde_json::json;
     use trm_platform::DirsInput;
 
-    pub fn app_with(d: &std::path::Path, rt: &tokio::runtime::Runtime, http: MockHttp) -> App {
+    pub fn app_with(d: &std::path::Path, rt: &tokio::runtime::Runtime, http: MockHttp) -> Arc<App> {
         let i = DirsInput {
             home: Some(d.join("home")),
             shared_data_dir: None,
@@ -184,10 +319,20 @@ mod tests {
             idle_override: None,
             second: Duration::from_secs(1),
         };
-        App::new(AppDirs::compute(Os::Linux, &i).unwrap(), "2.0.0-dev", false, o).unwrap()
+        App::new(
+            AppDirs::compute(Os::Linux, &i).unwrap(),
+            "2.0.0-dev",
+            false,
+            o,
+            Services {
+                host: Arc::new(host::QuietHost::default()),
+                vault: Arc::new(vault::MemVault::default()),
+            },
+        )
+        .unwrap()
     }
 
-    fn app(d: &std::path::Path, rt: &tokio::runtime::Runtime) -> App {
+    fn app(d: &std::path::Path, rt: &tokio::runtime::Runtime) -> Arc<App> {
         app_with(d, rt, MockHttp::default())
     }
 
@@ -199,7 +344,7 @@ mod tests {
         assert_eq!(i["name"], "TRM-Craft");
         assert_eq!(i["platform"], "linux");
         assert_eq!(a.handle("gibt.es.nicht", Value::Null).unwrap_err().code, ErrorCode::UnknownCommand);
-        let e = a.handle("bench.run", Value::Null).unwrap_err();
+        let e = a.handle("net.ddns.run", Value::Null).unwrap_err();
         assert_eq!(e.code, ErrorCode::Internal);
         assert!(e.error.contains("noch nicht umgesetzt"));
     }

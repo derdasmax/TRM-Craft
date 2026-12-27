@@ -5,9 +5,11 @@
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use trm_app::host::QuietHost;
 use trm_app::http::UreqHttp;
 use trm_app::servers::Options;
-use trm_app::App;
+use trm_app::vault::MemVault;
+use trm_app::{App, Services};
 use trm_platform::{AppDirs, DirsInput, Os};
 
 fn live(loader: &str, version: &str) {
@@ -31,7 +33,11 @@ fn live(loader: &str, version: &str) {
         idle_override: None,
         second: Duration::from_secs(1),
     };
-    let app = App::new(AppDirs::compute(Os::current(), &i).unwrap(), "2.0.0-dev", false, o).unwrap();
+    let with = Services {
+        host: Arc::new(QuietHost::default()),
+        vault: Arc::new(MemVault::default()),
+    };
+    let app = App::new(AppDirs::compute(Os::current(), &i).unwrap(), "2.0.0-dev", false, o, with).unwrap();
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let rec = app
         .handle(

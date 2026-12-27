@@ -5,9 +5,11 @@ use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use trm_app::host::QuietHost;
 use trm_app::http::testing::MockHttp;
 use trm_app::servers::Options;
-use trm_app::App;
+use trm_app::vault::MemVault;
+use trm_app::{App, Services};
 use trm_platform::{AppDirs, DirsInput, Os};
 
 pub const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
@@ -41,7 +43,8 @@ pub fn http(good_sum: bool) -> MockHttp {
 pub static SERIAL: Mutex<()> = Mutex::new(());
 
 pub struct Env {
-    pub app: App,
+    pub app: Arc<App>,
+    pub host: Arc<QuietHost>,
     pub events: Arc<Mutex<Vec<(String, Value)>>>,
     pub rt: tokio::runtime::Runtime,
     pub dir: tempfile::TempDir,
@@ -61,11 +64,19 @@ pub fn options(events: &Arc<Mutex<Vec<(String, Value)>>>, rt: &tokio::runtime::R
     }
 }
 
+pub fn services(host: &Arc<QuietHost>) -> Services {
+    Services {
+        host: host.clone(),
+        vault: Arc::new(MemVault::default()),
+    }
+}
+
 pub fn env(h: MockHttp) -> Env {
     let serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let events: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let host = Arc::new(QuietHost::default());
     let i = DirsInput {
         home: Some(dir.path().join("home")),
         shared_data_dir: None,
@@ -76,10 +87,12 @@ pub fn env(h: MockHttp) -> Env {
         "2.0.0-dev",
         false,
         options(&events, &rt, h),
+        services(&host),
     )
     .unwrap();
     Env {
         app,
+        host,
         events,
         rt,
         dir,
@@ -116,6 +129,7 @@ impl Env {
     pub fn reopen(self, change: impl FnOnce(&mut MockHttp)) -> Env {
         let Env {
             app,
+            host,
             events,
             rt,
             dir,
@@ -126,9 +140,10 @@ impl Env {
         drop(app);
         let mut h = http(true);
         change(&mut h);
-        let app = App::new(dirs, "2.0.0-dev", false, options(&events, &rt, h)).unwrap();
+        let app = App::new(dirs, "2.0.0-dev", false, options(&events, &rt, h), services(&host)).unwrap();
         Env {
             app,
+            host,
             events,
             rt,
             dir,

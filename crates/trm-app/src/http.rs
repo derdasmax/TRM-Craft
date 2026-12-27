@@ -2,7 +2,7 @@
 
 use md5::Md5;
 use sha1::Sha1;
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -11,6 +11,8 @@ use trm_loaders::Fetch;
 
 pub trait Http: Send + Sync {
     fn get_text(&self, url: &str) -> Result<String, String>;
+    /// Beliebige Anfrage. Auch Fehlercodes sind eine Antwort: `(Status, Text)`.
+    fn request(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String>;
     /// Lädt nach `dest` (erst in eine `.part`-Datei, dann umbenennen). `progress(gelesen, gesamt)`.
     fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
 }
@@ -58,6 +60,38 @@ impl Http for UreqHttp {
             .map_err(|e| e.to_string())
     }
 
+    fn request(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
+        if !allowed(url) {
+            return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
+        }
+        let mut b = ureq::http::Request::builder().method(method).uri(url);
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let run = |r: Result<ureq::http::Response<ureq::Body>, ureq::Error>| -> Result<(u16, String), String> {
+            let mut r = r.map_err(|e| e.to_string())?;
+            let code = r.status().as_u16();
+            let text = r.body_mut().with_config().limit(32 * 1024 * 1024).read_to_string();
+            text.map(|t| (code, t)).map_err(|e| e.to_string())
+        };
+        let a = agent(url);
+        macro_rules! send {
+            ($body:expr) => {{
+                let r = b.body($body).map_err(|e| e.to_string())?;
+                let r = a
+                    .configure_request(r)
+                    .http_status_as_error(false)
+                    .timeout_global(Some(Duration::from_secs(60)))
+                    .build();
+                run(a.run(r))
+            }};
+        }
+        match body {
+            Some(t) => send!(t.to_string()),
+            None => send!(()),
+        }
+    }
+
     fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
         if !allowed(url) {
             return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
@@ -98,6 +132,43 @@ impl Http for UreqHttp {
     }
 }
 
+/// Prozentkodierung für Teile einer Adresse (wie `encodeURIComponent`).
+pub fn enc(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// Anfrage mit JSON-Antwort. `who` steht in der Fehlermeldung.
+pub fn json_request(
+    http: &dyn Http,
+    who: &str,
+    method: &str,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let mut h = vec![("accept", "application/json")];
+    h.extend_from_slice(headers);
+    let text = body.map(ToString::to_string);
+    if text.is_some() {
+        h.push(("content-type", "application/json"));
+    }
+    let (code, t) = http
+        .request(method, url, &h, text.as_deref())
+        .map_err(|_| format!("{who} ist gerade nicht erreichbar. Prüfe deine Internetverbindung."))?;
+    if !(200..300).contains(&code) {
+        return Err(format!("{who} hat die Anfrage abgelehnt ({code})."));
+    }
+    serde_json::from_str(&t).map_err(|_| format!("Die Antwort von {who} ist nicht lesbar."))
+}
+
 /// Brücke zu `trm-loaders`.
 pub struct HttpFetch<'a>(pub &'a dyn Http);
 impl Fetch for HttpFetch<'_> {
@@ -112,6 +183,7 @@ pub enum Algo {
     Md5,
     Sha1,
     Sha256,
+    Sha512,
 }
 
 pub fn file_hash(path: &Path, algo: Algo) -> Result<String, String> {
@@ -134,6 +206,7 @@ pub fn file_hash(path: &Path, algo: Algo) -> Result<String, String> {
         Algo::Md5 => run!(Md5::new()),
         Algo::Sha1 => run!(Sha1::new()),
         Algo::Sha256 => run!(Sha256::new()),
+        Algo::Sha512 => run!(Sha512::new()),
     })
 }
 
@@ -166,7 +239,7 @@ pub mod testing {
     pub struct MockHttp {
         pub texts: BTreeMap<String, String>,
         pub files: BTreeMap<String, Vec<u8>>,
-        pub log: Mutex<Vec<String>>,
+        pub log: std::sync::Arc<Mutex<Vec<String>>>,
     }
     impl Http for MockHttp {
         fn get_text(&self, url: &str) -> Result<String, String> {
@@ -175,6 +248,16 @@ pub mod testing {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(url.to_string());
             self.texts.get(url).cloned().ok_or_else(|| format!("404 {url}"))
+        }
+        /// Antworten liegen in `texts` unter „METHODE Adresse“; der Inhalt der Anfrage steht im Protokoll.
+        fn request(&self, method: &str, url: &str, _: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
+            let key = format!("{method} {url}");
+            self.log
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(format!("{key} {}", body.unwrap_or("")));
+            let hit = self.texts.get(&key).or_else(|| self.texts.get(url).filter(|_| method == "GET"));
+            Ok(hit.map_or_else(|| (404, String::new()), |t| (200, t.clone())))
         }
         fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
             self.log

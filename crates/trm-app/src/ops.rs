@@ -132,7 +132,7 @@ impl Servers {
         r.edition == "bedrock"
     }
 
-    fn java_repair(&self) -> Res {
+    pub(crate) fn java_repair(&self) -> Res {
         if self.active_count() > 0 {
             return Err(err(ErrorCode::Conflict, "Stoppe zuerst alle Server, bevor du Java reparierst."));
         }

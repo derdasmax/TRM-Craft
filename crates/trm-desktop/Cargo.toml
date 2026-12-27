@@ -15,10 +15,16 @@ serde_json.workspace = true
 trm-app = { path = "../trm-app" }
 trm-platform = { path = "../trm-platform" }
 trm-remote = { path = "../trm-remote" }
+notify-rust = "4"
+open = "5"
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 
-# Nur Windows: Mit `gtk3` zöge rfd unter Linux eine ältere GTK-Bindung und damit ein altes Tauri herein.
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
+
+# Ohne `gtk3`: Das zöge eine ältere GTK-Bindung und damit ein altes Tauri herein. Das Portal gibt es auf jedem Desktop.
+[target.'cfg(not(windows))'.dependencies]
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 
 [lints]
 workspace = true

@@ -286,7 +286,14 @@ fn shutdown_stops_everything_and_resume_brings_it_back() {
     assert_eq!(e.app.servers.active_count(), 0);
     assert!(!lock.exists());
 
-    let again = App::new(e.app.dirs.clone(), "2.0.0-dev", false, options(&e.events, &e.rt, http(true))).unwrap();
+    let again = App::new(
+        e.app.dirs.clone(),
+        "2.0.0-dev",
+        false,
+        options(&e.events, &e.rt, http(true)),
+        services(&e.host),
+    )
+    .unwrap();
     again.servers.resume().unwrap();
     wait("Fortsetzung nach Neustart der App", || {
         again.handle("servers.list", Value::Null).unwrap()[0]["status"] == "running"
@@ -306,7 +313,14 @@ fn one_broken_record_does_not_hide_the_others() {
         .unwrap()
         .push(json!({"id": "kaputt", "name": "X", "loader": "gibtsnicht"}));
     std::fs::write(&f, v.to_string()).unwrap();
-    let again = App::new(e.app.dirs.clone(), "2.0.0-dev", false, options(&e.events, &e.rt, http(true))).unwrap();
+    let again = App::new(
+        e.app.dirs.clone(),
+        "2.0.0-dev",
+        false,
+        options(&e.events, &e.rt, http(true)),
+        services(&e.host),
+    )
+    .unwrap();
     assert_eq!(again.handle("servers.list", Value::Null).unwrap().as_array().unwrap().len(), 1);
     again.handle("servers.create", create_input("Neu", Some(free_port()))).unwrap();
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
