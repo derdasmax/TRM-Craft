@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/trm-platform", "crates/trm-errors", "crates/trm-core", "crates/trm-java", "crates/trm-remote"]
+members = ["crates/trm-platform", "crates/trm-errors", "crates/trm-core", "crates/trm-java", "crates/trm-remote", "crates/trm-loaders"]
 
 [workspace.package]
 version = "2.0.0-dev"
