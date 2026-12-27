@@ -324,13 +324,13 @@ impl Ctx<'_> {
         fs::create_dir_all(&work).map_err(failed)?;
         self.get(BUILDTOOLS, ".buildtools/BuildTools.jar", None, "BuildTools wird geladen …")?;
         (self.progress)("Spigot wird gebaut (das dauert einige Minuten) …", None);
-        self.run(
-            &["-jar", "BuildTools.jar", "--rev", self.version, "--output-dir", ".."],
-            &trm_platform::files::full_path(&work),
-            30,
-            "Spigot wird gebaut",
-        )
-        .map_err(|e| match e.error.contains("special characters") {
+        let build = || {
+            let args = ["-jar", "BuildTools.jar", "--rev", self.version, "--output-dir", ".."];
+            self.run(&args, &trm_platform::files::full_path(&work), 30, "Spigot wird gebaut")
+        };
+        // BuildTools lädt aus vielen Quellen und wiederholt nichts selbst. Schon Geladenes nutzt der zweite Versuch weiter.
+        let lost = |e: &ApiError| ["java.net.", "java.io.", "javax.net."].iter().any(|x| e.error.contains(x));
+        build().or_else(|e| if lost(&e) { build() } else { Err(e) }).map_err(|e| match e.error.contains("special characters") {
             true => failed(format!("Spigot lässt sich in diesem Ordner nicht bauen, weil sein Pfad Sonderzeichen enthält: {}. Nimm stattdessen Paper, es ist mit Spigot-Plugins kompatibel.", self.dir.display())),
             false => e,
         })?;

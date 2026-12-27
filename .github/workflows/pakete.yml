@@ -73,6 +73,18 @@ jobs:
           bundles="${{ matrix.bundles }}"
           case "${{ inputs.version }}" in *-*) bundles="${bundles/,msi/}" ;; esac
           pnpm tauri build --ci --bundles "$bundles" -c release.conf.json -c apt.conf.json
+      # Für dpkg ist „2.0.0-beta.1“ neuer als „2.0.0“; erst mit „~“ kommt die Beta vor der fertigen Version.
+      - name: Versionsnummer der Beta im .deb
+        if: runner.os == 'Linux' && contains(inputs.version, '-')
+        run: |
+          for d in target/release/bundle/deb/*.deb; do
+            dpkg-deb -R "$d" "$RUNNER_TEMP/deb"
+            sed -i '/^Version: /s/-/~/' "$RUNNER_TEMP/deb/DEBIAN/control"
+            dpkg-deb --root-owner-group -Zxz -b "$RUNNER_TEMP/deb" "$d"
+            rm -f "$d.sig"
+            pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$d" > /dev/null
+            test -s "$d.sig"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: paket-${{ matrix.name }}

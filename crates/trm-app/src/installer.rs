@@ -66,9 +66,12 @@ pub fn run(
         match rx.recv_timeout(Duration::from_millis(250)) {
             Ok(l) => {
                 on_line(&l);
-                tail.push_back(l);
-                if tail.len() > 3 {
-                    tail.pop_front();
+                // Die Zeilen eines Java-Stacktraces verdrängen sonst die eigentliche Meldung.
+                if !l.starts_with("at ") {
+                    tail.push_back(l);
+                    if tail.len() > 3 {
+                        tail.pop_front();
+                    }
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}

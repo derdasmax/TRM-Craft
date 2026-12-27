@@ -69,8 +69,9 @@ pub fn args(php: &Path) -> Vec<String> {
         .filter(|d| d.is_dir())
         .or_else(|| find(bin.parent()?, 5, &|n, dir| dir && n.starts_with("no-debug-zts-")));
     let mut a = vec![];
+    // In Anführungszeichen: Ohne sie bricht PHP den Pfad bei Zeichen wie `~`, `(` oder `&` ab.
     if let Some(d) = ext {
-        a.extend(["-d".to_string(), format!("extension_dir={}", d.display())]);
+        a.extend(["-d".to_string(), format!("extension_dir=\"{}\"", d.display())]);
     }
     a.extend([FILE, "--no-wizard", "--disable-ansi"].map(String::from));
     a
@@ -133,7 +134,7 @@ mod tests {
             m.files.insert("https://h/php".into(), body);
             let home = d.path().join(file);
             let php = ensure(&home, os, &r, &m, &|_, _| {}).unwrap();
-            assert!(args(&php)[1].ends_with(ext), "{:?}", args(&php));
+            assert!(args(&php)[1].ends_with(&format!("{ext}\"")), "{:?}", args(&php));
             // Das zweite Mal ohne Netz; Reste bleiben nicht liegen.
             assert_eq!(ensure(&home, os, &r, &MockHttp::default(), &|_, _| {}).unwrap(), php);
             assert_eq!(fs::read_dir(&home).unwrap().count(), 1);
