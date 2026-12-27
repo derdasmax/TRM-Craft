@@ -3,12 +3,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
+mod popups;
+mod shortcut;
+mod tray;
+mod updates;
 
+use popups::View;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use trm_app::host::{Filter, Host};
 use trm_app::http::UreqHttp;
 use trm_app::servers::Options;
 use trm_app::vault::SystemVault;
@@ -20,31 +26,70 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::new(ErrorCode::Internal, e.to_string())
 }
 
-fn window_command(w: &WebviewWindow, command: &str) -> Option<Result<Value, ApiError>> {
+/// Befehle, die das aufrufende Fenster brauchen.
+fn window_command(w: &WebviewWindow, command: &str, args: Option<&Value>) -> Option<Result<Value, ApiError>> {
+    let done = |r: tauri::Result<()>| r.map(|()| Value::Null).map_err(internal);
     Some(match command {
-        "window.uiReady" => Ok(Value::Null),
-        "window.minimize" => w.minimize().map(|()| Value::Null).map_err(internal),
+        "window.uiReady" => {
+            if w.label() == "main" {
+                UI_READY.store(true, Ordering::SeqCst);
+                if !START_HIDDEN.load(Ordering::SeqCst) {
+                    let _ = w.show();
+                }
+            }
+            Ok(Value::Null)
+        }
+        "window.minimize" => done(w.minimize()),
         "window.toggleMaximize" => {
             let max = w.is_maximized().map_err(internal);
             max.and_then(|m| if m { w.unmaximize() } else { w.maximize() }.map_err(internal))
                 .and_then(|()| w.is_maximized().map(Value::Bool).map_err(internal))
         }
         "window.isMaximized" => w.is_maximized().map(Value::Bool).map_err(internal),
-        "window.close" => w.close().map(|()| Value::Null).map_err(internal),
+        "window.close" => done(w.close()),
+        // Nur hier: Der Browserteil kennt keine Pfade, deshalb wählt die Hülle die Datei aus.
+        "window.pickFile" => {
+            let ext = args.and_then(|a| a.as_array()).into_iter().flatten().filter_map(|x| x.as_str());
+            let f = Filter {
+                name: ext.clone().map(|e| format!("*.{e}")).collect::<Vec<_>>().join(", "),
+                extensions: ext.map(str::to_string).collect(),
+            };
+            Ok(desktop::Desktop.pick_file(&[f]).map_or(Value::Null, |p| p.to_string_lossy().into()))
+        }
+        "popup.resize" => {
+            if let (Some(v), Some(h)) = (View::of(w.label()), args.and_then(|a| a["height"].as_f64())) {
+                popups::resize(w, v, h);
+            }
+            Ok(Value::Null)
+        }
         _ => return None,
     })
 }
 
 #[tauri::command]
 async fn trm_invoke(window: WebviewWindow, app: State<'_, Arc<App>>, command: String, args: Option<Value>) -> Result<Value, ApiError> {
-    if let Some(r) = window_command(&window, &command) {
-        return r;
-    }
     let app = Arc::clone(&app);
-    // Dateizugriffe gehören nicht auf den Oberflächen-Thread.
-    tauri::async_runtime::spawn_blocking(move || app.handle(&command, args.unwrap_or(Value::Null)))
-        .await
-        .map_err(|e| internal(format!("Befehl abgebrochen: {e}")))?
+    // Dateizugriffe und Dialoge gehören nicht auf den Oberflächen-Thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let own = window_command(&window, &command, args.as_ref());
+        own.unwrap_or_else(|| app.handle(&command, args.unwrap_or(Value::Null)))
+    })
+    .await
+    .map_err(|e| internal(format!("Befehl abgebrochen: {e}")))?
+}
+
+/// Hat sich die Oberfläche gemeldet? Erst dann gilt ein Start als gelungen.
+static UI_READY: AtomicBool = AtomicBool::new(false);
+/// Mit `--hidden` gestartet (Autostart): Das Fenster bleibt zu, bis es jemand öffnet.
+static START_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+pub fn show_main(app: &AppHandle) {
+    START_HIDDEN.store(false, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
 }
 
 /// Ereignisse der App gehen als `trm:event` an die Oberfläche. Das Fenster wird erst nach dem Start bekannt, daher der Zwischenspeicher.
@@ -54,6 +99,9 @@ fn options() -> Options {
     Options {
         emit: Arc::new(|name, payload| {
             if let Some(h) = HANDLE.get() {
+                if name == "settings.changed" {
+                    shortcut::apply(h);
+                }
                 let _ = h.emit("trm:event", json!({ "name": name, "payload": payload }));
             }
         }),
@@ -93,18 +141,135 @@ fn fail(text: &str) -> ! {
     std::process::exit(1);
 }
 
-/// Läuft beim Schließen noch ein Server, bleibt das Fenster offen, bis alle Welten gespeichert sind. Dann endet die App.
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
-fn close_when_stopped(app: &AppHandle) {
+/// Stoppt alle Server sauber (die Welten werden gespeichert) und beendet dann die App. Das Fenster bleibt so lange offen.
+pub fn quit(app: &AppHandle) {
     if CLOSING.swap(true, Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        app.state::<Arc<App>>().shutdown(false);
+        let core = app.state::<Arc<App>>();
+        if UI_READY.load(Ordering::SeqCst) {
+            core.mark_healthy();
+        }
+        core.shutdown(false);
+        core.install_on_quit();
         app.exit(0);
     });
+}
+
+/// Fragt nach, wenn beim Beenden noch Server laufen.
+pub fn confirm_quit(running: usize) -> bool {
+    if running == 0 {
+        return true;
+    }
+    let head = if running == 1 {
+        "Ein Server läuft noch.".to_string()
+    } else {
+        format!("{running} Server laufen noch.")
+    };
+    let text = format!("{head}\n\nBeim Beenden werden sie sauber gestoppt und die Welten gespeichert. Jetzt beenden?");
+    #[cfg(windows)]
+    return rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Info)
+        .set_title("TRM-Craft beenden")
+        .set_description(&text)
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show()
+        == rfd::MessageDialogResult::Yes;
+    #[cfg(not(windows))]
+    {
+        let ask: [(&str, &[&str]); 2] = [
+            ("kdialog", &["--title", "TRM-Craft beenden", "--yesno", &text]),
+            (
+                "zenity",
+                &["--question", "--title=TRM-Craft beenden", "--no-markup", "--text", &text],
+            ),
+        ];
+        let answer = ask
+            .iter()
+            .find_map(|(tool, args)| std::process::Command::new(tool).args(*args).status().ok());
+        // Ohne Dialogprogramm: beenden. Verloren geht dabei nichts, alle Server werden sauber gestoppt.
+        answer.is_none_or(|s| s.success())
+    }
+}
+
+/// Einstellungen für den Webteil, die vor dem ersten Fenster feststehen müssen.
+fn graphics(config: &std::path::Path) {
+    let text = std::fs::read_to_string(config.join("settings.json")).unwrap_or_default();
+    let set: Value = serde_json::from_str(&text).unwrap_or_default();
+    let off = set["hardwareAcceleration"] == false;
+    let set = |k: &str, v: &str| {
+        if std::env::var_os(k).is_none() {
+            std::env::set_var(k, v);
+        }
+    };
+    if cfg!(windows) && off {
+        set("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu");
+    } else if cfg!(not(windows)) {
+        if off {
+            set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
+        // Mit dem Treiber von NVIDIA bleibt das Fenster sonst oft leer.
+        if off || std::path::Path::new("/proc/driver/nvidia/version").exists() {
+            set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
+fn setup(a: &tauri::App, dirs: AppDirs) -> Result<(), Box<dyn std::error::Error>> {
+    let h = a.handle();
+    let _ = HANDLE.set(h.clone());
+    let with = Services {
+        host: Arc::new(desktop::Desktop),
+        vault: Arc::new(SystemVault::new(dirs.config.join("secrets.json"))),
+        sys: Arc::new(trm_app::sys::RealSys),
+        updates: Arc::new(updates::TauriUpdates::default()),
+    };
+    // Nur eine veröffentlichte Version mit Schlüssel sucht nach Updates.
+    let packaged = !cfg!(debug_assertions) && updates::PUBKEY.is_some_and(|k| !k.is_empty());
+    let app = match App::new(dirs, env!("CARGO_PKG_VERSION"), packaged, options(), with) {
+        Ok(a) => a,
+        Err(e) => fail(&e.error),
+    };
+    a.manage(app.clone());
+    if app.startup_guard() {
+        app.shutdown(false);
+        h.restart();
+    }
+    let conf = a.config().app.windows.first().ok_or("Fensterbeschreibung fehlt")?;
+    WebviewWindowBuilder::from_config(h, conf)?.build()?;
+    if let Err(e) = tray::start(h) {
+        app.warn(&format!("Kein Tray-Symbol: {e}"));
+    }
+    shortcut::apply(h);
+    if args_flyout(&std::env::args().collect::<Vec<_>>()) {
+        START_HIDDEN.store(true, Ordering::SeqCst);
+        let h = h.clone();
+        std::thread::spawn(move || popups::show(&h, View::Flyout, None));
+    }
+    if let Err(e) = app.start_background(tauri::async_runtime::handle().inner()) {
+        eprintln!("TRM-Craft: Autostart nicht möglich: {}", e.error);
+    }
+    let h = h.clone();
+    std::thread::spawn(move || {
+        // Sicherheitsnetz: Meldet sich die Oberfläche nicht, erscheint das Fenster trotzdem.
+        std::thread::sleep(Duration::from_secs(8));
+        if !UI_READY.load(Ordering::SeqCst) && !START_HIDDEN.load(Ordering::SeqCst) {
+            show_main(&h);
+        }
+        std::thread::sleep(Duration::from_secs(12));
+        if UI_READY.load(Ordering::SeqCst) {
+            app.mark_healthy();
+        }
+    });
+    Ok(())
+}
+
+fn args_flyout(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--flyout")
 }
 
 fn main() {
@@ -119,47 +284,63 @@ fn main() {
         system::record_crash(&data, env!("CARGO_PKG_VERSION"), "Rust", &format!("{i}\n{trace}"));
         eprintln!("TRM-Craft: {i}");
     }));
-    let with = Services {
-        host: Arc::new(desktop::Desktop),
-        vault: Arc::new(SystemVault::new(dirs.config.join("secrets.json"))),
-        sys: std::sync::Arc::new(trm_app::sys::RealSys),
-    };
-    let app = match App::new(dirs, env!("CARGO_PKG_VERSION"), !cfg!(debug_assertions), options(), with) {
-        Ok(a) => a,
-        Err(e) => fail(&e.error),
-    };
-    let result = tauri::Builder::default()
-        .manage(app)
-        .setup(|a| {
-            let _ = HANDLE.set(a.handle().clone());
-            let app = a.state::<Arc<App>>().inner().clone();
-            if let Err(e) = app.start_background(tauri::async_runtime::handle().inner()) {
-                eprintln!("TRM-Craft: Autostart nicht möglich: {}", e.error);
-            }
-            Ok(())
-        })
+    graphics(&dirs.config);
+    START_HIDDEN.store(std::env::args().any(|a| a == "--hidden"), Ordering::SeqCst);
+    let mut b = tauri::Builder::default();
+    // Ein zweiter Start holt das offene Fenster nach vorn. Mit eigenem Datenordner (Tests) zählt allein dessen Sperre.
+    if std::env::var_os("TRM_DATA_DIR").is_none() {
+        b = b.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                if args_flyout(&args) {
+                    popups::toggle(&app, View::Flyout, None);
+                } else {
+                    show_main(&app);
+                }
+            });
+        }));
+    }
+    let result = b
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(move |a| setup(a, dirs))
         .invoke_handler(tauri::generate_handler![trm_invoke])
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let h = window.app_handle();
-                if CLOSING.load(Ordering::SeqCst) || h.state::<Arc<App>>().servers.active_count() > 0 {
+            let h = window.app_handle();
+            let popup = View::of(window.label());
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    close_when_stopped(h);
-                }
-            }
-            if let WindowEvent::Resized(_) = event {
-                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
-                    if let Ok(m) = w.is_maximized() {
-                        let _ = w.emit("trm:event", json!({ "name": "window.maximized", "payload": m }));
+                    if let Some(v) = popup {
+                        return popups::hide(h, v);
+                    }
+                    if h.state::<Arc<App>>().setting("runInBackground") == true && !CLOSING.load(Ordering::SeqCst) {
+                        // Server laufen weiter, das Fenster kommt über das Tray-Symbol oder einen neuen Start zurück.
+                        let _ = window.hide();
+                    } else {
+                        quit(h);
                     }
                 }
+                WindowEvent::Focused(false) => {
+                    if let Some(v) = popup {
+                        popups::blurred(h, v);
+                    }
+                }
+                WindowEvent::Resized(_) if popup.is_none() => {
+                    if let Ok(m) = window.is_maximized() {
+                        let _ = window.emit("trm:event", json!({ "name": "window.maximized", "payload": m }));
+                    }
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!());
     match result {
         Ok(a) => a.run(|h, event| {
             if let RunEvent::Exit = event {
-                h.state::<Arc<App>>().shutdown(false);
+                if let Some(app) = h.try_state::<Arc<App>>() {
+                    app.shutdown(false);
+                }
             }
         }),
         Err(e) => fail(&format!("Das Fenster konnte nicht geöffnet werden: {e}")),

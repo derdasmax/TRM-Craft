@@ -9,6 +9,7 @@ use trm_app::host::QuietHost;
 use trm_app::http::testing::MockHttp;
 use trm_app::servers::Options;
 use trm_app::sys::testing::MockSys;
+use trm_app::updater::testing::MockUpdates;
 use trm_app::vault::MemVault;
 use trm_app::{App, Services};
 use trm_platform::{AppDirs, DirsInput, Os};
@@ -70,6 +71,7 @@ pub fn services(host: &Arc<QuietHost>) -> Services {
         host: host.clone(),
         vault: Arc::new(MemVault::default()),
         sys: Arc::new(MockSys::default()),
+        updates: Arc::new(MockUpdates::default()),
     }
 }
 

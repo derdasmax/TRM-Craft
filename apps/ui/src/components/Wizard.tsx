@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { LOADERS, LOADER_INFO, recommendRamMb, type CreateServerInput, type Loader, type SystemMemory, type VersionInfo } from '@trm/core'
 import { Button, Segmented, Switch } from './ui'
 import { act } from '../lib/act'
-import { invoke, pathForFile } from '../lib/bridge'
+import { invoke, fileInput } from '../lib/bridge'
 import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
@@ -224,7 +224,7 @@ export function Wizard() {
                     <label className="hairline flex cursor-pointer items-center gap-3 rounded-ctl bg-raised/40 p-4 transition-colors hover:bg-raised">
                       <FileArchive size={20} strokeWidth={1.5} className="text-accent" />
                       <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-medium">{t('wiz.world.pick')}</span><span className="block truncate text-[12px] text-muted">{d.worldZip ?? t('wiz.world.none')}</span></span>
-                      <input type="file" accept=".zip" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) set({ worldZip: pathForFile(f) ?? f.name }) }} />
+                      <input {...fileInput(['zip'], (path) => set({ worldZip: path }))} className="sr-only" />
                     </label>
                   )}
                 </div>

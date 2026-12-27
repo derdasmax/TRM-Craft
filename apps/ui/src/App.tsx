@@ -96,8 +96,12 @@ export default function App() {
   useTheme()
   // Meldet dem Hauptprozess, dass die Oberfläche steht. Erst dann blendet er das Fenster ein (kein leerer Frame beim Start).
   useEffect(() => {
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => void invoke('window.uiReady').catch(() => {})))
-    return () => cancelAnimationFrame(id)
+    let sent = false
+    const tell = () => { if (!sent) { sent = true; void invoke('window.uiReady').catch(() => {}) } }
+    const id = requestAnimationFrame(() => requestAnimationFrame(tell))
+    // Manche Webansichten zeichnen in einem verborgenen Fenster nichts, dann käme das Signal nie.
+    const timer = setTimeout(tell, 80)
+    return () => { cancelAnimationFrame(id); clearTimeout(timer) }
   }, [])
   if (!ready) return <BootScreen />
   return (

@@ -52,12 +52,12 @@ fn filters(a: &Value) -> Vec<Filter> {
 }
 
 impl App {
-    pub(crate) fn warn(&self, msg: &str) {
+    pub fn warn(&self, msg: &str) {
         write_log(&self.dirs.logs, "main", "WARN", msg);
     }
 
     /// Ein Bereich der Einstellungen, z. B. `security`.
-    pub(crate) fn setting(&self, key: &str) -> Value {
+    pub fn setting(&self, key: &str) -> Value {
         lock(&self.settings).get()[key].clone()
     }
 

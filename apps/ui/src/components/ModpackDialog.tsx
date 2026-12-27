@@ -7,7 +7,7 @@ import clsx from 'clsx'
 import { recommendRamMb, type ModHit, type ModpackSource } from '@trm/core'
 import { Button } from './ui'
 import { act } from '../lib/act'
-import { invoke, pathForFile } from '../lib/bridge'
+import { invoke, fileInput } from '../lib/bridge'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
@@ -70,7 +70,7 @@ export function ModpackDialog({ onClose }: { onClose: () => void }) {
         <label className="hairline mb-4 flex cursor-pointer items-center gap-3 rounded-ctl bg-raised/40 p-3 transition-colors hover:bg-raised">
           <FileArchive size={18} strokeWidth={1.5} className="text-accent" />
           <span className="min-w-0 flex-1 truncate text-[13px]">{source?.type === 'file' ? source.path : t('pack.file')}</span>
-          <input type="file" accept=".mrpack,.zip" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; const path = f && pathForFile(f); if (f && path) { setSource({ type: 'file', path }); setLabel(f.name); setName((n) => n || f.name.replace(/\.(mrpack|zip)$/i, '')) } }} />
+          <input {...fileInput(['mrpack', 'zip'], (path, file) => { setSource({ type: 'file', path }); setLabel(file); setName((n) => n || file.replace(/\.(mrpack|zip)$/i, '')) })} className="sr-only" />
         </label>
         {source && (
           <div className="space-y-3">

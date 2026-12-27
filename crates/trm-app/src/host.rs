@@ -1,5 +1,6 @@
 //! Was nur die Hülle mit Fenster kann: Hinweise zeigen, Programme öffnen, Dateien auswählen. So bleibt der Rest ohne Fenster testbar.
 
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub struct Filter {
@@ -18,6 +19,10 @@ pub trait Host: Send + Sync {
     fn save_file(&self, name: &str, filters: &[Filter]) -> Option<PathBuf>;
     fn pick_folder(&self) -> Option<PathBuf>;
     fn relaunch(&self);
+    /// Befehle, die Fenster oder Tray brauchen (`window.*`, `popup.*`, `tray.*`). `None`: gibt es hier nicht.
+    fn desktop(&self, _command: &str, _args: &Value) -> Option<Result<Value, String>> {
+        None
+    }
 }
 
 /// Merkt sich nur, was angezeigt oder geöffnet worden wäre.

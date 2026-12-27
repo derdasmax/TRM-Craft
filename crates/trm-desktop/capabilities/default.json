@@ -1,7 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Das Hauptfenster darf Befehle aufrufen und Ereignisse hören, sonst nichts.",
-  "windows": ["main"],
-  "permissions": ["core:event:default", "core:window:default", "core:window:allow-start-dragging"]
+  "description": "Hauptfenster, Tray-Menü und Schnellansicht dürfen Befehle aufrufen und Ereignisse hören, sonst nichts.",
+  "windows": [
+    "main",
+    "menu",
+    "flyout"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-start-dragging"
+  ]
 }

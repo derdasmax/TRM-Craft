@@ -28,6 +28,31 @@ function tauriBridge(t: TauriGlobal): TrmBridge {
   }
 }
 
+/**
+ * Dateien von außerhalb: Die Hülle nennt nur Pfade und die Stelle. Daraus entstehen gewöhnliche Drag-and-drop-Ereignisse,
+ * damit die Seiten in jedem Programm gleich funktionieren.
+ */
+const droppedPaths = new Map<string, string>()
+export const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p
+export function forwardDrops(t: Pick<TauriGlobal, 'event'>): void {
+  type Drop = { paths?: string[]; position?: { x: number; y: number } }
+  const listen = t.event.listen as unknown as (event: string, cb: (e: { payload: Drop }) => void) => Promise<() => void>
+  let last: Element | null = null
+  const fire = (type: string, el: Element, paths: string[] = []) => {
+    droppedPaths.clear()
+    const files = paths.map((p) => { droppedPaths.set(baseName(p), p); return new File([], baseName(p)) })
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(e, 'dataTransfer', { value: { files, types: ['Files'], items: [], dropEffect: 'copy' } })
+    el.dispatchEvent(e)
+  }
+  const at = (d: Drop) => { const k = window.devicePixelRatio || 1; return document.elementFromPoint((d.position?.x ?? 0) / k, (d.position?.y ?? 0) / k) ?? document.body }
+  // `dragleave` muss am selben Element ankommen, das zuletzt markiert war.
+  const leave = () => { for (let n = last; n; n = n.parentElement) fire('dragleave', n); last = null }
+  void listen('tauri://drag-over', (e) => { const el = at(e.payload); if (el !== last) { leave(); last = el } fire('dragover', el) })
+  void listen('tauri://drag-leave', leave)
+  void listen('tauri://drag-drop', (e) => { const el = at(e.payload); leave(); fire('drop', el, e.payload.paths) })
+}
+
 /** Browser-Fallback für `pnpm dev` ohne Electron (Einstellungen in localStorage). */
 function browserBridge(): TrmBridge {
   const KEY = 'trm-settings'
@@ -87,7 +112,24 @@ const inElectron = typeof navigator !== 'undefined' && /Electron\//.test(navigat
 export const bridgeMissing = inElectron && !window.trm
 const bridge: TrmBridge = window.trm ?? (window.__TAURI__ ? tauriBridge(window.__TAURI__) : bridgeMissing ? { invoke: () => Promise.reject(new Error('Die Verbindung zum Programm fehlt (Preload nicht geladen).')), on: () => () => {} } : browserBridge())
 export const isElectron = !!window.trm || !!window.__TAURI__
-export const pathForFile = (f: File): string | null => bridge.pathForFile?.(f) || null
+export const pathForFile = (f: File): string | null => bridge.pathForFile?.(f) || droppedPaths.get(f.name) || null
+const isTauri = !window.trm && !!window.__TAURI__
+if (isTauri) forwardDrops(window.__TAURI__!)
+
+/**
+ * Für `<input type="file">`: Im Programm öffnet sich der Dateidialog des Systems, denn nur er nennt den Pfad.
+ * Im Browser bleibt es beim gewöhnlichen Eingabefeld.
+ */
+export const fileInput = (extensions: string[], got: (path: string, name: string) => void) => ({
+  type: 'file' as const,
+  accept: extensions.map((e) => `.${e}`).join(','),
+  onClick: (e: { preventDefault(): void }) => {
+    if (!isTauri) return
+    e.preventDefault()
+    void bridge.invoke('window.pickFile', extensions).then((p) => { if (typeof p === 'string' && p) got(p, baseName(p)) }).catch((x) => console.error(x))
+  },
+  onChange: (e: { target: HTMLInputElement }) => { const f = e.target.files?.[0]; if (f) got(pathForFile(f) ?? f.name, f.name); e.target.value = '' },
+})
 
 /**
  * Lesende Befehle bekommen ein Zeitlimit. Antwortet der Hauptprozess nicht, endet der Aufruf mit einem Fehler,

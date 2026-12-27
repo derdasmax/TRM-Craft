@@ -4,7 +4,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod backups;
+mod crashguard;
 mod create;
+mod diagnose;
 pub mod files;
 pub mod host;
 pub mod http;
@@ -34,6 +36,7 @@ mod storage;
 pub mod sys;
 pub mod system;
 pub mod trash;
+pub mod updater;
 pub mod vault;
 pub mod worlds;
 pub mod ziputil;
@@ -82,6 +85,7 @@ pub struct Services {
     pub host: Arc<dyn host::Host>,
     pub vault: Arc<dyn vault::Vault>,
     pub sys: Arc<dyn sys::Sys>,
+    pub updates: Arc<dyn updater::Updates>,
 }
 
 pub struct App {
@@ -95,6 +99,8 @@ pub struct App {
     pub(crate) net: net::Net,
     pub(crate) remote: remote::Remote,
     pub(crate) sftp: sftp::Sftp,
+    pub(crate) updater: updater::Updater,
+    pub(crate) guard: crashguard::Guard,
     pub(crate) settings: Mutex<SettingsStore>,
     pub servers: Arc<servers::Servers>,
     lock: Mutex<Option<DataLock>>,
@@ -133,6 +139,7 @@ impl App {
         let sftp = sftp::Sftp::new(&dirs, link.clone());
         let servers = Arc::new(servers::Servers::new(dirs.clone(), opts)?);
         let (tx, rx) = mpsc::channel();
+        let crash = crashguard::Guard::new(&dirs.data, version);
         let app = Arc::new_cyclic(|me| App {
             me: me.clone(),
             dirs,
@@ -144,6 +151,8 @@ impl App {
             net,
             remote,
             sftp,
+            updater: updater::Updater::new(version, with.updates.clone()),
+            guard: crash,
             settings: Mutex::new(settings),
             servers,
             lock: Mutex::new(Some(guard)),
@@ -223,6 +232,7 @@ impl App {
         self.net_start();
         self.remote_sync();
         self.sftp_sync();
+        self.updater_watch();
         let me = self.me.clone();
         rt.spawn(async move {
             loop {
@@ -280,6 +290,7 @@ impl App {
     fn dispatch(&self, c: &str, a: &Value) -> Result<Value, ApiError> {
         let found = match c {
             "modpacks.install" => Some(self.modpack_install(a)),
+            "diagnose.run" => Some(Ok(self.diagnose().into())),
             "health.all" => Some(Ok(self.health_all())),
             "bench.run" => Some(self.bench_run(a["network"] == true)),
             "bench.history" => Some(Ok(self.bench_history().into())),
@@ -292,16 +303,16 @@ impl App {
                 .or_else(|| self.net_cmd(c, a))
                 .or_else(|| self.remote_cmd(c, a))
                 .or_else(|| self.sftp_cmd(c, a))
+                .or_else(|| self.updater_cmd(c, a))
                 .or_else(|| vault::command(self.vault.as_ref(), c, a))
                 .or_else(|| self.system_cmd(c, a))
                 .or_else(|| self.servers.handle(c, a.clone())),
         };
         found.unwrap_or_else(|| {
-            if trm_remote::guard::known_command(c) {
-                Err(ApiError::new(
-                    ErrorCode::Internal,
-                    format!("„{c}“ ist in der Rust-Version noch nicht umgesetzt."),
-                ))
+            if let Some(r) = self.host.desktop(c, a) {
+                r.map_err(servers::internal)
+            } else if trm_remote::guard::known_command(c) {
+                Err(ApiError::new(ErrorCode::Internal, format!("„{c}“ geht nur im Programmfenster.")))
             } else {
                 Err(ApiError::new(ErrorCode::UnknownCommand, format!("Unbekannter Befehl: {c}")))
             }
@@ -366,6 +377,7 @@ mod tests {
                 host: Arc::new(host::QuietHost::default()),
                 vault: Arc::new(vault::MemVault::default()),
                 sys: Arc::new(sys::testing::MockSys::default()),
+                updates: Arc::new(updater::testing::MockUpdates::default()),
             },
         )
         .unwrap()
@@ -383,9 +395,9 @@ mod tests {
         assert_eq!(i["name"], "TRM-Craft");
         assert_eq!(i["platform"], "linux");
         assert_eq!(a.handle("gibt.es.nicht", Value::Null).unwrap_err().code, ErrorCode::UnknownCommand);
-        let e = a.handle("updater.getState", Value::Null).unwrap_err();
+        let e = a.handle("popup.close", Value::Null).unwrap_err();
         assert_eq!(e.code, ErrorCode::Internal);
-        assert!(e.error.contains("noch nicht umgesetzt"));
+        assert!(e.error.contains("Programmfenster"));
     }
 
     #[test]

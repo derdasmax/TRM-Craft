@@ -8,7 +8,7 @@ import { RemoteSection } from '../components/RemoteSection'
 import { SftpSection } from '../components/SftpSection'
 import { Button, Row, Segmented, Switch } from '../components/ui'
 import { act } from '../lib/act'
-import { invoke } from '../lib/bridge'
+import { onEvent, invoke } from '../lib/bridge'
 import { captureFlickerReport } from '../lib/flickerReport'
 import { useStore } from '../lib/store'
 import { useT, type Key } from '../lib/i18n'
@@ -146,7 +146,7 @@ function BenchPanel() {
   const [prog, setProg] = useState<{ step: string; percent: number } | null>(null); const [err, setErr] = useState<string | null>(null); const [network, setNetwork] = useState(true)
   const running = useStore((s) => Object.values(s.servers).some((v) => ['running', 'starting', 'stopping'].includes(v.status)))
   useEffect(() => { invoke('bench.history').then((h) => { setHist(h); setRes(h.at(-1) ?? null) }).catch(() => {}) }, [])
-  useEffect(() => window.trm ? (window.trm.on('bench.progress', (p) => setProg(p as { step: string; percent: number })) as () => void) : undefined, [])
+  useEffect(() => onEvent('bench.progress', setProg), [])
   const run = async () => { setErr(null); setProg({ step: 'Startet …', percent: 0 }); try { const r = await invoke('bench.run', { network }); setRes(r); setHist(await invoke('bench.history')) } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setProg(null) } }
   const prev = hist.length > 1 ? hist.at(-2) : undefined
   return (

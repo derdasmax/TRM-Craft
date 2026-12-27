@@ -1,0 +1,56 @@
+{
+  "settings": {
+    "accent": "emerald",
+    "assistant": {
+      "ai": false,
+      "autoFix": "ask"
+    },
+    "calmMode": false,
+    "hardwareAcceleration": true,
+    "language": "de",
+    "notifications": {
+      "desktop": true
+    },
+    "onboardingDone": false,
+    "performance": {
+      "laptopMode": "off"
+    },
+    "playit": {
+      "enabled": false,
+      "servers": {}
+    },
+    "runInBackground": true,
+    "security": {
+      "autoQuarantine": true,
+      "defender": false
+    },
+    "sftp": {
+      "access": "local",
+      "enabled": false,
+      "port": 2022
+    },
+    "storage": {
+      "autoCleanup": false,
+      "maxAgeDays": 14
+    },
+    "theme": "dark",
+    "tray": {
+      "shortcut": "CommandOrControl+Alt+M"
+    },
+    "ui": {
+      "animations": "full",
+      "compact": false,
+      "expert": false,
+      "fontScale": 1
+    },
+    "updates": {
+      "autoInstall": true,
+      "channel": "stable",
+      "checkIntervalHours": 6,
+      "installMode": "manual",
+      "modUpdates": "ask",
+      "nightTime": "04:00"
+    }
+  },
+  "trmcraft": 1
+}

@@ -71,6 +71,27 @@ try {
   const err = await script('return window.__TAURI__.core.invoke("trm_invoke",{command:"gibt.es.nicht",args:null}).then(()=>"ok",(e)=>JSON.stringify(e))')
   check('unbekannter Befehl meldet einen Fehler', /Unbekannter Befehl/.test(err), err)
 
+  // Tray und Schnellansicht (kleines eigenes Fenster).
+  const ask = (command, args) => wd('POST', S('/execute/async'), {
+    script: 'const cb=arguments[arguments.length-1];window.__TAURI__.core.invoke("trm_invoke",{command:arguments[0],args:arguments[1]}).then((v)=>cb({ok:v}),(e)=>cb({error:e}))',
+    args: [command, args ?? null],
+  }).then((r) => { if (r.error) throw new Error(`${command}: ${JSON.stringify(r.error)}`); return r.ok })
+  const tray = await ask('tray.state')
+  check('Tray-Zustand', tray.state === 'none' && tray.popup === null && /TRM-Craft/.test(tray.tooltip), JSON.stringify(tray))
+  await ask('tray.action', { action: 'open-flyout' })
+  let popup = null
+  for (let i = 0; i < 40 && popup !== 'flyout'; i++) { await sleep(250); popup = (await ask('tray.state')).popup }
+  check('Schnellansicht öffnet sich', popup === 'flyout', String(popup))
+  await sleep(1200)
+  if (process.env.TRM_SHOT) { const { spawnSync } = await import('node:child_process'); spawnSync('import', ['-window', 'root', process.env.TRM_SHOT.replace('.png', '-flyout.png')]) }
+  await ask('popup.close')
+  await sleep(500)
+  check('Schnellansicht schließt sich', (await ask('tray.state')).popup === null)
+  const upd = await ask('updater.getState')
+  check('Updater antwortet', typeof upd.phase === 'string' && /^2\./.test(upd.currentVersion), JSON.stringify(upd))
+  const diag = await ask('diagnose.run')
+  check('Diagnose liefert Ergebnisse', diag.length >= 6 && diag.every((c) => c.label && c.status), `${diag.length} Punkte`)
+
   // Zweites Fenster auf demselben Datenordner: muss sich mit einer verständlichen Meldung beenden (leerer PATH: kein Hinweisfenster).
   const second = await new Promise((done) => {
     let out = ''
@@ -117,10 +138,17 @@ try {
     check('Konsole zeigt die Ausgabe', !!(await tryFind("//*[contains(text(),'Done (')]", 10000)))
     if (process.env.TRM_SHOT) { const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-server.png'), Buffer.from(b64, 'base64')) }
 
+    // Mit Hintergrundbetrieb verschwindet nur das Fenster, der Server läuft weiter.
+    const closeBtn = "document.querySelector(\"button[aria-label='Close'],button[aria-label='Schließen']\").click()"
+    await script(closeBtn)
+    await sleep(1500)
+    check('Hintergrundbetrieb: Server läuft nach dem Schließen weiter', (await invoke('servers.list'))[0].status === 'running')
+    await invoke('settings.update', { runInBackground: false })
+
     // 7. Fenster schließen, während der Server läuft: Er wird sauber gestoppt, danach endet die App. Nichts bleibt übrig.
     const dir = join(dataDir, 'servers', srv.id)
     const log = () => readFileSync(join(dir, 'logs', 'latest.log'), 'utf8')
-    await script("document.querySelector(\"button[aria-label='Close'],button[aria-label='Schließen']\").click()").catch(() => {})
+    await script(closeBtn).catch(() => {})
     const lock = join(dataDir, 'trm-craft.lock')
     for (let i = 0; i < 120 && existsSync(lock); i++) await sleep(500)
     check('App gibt den Datenordner frei', !existsSync(lock))

@@ -37,6 +37,7 @@ fn live(loader: &str, version: &str) {
         host: Arc::new(QuietHost::default()),
         vault: Arc::new(MemVault::default()),
         sys: Arc::new(trm_app::sys::RealSys),
+        updates: Arc::new(trm_app::updater::testing::MockUpdates::default()),
     };
     let app = App::new(AppDirs::compute(Os::current(), &i).unwrap(), "2.0.0-dev", false, o, with).unwrap();
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();

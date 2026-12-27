@@ -1,6 +1,7 @@
 //! Verbindung zum Betriebssystem: Hinweise, Dateidialoge, Zwischenablage, Programme öffnen.
 
 use crate::HANDLE;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tauri::Manager;
@@ -83,5 +84,25 @@ impl Host for Desktop {
                 h.restart();
             }
         });
+    }
+
+    fn desktop(&self, command: &str, args: &Value) -> Option<Result<Value, String>> {
+        let h = HANDLE.get()?;
+        Some(match command {
+            "popup.close" => {
+                crate::popups::hide_all(h);
+                Ok(Value::Null)
+            }
+            "tray.state" => Ok(crate::tray::state(h)),
+            "tray.action" => {
+                let what = args["action"].as_str().unwrap_or_default();
+                // `start:` und `stop:` gehören dem Menü des Desktops, für alle anderen gibt es `servers.start` und `servers.stop`.
+                if what.contains(':') {
+                    return Some(Err("Unbekannte Aktion.".into()));
+                }
+                crate::tray::action(h, what, args["id"].as_str()).map(|()| Value::Null)
+            }
+            _ => return None,
+        })
     }
 }

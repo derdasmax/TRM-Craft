@@ -72,6 +72,10 @@ impl Sftp {
             pending: AtomicBool::new(false),
         }
     }
+
+    pub(crate) fn last_error(&self) -> Option<String> {
+        lock(&self.error).clone()
+    }
 }
 
 /// Liegt die Datei als Mod oder Plugin direkt in `mods/` bzw. `plugins/`?
