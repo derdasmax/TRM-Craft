@@ -7,16 +7,16 @@
 ## Stand
 
 Die App ist vollständig in Rust. Electron und Node.js sind nicht mehr enthalten (Node baut nur noch die Oberfläche). Alle 174 Befehle sind umgesetzt.
-**Version 2.0.0 ist noch nicht veröffentlicht.** Es fehlen zwei Schlüssel, siehe [Braucht Max](#braucht-max).
+Version 2.0.0 geht über `main` heraus, sobald alle Tests grün sind. Der Update-Schlüssel ist angelegt.
 
 ## Leistung alt gegen neu
 
 | | Electron 1.1.0 | Rust 2.0.0 |
 |---|---|---|
-| **Windows** (GitHub-Rechner): Start bis zum Fenster, 2. und 3. Start | 1,83 / 1,84 s | 1,16 / 1,25 s |
-| Windows: allererster Start | 3,62 s | 3,49 s |
-| Windows: Arbeitsspeicher (privat) | 145 MB | 100 MB |
-| Windows: CPU im Leerlauf, ein Kern | 1,1 % | 0,4 % |
+| **Windows** (GitHub-Rechner, 3 Läufe): Start bis zum Fenster ab dem 2. Start | 1,66–1,89 s | 0,61–1,25 s |
+| Windows: erster Start nach der Installation | 3,16–3,75 s | 0,62–3,49 s |
+| Windows: Arbeitsspeicher (privat) | 145 MB | 100–103 MB |
+| Windows: CPU im Leerlauf, ein Kern | 0,5–1,1 % | 0,1–0,4 % |
 | **Linux** (ohne Grafikkarte): Start | 1,74–1,82 s | 0,53–0,58 s |
 | Linux: Arbeitsspeicher | 335 MB in 8 Prozessen | 252 MB in 3 Prozessen |
 | Linux: CPU im Leerlauf, ein Kern | 1,0–1,1 % | 0,8–1,1 % |
@@ -37,7 +37,7 @@ Der Speicher ist rund ein Drittel (Windows) bzw. ein Viertel (Linux) kleiner. Me
 
 ### Server
 - ✅ Paper, Purpur, Folia, Vanilla, Fabric, Quilt, Forge, NeoForge, Bedrock: mit echten Downloads angelegt, gestartet, gestoppt
-- 🟡 Spigot, Velocity, Waterfall, BungeeCord, PocketMine: siehe [Echte Downloads](#echte-downloads)
+- ✅ Spigot, Velocity, Waterfall, BungeeCord, PocketMine ebenso, siehe [Echte Downloads](#echte-downloads)
 - ✅ Crossplay mit Geyser und Floodgate, Welt-Import, Seed, EULA nur per Häkchen
 - ✅ Java automatisch passend zur Version (auch für Velocity), PHP für PocketMine, SHA-Prüfung
 - ✅ Start, Stopp, Neustart mit Warnung, Kill, Klonen, Importieren, Löschen in den Papierkorb, Software-Update mit Sicherung
@@ -64,7 +64,7 @@ Der Speicher ist rund ein Drittel (Windows) bzw. ein Viertel (Linux) kleiner. Me
 - 👤 Gegen die echte TRM-Seite
 
 ### App
-- 🟡 Klick-Test der echten App (254 Knöpfe, echter Minecraft-Server): unter Ubuntu grün, unter Windows steht er noch aus
+- ✅ Klick-Test der echten App unter Windows und Ubuntu: jede Seite, rund 250 Knöpfe, echter Minecraft-Server
 - ✅ Alle Seiten, alle 14 Bereiche der Einstellungen, Befehlspalette, Hell/Dunkel, Deutsch. 🟡 Englisch ist an vielen Stellen unvollständig, das war es schon in 1.1.0
 - 🟡 Tray, Schnellansicht, Tastenkürzel, Benachrichtigungen: gebaut; Aussehen und Verhalten unter Windows 11 und KDE/Wayland 👤
 - ✅ Schlüssel im Schlüsselbund. 🟡 Übernahme der alten Schlüssel (DPAPI) nur mit nachgestellten Dateien
@@ -83,11 +83,12 @@ Der Speicher ist rund ein Drittel (Windows) bzw. ein Viertel (Linux) kleiner. Me
 
 | Server-Art | Ubuntu | Windows |
 |---|---|---|
-| Bedrock | ✅ | Läuft; das Löschen direkt danach scheiterte, behoben, Bestätigung steht aus |
-| Paper, Purpur, Folia, Vanilla, Fabric, Quilt, Forge, NeoForge | ✅ | ✅ |
-| Spigot | ✅ | Bau scheiterte am Ordnerpfad, Korrektur noch nicht bestätigt |
-| Velocity, Waterfall | ✅ (in der Entwicklungsumgebung) | steht aus |
-| BungeeCord, PocketMine | steht aus | steht aus |
+| Bedrock, PocketMine | ✅ | ✅ |
+| Paper (mit Geyser), Purpur, Folia, Spigot, Vanilla | ✅ | ✅ |
+| Fabric (mit Lithium), Quilt, Forge, NeoForge | ✅ | ✅ |
+| Velocity, Waterfall, BungeeCord | ✅ | ✅ |
+
+Spigot baut BuildTools aus dem Quellcode, das dauert 3 bis 9 Minuten.
 
 ## Entscheidungen
 
@@ -100,7 +101,6 @@ Der Speicher ist rund ein Drittel (Windows) bzw. ein Viertel (Linux) kleiner. Me
 
 ## Braucht Max
 
-1. **Update-Schlüssel anlegen** (Pflicht, 5 Minuten): [release.md, Abschnitt „Schlüssel“](release.md#schlüssel). Ohne ihn wird nichts veröffentlicht, mit klarer Meldung.
-2. **Paket-Schlüssel für Linux** (empfohlen): gleiche Seite, Punkt 2.
-3. **Freigeben:** Branch `claude/rust-rewrite` nach `main` übernehmen. Das veröffentlicht 2.0.0 für alle installierten Apps. Vorsichtiger ist zuerst `beta`: Dann bekommen es nur Nutzer im Beta-Kanal.
-4. **[Testplan](TESTPLAN-MAX.md)** durchgehen, am besten mit der Beta. Teil 1 zuerst.
+1. **Update-Schlüssel sichern:** Die Datei mit dem Schlüssel an einem zweiten Ort aufbewahren. Geht er verloren, nehmen installierte Apps keine Updates mehr an.
+2. **Paket-Schlüssel für Linux** (freiwillig): [release.md](release.md#2-paket-schlüssel-für-linux-empfohlen). Ohne ihn aktualisiert sich die App unter Linux selbst, aber nicht über `apt`.
+3. **[Testplan](TESTPLAN-MAX.md)** durchgehen, Teil 1 zuerst.

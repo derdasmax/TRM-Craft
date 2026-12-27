@@ -53,7 +53,9 @@ jobs:
             pnpm tauri signer generate --ci -p probe -w "$RUNNER_TEMP/probe.key" > /dev/null
             KEY=$(cat "$RUNNER_TEMP/probe.key"); PUB=$(cat "$RUNNER_TEMP/probe.key.pub"); PASS=probe
           fi
-          echo "::add-mask::$PASS"
+          # Beim Einfügen in GitHub rutschen leicht Zeilenumbrüche mit hinein; sie gehören nie dazu.
+          KEY=$(printf %s "$KEY" | tr -d ' \r\n'); PUB=$(printf %s "$PUB" | tr -d ' \r\n'); PASS=$(printf %s "$PASS" | tr -d '\r\n')
+          echo "::add-mask::$PASS"; echo "::add-mask::$KEY"
           { echo "TAURI_SIGNING_PRIVATE_KEY=$KEY"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASS"; echo "TRM_UPDATE_PUBKEY=$PUB"; } >> "$GITHUB_ENV"
           echo "{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$PUB\"}}}" > release.conf.json
           echo '{}' > apt.conf.json
@@ -85,6 +87,8 @@ jobs:
             pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$d" > /dev/null
             test -s "$d.sig"
           done
+      # Passt der öffentliche Schlüssel nicht zu den Signaturen, könnte diese Version nie wieder ein Update annehmen.
+      - run: node scripts/check-signatures.mjs target/release/bundle
       - uses: actions/upload-artifact@v4
         with:
           name: paket-${{ matrix.name }}
