@@ -93,7 +93,9 @@ try {
     await click(await tryFind("//button[@role='radio'][.//div[normalize-space()='Vanilla']]"))
     await click(await tryFind(button('Next')))
     const firstVersion = await tryFind("//div[@role='dialog']//button[@aria-pressed='true' and contains(@class,'font-mono')]", 20000)
-    const version = firstVersion ? await text(firstVersion) : ''
+    // Während der Einblendung ist der Text für WebDriver noch unsichtbar und damit leer.
+    let version = ''
+    for (let i = 0; firstVersion && !version && i < 50; i++) { version = await text(firstVersion); if (!version) await sleep(200) }
     check('Versionsliste von Mojang geladen', /^\d+\.\d+/.test(version), version)
     await click(await tryFind(button('Next')))
     const name = await tryFind("//div[@role='dialog']//input[@maxlength='40']")

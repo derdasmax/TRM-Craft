@@ -1,4 +1,4 @@
-use crate::{compare_versions_desc, require_https, Fetch, LoaderError, VersionInfo, VersionKind};
+use crate::{compare_versions_desc, require_https, safe_segment, Fetch, LoaderError, VersionInfo, VersionKind};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -139,11 +139,6 @@ pub fn pick_v2(project: &str, version: &str, json: &str) -> Result<ResolvedBuild
         url,
         sha256: pick.downloads.application.sha256.to_lowercase(),
     })
-}
-
-/// Ob die Versionsangabe nur aus harmlosen Zeichen besteht (sie landet in einer Adresse).
-fn safe_segment(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
 }
 
 pub fn resolve_build(project: &str, version: &str, f: &dyn Fetch) -> Result<ResolvedBuild, LoaderError> {
