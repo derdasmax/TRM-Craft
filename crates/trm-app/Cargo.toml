@@ -12,6 +12,7 @@ regex.workspace = true
 trm-platform = { path = "../trm-platform" }
 trm-core = { path = "../trm-core" }
 trm-remote = { path = "../trm-remote" }
+trm-sftp = { path = "../trm-sftp" }
 trm-java = { path = "../trm-java" }
 trm-loaders = { path = "../trm-loaders" }
 tokio.workspace = true
@@ -34,6 +35,8 @@ tar.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+russh.workspace = true
+russh-sftp.workspace = true
 futures-util.workspace = true
 tokio-tungstenite.workspace = true
 tempfile.workspace = true

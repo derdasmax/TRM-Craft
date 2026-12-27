@@ -29,6 +29,7 @@ pub mod schedule;
 pub mod security;
 pub mod servers;
 pub mod settings;
+pub mod sftp;
 mod storage;
 pub mod sys;
 pub mod system;
@@ -93,6 +94,7 @@ pub struct App {
     pub(crate) sys: Arc<dyn sys::Sys>,
     pub(crate) net: net::Net,
     pub(crate) remote: remote::Remote,
+    pub(crate) sftp: sftp::Sftp,
     pub(crate) settings: Mutex<SettingsStore>,
     pub servers: Arc<servers::Servers>,
     lock: Mutex<Option<DataLock>>,
@@ -128,6 +130,7 @@ impl App {
         });
         let net = net::Net::new(&dirs, &opts, &with);
         let remote = remote::Remote::new(&dirs, &opts, &with, link.clone());
+        let sftp = sftp::Sftp::new(&dirs, link.clone());
         let servers = Arc::new(servers::Servers::new(dirs.clone(), opts)?);
         let (tx, rx) = mpsc::channel();
         let app = Arc::new_cyclic(|me| App {
@@ -140,6 +143,7 @@ impl App {
             sys: with.sys,
             net,
             remote,
+            sftp,
             settings: Mutex::new(settings),
             servers,
             lock: Mutex::new(Some(guard)),
@@ -203,6 +207,7 @@ impl App {
                 self.servers.o.rt.spawn_blocking(move || {
                     if let Some(a) = me.upgrade() {
                         a.net_forget(&id);
+                        a.sftp_forget(&id);
                     }
                 });
             }
@@ -217,6 +222,7 @@ impl App {
         self.servers.start_monitoring();
         self.net_start();
         self.remote_sync();
+        self.sftp_sync();
         let me = self.me.clone();
         rt.spawn(async move {
             loop {
@@ -253,6 +259,7 @@ impl App {
         self.net_stop();
         self.servers.shutdown(resume);
         self.remote_stop();
+        self.sftp.server.stop();
         if let Some(l) = servers::lock(&self.lock).take() {
             let _ = l.release();
         }
@@ -284,6 +291,7 @@ impl App {
                 .or_else(|| self.problems_cmd(c, a))
                 .or_else(|| self.net_cmd(c, a))
                 .or_else(|| self.remote_cmd(c, a))
+                .or_else(|| self.sftp_cmd(c, a))
                 .or_else(|| vault::command(self.vault.as_ref(), c, a))
                 .or_else(|| self.system_cmd(c, a))
                 .or_else(|| self.servers.handle(c, a.clone())),
@@ -375,7 +383,7 @@ mod tests {
         assert_eq!(i["name"], "TRM-Craft");
         assert_eq!(i["platform"], "linux");
         assert_eq!(a.handle("gibt.es.nicht", Value::Null).unwrap_err().code, ErrorCode::UnknownCommand);
-        let e = a.handle("sftp.status", Value::Null).unwrap_err();
+        let e = a.handle("updater.getState", Value::Null).unwrap_err();
         assert_eq!(e.code, ErrorCode::Internal);
         assert!(e.error.contains("noch nicht umgesetzt"));
     }

@@ -442,7 +442,9 @@ fn claim_and_tunnel() {
         .unwrap();
     let r = setup().unwrap_or_else(|x| panic!("{} {:#?}", x.error, log.lock().unwrap()));
     assert_eq!(r["publicUrl"], "https://craft.meinname.net");
-    std::fs::write(e.app.dirs.tools.join("cloudflared/weiter"), "").unwrap();
+    let dir = e.app.dirs.tools.join("cloudflared");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("weiter"), "").unwrap();
     until("Tunnel verbunden", || status(&e)["tunnel"]["phase"] == "connected");
     until("von außen erreichbar", || status(&e)["tunnel"]["reachable"] == true);
     // Der Token taucht nirgends in der Ausgabe auf.

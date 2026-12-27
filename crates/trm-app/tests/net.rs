@@ -219,6 +219,7 @@ fn playit_connects_creates_tunnels_and_restarts() {
     until("Browser", || opened() == 1);
     // Ohne Schlüssel wird nichts angelegt.
     assert!(!log.lock().unwrap().iter().any(|l| l.contains("tunnels/create")));
+    std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("playit.toml"), "secret_key = \"k1\"\n").unwrap();
     std::fs::write(dir.join("weiter"), "").unwrap();
     until("Tunnel", || state()["tunnels"][0]["status"] == "ok");

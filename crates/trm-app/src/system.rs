@@ -66,6 +66,7 @@ impl App {
         self.servers.emit("settings.changed", new.clone());
         self.sync_playit();
         self.remote_sync();
+        self.sftp_sync();
         new
     }
 

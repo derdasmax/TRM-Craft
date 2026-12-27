@@ -6,7 +6,6 @@ pub(crate) mod cloudflare;
 mod ddns;
 mod ip;
 mod playit;
-#[allow(dead_code)]
 pub(crate) mod tailscale;
 mod upnp;
 
