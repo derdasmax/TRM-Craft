@@ -262,12 +262,7 @@ impl Servers {
         let r = self.record(id)?;
         let i = info::get(&r.loader).ok_or_else(|| bad("Unbekannte Server-Software."))?;
         let mut taken = self.used_ports();
-        // Proxys lesen ihren Port aus der eigenen Konfiguration; die Kopie behält ihn deshalb.
-        let port = if i.proxy {
-            r.port
-        } else {
-            self.find_port(i.default_port, &taken, i.bedrock)?
-        };
+        let port = self.find_port(i.default_port, &taken, i.bedrock)?;
         taken.push(port);
         let bedrock = bedrock_port(&r).map(|_| self.find_port(19132, &taken, true)).transpose()?;
         let nid = self.new_id(&name);
@@ -291,7 +286,9 @@ impl Servers {
                     fs::write(conf, geyser::config(b, port)).map_err(internal)?;
                 }
             }
-            if !i.proxy {
+            if i.proxy {
+                n.extra.insert(crate::proxy::OWN_PORT.into(), true.into());
+            } else {
                 Self::set_props_at(&dest, &Self::port_props(&n))?;
             }
             self.add_record(n)

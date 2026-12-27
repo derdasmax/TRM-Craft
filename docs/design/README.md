@@ -6,4 +6,4 @@
 | B – Stapel | Fünf Blöcke als Pyramide | Sehr klar bei 16 px, aber generischer (wirkt wie ein Baukasten-Icon) |
 | C – Signal | Block mit Funkwellen | Passt zum Fernzugriff, wird bei 16 px unruhig |
 
-Max hatte A bereits ausgesucht. Alle Formate entstehen aus `apps/desktop/build/logo.svg` mit `node apps/desktop/scripts/make-icon.cjs`.
+Max hatte A bereits ausgesucht. Die Symbole unter `crates/trm-desktop/icons` sind daraus erzeugt (Vorlage: `docs/design/logo.svg`).

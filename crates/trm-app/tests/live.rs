@@ -174,6 +174,10 @@ fn install_and_run(l: &Live, loader: &str) -> Result<String, String> {
             _ => std::thread::sleep(Duration::from_millis(300)),
         }
     }
+    if trm_loaders::info::get(loader).is_some_and(|i| i.proxy) {
+        let port = rec["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
+        std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| format!("Port {port} ist nicht offen: {e}"))?;
+    }
     call("servers.stop", json!(id))?;
     let s = status()?;
     if s != "stopped" {

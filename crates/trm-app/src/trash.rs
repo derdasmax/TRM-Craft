@@ -71,7 +71,18 @@ fn move_to(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(p) = to.parent() {
         fs::create_dir_all(p)?;
     }
-    match fs::rename(from, to) {
+    // Windows gibt Dateien eines eben beendeten Servers erst nach einem Moment frei (Virenscanner, Aufräumen des Prozesses).
+    let mut tries = 0;
+    let moved = loop {
+        match fs::rename(from, to) {
+            Err(e) if trm_platform::WINDOWS && e.kind() == io::ErrorKind::PermissionDenied && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            r => break r,
+        }
+    };
+    match moved {
         Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
         r => return r,
     }

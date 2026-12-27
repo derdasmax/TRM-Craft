@@ -28,6 +28,7 @@ mod place;
 pub mod players;
 pub mod problems;
 pub mod properties;
+mod proxy;
 pub mod remote;
 pub mod schedule;
 pub mod security;

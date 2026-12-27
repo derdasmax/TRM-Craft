@@ -5,7 +5,7 @@ use crate::http::{Http, HttpFetch};
 use crate::live::Sample;
 use crate::players::Tracker;
 use crate::schedule::Schedules;
-use crate::{install, javamgr, phpmgr, properties, trash};
+use crate::{install, javamgr, phpmgr, properties, proxy, trash};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -613,15 +613,6 @@ impl Servers {
             }
             None => self.find_port(info.default_port, &self.used_ports(), info.bedrock)?,
         };
-        // Proxys lesen ihren Port aus einer Konfigurationsdatei, die erst beim ersten Start entsteht.
-        if info.proxy && port != info.default_port {
-            let d = info.default_port;
-            let owner = lock(&self.file).servers.iter().find(|r| r.port == d).map(|r| r.name.clone());
-            return Err(err(ErrorCode::Conflict, match owner {
-                Some(o) => format!("{} läuft zunächst auf Port {d}, und den nutzt schon „{o}“. Ändere zuerst dessen Port in den Server-Einstellungen, dann kannst du diesen Proxy erstellen.", info.label),
-                None => format!("{} läuft zunächst auf Port {d}. Dieser Port ist auf diesem PC belegt. Beende das andere Programm oder ändere den Port später in der Konfigurationsdatei.", info.label),
-            }));
-        }
         let id = self.new_id(&input.name);
         let dir = self.server_dir(&id);
         fs::create_dir_all(&dir).map_err(internal)?;
@@ -714,6 +705,9 @@ impl Servers {
         extra.insert("createdAt".into(), accepted.into());
         if let Some(b) = done.build {
             extra.insert("build".into(), b.into());
+        }
+        if info.proxy {
+            extra.insert(proxy::OWN_PORT.into(), true.into());
         }
         let mut version = i.version.clone();
         if let Some(r) = done.pocketmine {
@@ -873,6 +867,9 @@ impl Servers {
                     let mut a = jvm_args(&rec, self.dirs.os)?;
                     if trm_platform::noexec(&std::env::temp_dir()) {
                         a.insert(0, own_tmp(&dir)?);
+                    }
+                    if proxy {
+                        a.extend(proxy::apply_port(&rec, &dir)?);
                     }
                     a
                 },
@@ -1208,12 +1205,12 @@ impl Servers {
             // Ganze Werte ersetzen (wie die Electron-Version): Fehlt z. B. `limits.cores`, ist das Limit damit aufgehoben.
             o.insert(k.clone(), clean_option(k, nv)?);
         }
-        let rec: ServerRecord = serde_json::from_value(v).map_err(|e| bad(format!("Ungültige Angaben: {e}")))?;
+        let mut rec: ServerRecord = serde_json::from_value(v).map_err(|e| bad(format!("Ungültige Angaben: {e}")))?;
+        if rec.port != old_port && PROXIES.contains(&rec.loader.as_str()) {
+            rec.extra.insert(proxy::OWN_PORT.into(), true.into());
+        }
         rec.validate().map_err(|e| bad(e.to_string()))?;
         let new_port = rec.port;
-        if new_port != old_port && PROXIES.contains(&rec.loader.as_str()) {
-            return Err(bad("Der Port eines Proxys wird in dessen Konfigurationsdatei geändert."));
-        }
         let before = std::mem::replace(&mut f.servers[idx], rec.clone());
         if let Err(e) = self.save(&f) {
             f.servers[idx] = before;

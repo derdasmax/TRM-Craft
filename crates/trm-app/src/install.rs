@@ -325,10 +325,14 @@ impl Ctx<'_> {
         (self.progress)("Spigot wird gebaut (das dauert einige Minuten) …", None);
         self.run(
             &["-jar", "BuildTools.jar", "--rev", self.version, "--output-dir", ".."],
-            &work,
+            &trm_platform::files::full_path(&work),
             30,
             "Spigot wird gebaut",
-        )?;
+        )
+        .map_err(|e| match e.error.contains("special characters") {
+            true => failed(format!("Spigot lässt sich in diesem Ordner nicht bauen, weil sein Pfad Sonderzeichen enthält: {}. Nimm stattdessen Paper, es ist mit Spigot-Plugins kompatibel.", self.dir.display())),
+            false => e,
+        })?;
         let built = find_jar(self.dir, |n| n.starts_with("spigot-")).ok_or_else(|| failed("BuildTools hat kein Spigot-JAR erzeugt."))?;
         fs::rename(self.dir.join(built), self.dir.join("server.jar")).map_err(failed)?;
         remove_tree(&work).map_err(failed)?;

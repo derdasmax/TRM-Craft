@@ -25,7 +25,7 @@ const items: Item[] = [
 const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings', page: 'settings' }
 
 /** Überschriften der Gruppen in der Seitenleiste: erscheinen vor dem jeweiligen Eintrag. */
-const GROUPS: Record<string, string> = { server: 'Server', problems: 'Werkzeuge' }
+const GROUPS: Record<string, Key> = { server: 'nav.server', problems: 'side.tools' }
 
 const barTone = (v: number) => (v >= 90 ? 'bg-danger' : v >= 75 ? 'bg-warn' : 'bg-accent')
 
@@ -79,6 +79,7 @@ const NavButton = memo(function NavButton({ it, active, badge, onGo }: { it: Ite
 
 export const Sidebar = memo(function Sidebar() {
   useRenderCount('Sidebar')
+  const t = useT()
   const page = useStore((s) => s.page)
   const tab = useStore((s) => s.serverTab)
   const setPage = useStore((s) => s.setPage)
@@ -94,7 +95,7 @@ export const Sidebar = memo(function Sidebar() {
         <div className="mb-2 hidden items-center gap-2.5 px-2.5 pb-1 pt-1 lg:flex" data-brand><img src="./logo.svg" alt="" width={26} height={26} className="rounded-[7px]" draggable={false} /><span className="font-display text-[15px] font-semibold tracking-tight">TRM-Craft</span></div>
         {items.map((it, i) => (
           <Fragment key={it.id}>
-            {GROUPS[it.id] && <div className="nav-group hidden lg:block" data-nav-group>{GROUPS[it.id]}</div>}
+            {GROUPS[it.id] && <div className="nav-group hidden lg:block" data-nav-group>{t(GROUPS[it.id]!)}</div>}
             {GROUPS[it.id] && i > 0 && <div className="my-2 h-px w-6 bg-line/10 lg:hidden" aria-hidden />}
             <NavButton it={it} active={isActive(it)} badge={(it.id === 'updates' && hasUpdate) || (it.id === 'problems' && openProblems > 0)} onGo={go} />
           </Fragment>

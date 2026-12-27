@@ -54,10 +54,31 @@ pub fn prepare(os: Os, input: &DirsInput, version: &str) -> Result<AppDirs, Dirs
             let r = json!({ "servers": servers, "backup": dir.to_string_lossy(), "keys": 0, "lostKeys": [] });
             let _ = std::fs::write(own.config.join(REPORT), r.to_string());
         }
+        adopt_java(&own);
         b.choice = Some(os);
         let _ = b.save(&own.config);
     }
     Ok(dirs)
+}
+
+/// Übernimmt das von der Electron-Version geladene Java (`runtimes/java-21` neben den Programmen) samt Aufräumen des alten Ordners.
+/// Was sich nicht verschieben lässt, wird beim nächsten Serverstart einfach neu geladen.
+fn adopt_java(own: &AppDirs) {
+    let Some(old) = own.tools.parent().map(|p| p.join("runtimes")).filter(|p| p.is_dir()) else {
+        return;
+    };
+    let to = own.java();
+    let _ = std::fs::create_dir_all(&to);
+    for d in subdirs(&old) {
+        let Some(name) = d.file_name().filter(|n| n.to_string_lossy().starts_with("java-")) else {
+            continue;
+        };
+        if !to.join(name).exists() {
+            let _ = std::fs::rename(&d, to.join(name));
+        }
+    }
+    // Nur ein leerer Ordner verschwindet; Unbekanntes bleibt unangetastet.
+    let _ = std::fs::remove_dir(&old);
 }
 
 /// Legt die eigenen Server beiseite, sobald der gemeinsame Ordner gilt. Sonst würden sie, wenn die Partition einmal fehlt,

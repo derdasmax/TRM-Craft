@@ -1,49 +1,79 @@
-# Release und Auto-Update
+# Veröffentlichen und Updates
 
 ## Ablauf
 
-1. Du pushst auf `main` (Stable) oder `beta` (Pre-Release).
-2. GitHub Actions (`.github/workflows/release.yml`) berechnet die Version aus den Commit-Messages:
-   - `fix:`, `perf:`, `refactor:` = Patch (`1.4.2` → `1.4.3`)
-   - `feat:` = Minor (`1.4.2` → `1.5.0`)
-   - `feat!:` oder `BREAKING CHANGE` = Major (`1.4.2` → `2.0.0`)
-   - nur `chore:`, `docs:`, `test:`, `ci:`, `style:`, `build:` = **kein Release**
-   - Beta-Builds heißen `1.5.0-beta.1`, `1.5.0-beta.2`, ...
-3. Typecheck, Tests und Build laufen. Schlägt etwas fehl, wird **nichts** veröffentlicht.
-4. Der Windows-Installer wird gebaut und als GitHub-Release mit `latest.yml` (Stable) bzw. `beta.yml` veröffentlicht. Das Changelog entsteht aus den Commit-Messages.
-5. Installierte Apps finden das Update beim Start und danach im eingestellten Intervall, laden es im Hintergrund (differenziell über die `.blockmap`) und installieren es beim nächsten Neustart.
+1. Push auf `main` (stabil) oder `beta` (Vorabversion).
+2. `.github/workflows/release.yml` berechnet die Version aus den Commit-Nachrichten:
+   - `fix:`, `perf:`, `refactor:` → Patch (`2.1.0` → `2.1.1`)
+   - `feat:` → Minor (`2.1.0` → `2.2.0`)
+   - `chore:`, `docs:`, `test:`, `ci:`, `style:`, `build:` → keine Veröffentlichung
+   - Die Version in `Cargo.toml` ist das Mindestmaß. So wird der Umbau auf Rust zur 2.0.0.
+3. Alle Tests laufen unter Windows, Ubuntu und Debian 13, dazu der Klick-Test der echten App.
+4. Die Pakete werden gebaut und ausprobiert: Installation, Brücken-Update von 1.1.0, Deinstallation unter Windows; `.deb` und AppImage unter Debian 13.
+5. Erst wenn alles grün ist, entsteht das GitHub-Release. Ist etwas rot, wird **nichts** veröffentlicht.
 
-## Secrets
+Liegt `docs/releases/<Version>.md` im Repository, steht dieser Text über der Liste der Änderungen.
 
-Es sind **keine** eigenen Secrets nötig. Der Workflow nutzt den automatisch bereitgestellten `GITHUB_TOKEN`
-(Berechtigung `contents: write` ist im Workflow gesetzt).
+## Schlüssel
 
-Voraussetzung: Das Repository muss **öffentlich** sein. Bei einem privaten Repo könnte die App
-Updates nur mit einem Token abrufen, das dann im Installer läge. Das sollte man nicht tun.
+Einmal anlegen, danach nie wieder anfassen. Nur du darfst sie haben. Ohne den ersten bricht die Veröffentlichung mit einer klaren Meldung ab.
 
-## Integrität und Signatur
+### 1. Update-Schlüssel (Pflicht)
 
-`electron-updater` prüft jede heruntergeladene Datei gegen den SHA-512-Hash aus `latest.yml`.
-Ohne Code-Signing-Zertifikat zeigt Windows SmartScreen beim ersten Installieren eine Warnung
-("Weitere Informationen" → "Trotzdem ausführen"). Mit einem Zertifikat trägst du
-`CSC_LINK` und `CSC_KEY_PASSWORD` als Repository-Secrets ein und ergänzt `publisherName` in
-`apps/desktop/electron-builder.yml`. Dann prüft der Updater zusätzlich die Signatur.
+Damit prüft jede installierte App, dass ein Update wirklich von dir kommt.
 
-## Rollback
+1. Auf deinem PC im Projektordner:
 
-Startet eine neue Version dreimal hintereinander nicht stabil (20 Sekunden Laufzeit gelten als stabil),
-lädt die App den Installer der letzten guten Version aus dem GitHub-Release, prüft den SHA-512,
-installiert ihn still und zeigt eine Benachrichtigung. Die abgestürzte Version wird gemerkt und nicht
-erneut installiert.
+   ```bash
+   pnpm tauri signer generate -w trm-update.key
+   ```
 
-## Wo liegen die Daten?
+   Denk dir ein Passwort aus. Es entstehen `trm-update.key` (geheim) und `trm-update.key.pub`.
 
-Alles Nutzerseitige liegt in `%APPDATA%\TRM-Craft` und wird von Updates und der Deinstallation nicht gelöscht.
+2. In GitHub: **Settings → Secrets and variables → Actions**.
 
-## Erster Test (Checkliste)
+   | Reiter | Name | Inhalt |
+   |---|---|---|
+   | Secrets | `TAURI_SIGNING_PRIVATE_KEY` | Inhalt von `trm-update.key` |
+   | Secrets | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | dein Passwort |
+   | **Variables** | `TRM_UPDATE_PUBKEY` | Inhalt von `trm-update.key.pub` |
 
-1. Repository öffentlich stellen, Branch `main` anlegen und pushen.
-2. In GitHub unter *Actions* den Lauf "Release" abwarten. Es entsteht `v0.1.0`.
-3. `TRM-Craft-Setup-0.1.0.exe` aus dem Release installieren.
-4. Eine Änderung mit `feat: ...` pushen. Es entsteht `v0.2.0`.
-5. In der installierten App: Einstellungen → "Nach Updates suchen". Das Update wird geladen, nach dem Neustart ist die Version 0.2.0.
+3. Sichere `trm-update.key` und das Passwort an einem zweiten Ort, z. B. im Passwort-Manager.
+   **Geht der Schlüssel verloren, kann keine installierte App mehr automatisch aktualisiert werden.**
+4. Lösche die Datei danach aus dem Projektordner und lade sie nie zu GitHub hoch.
+
+### 2. Paket-Schlüssel für Linux (empfohlen)
+
+Damit kommt TRM-Craft unter WildOS/Debian über die normale Systemaktualisierung. Ohne ihn gibt es keine Paketquelle, die App aktualisiert sich dann selbst.
+
+```bash
+gpg --batch --passphrase '' --quick-generate-key 'TRM-Craft Pakete' ed25519 sign never
+```
+
+```bash
+gpg --armor --export-secret-keys 'TRM-Craft Pakete'
+```
+
+Die ganze Ausgabe kommt als Secret `APT_GPG_PRIVATE_KEY` in GitHub. Auch diesen Schlüssel sichern.
+
+## Was im Release liegt
+
+| Datei | Wofür |
+|---|---|
+| `TRM-Craft-Setup-<v>.exe` | Windows-Installer |
+| `TRM-Craft-<v>.msi` | Windows für Admins (nicht bei Betas) |
+| `trm-craft_<v>_amd64.deb`, `TRM-Craft-<v>-x86_64.AppImage` | Linux |
+| `latest.json` | Update-Liste der Rust-Version, mit Signaturen |
+| `latest.yml`, `beta.yml` | Update-Liste der alten Electron-Version (Brücken-Update). Nicht entfernen, solange noch jemand 1.x benutzt |
+| `InRelease`, `Release`, `Release.gpg`, `Packages`, `Packages.gz`, `trm-craft-archive-keyring.gpg` | Paketquelle für `apt` |
+
+Das Repository muss **öffentlich** bleiben, sonst können installierte Apps nichts laden.
+
+## Rückkehr zur letzten guten Version
+
+Startet eine neue Version dreimal hintereinander nicht stabil, holt die App die letzte gute Version zurück und merkt sich die schlechte.
+Auf Versionen vor 2.0.0 geht das nicht mehr automatisch: Sie gehören zur alten Electron-App.
+
+## Windows-Warnung beim Installieren
+
+Ohne gekauftes Code-Signing-Zertifikat zeigt Windows SmartScreen beim ersten Installieren eine Warnung. Das ändert sich nur mit einem Zertifikat.

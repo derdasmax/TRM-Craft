@@ -102,6 +102,20 @@ fn unlock(p: &Path) {
     }
 }
 
+/// Der ausgeschriebene Pfad: ohne Verknüpfungen und ohne Windows-Kurznamen wie `MAXMUS~1`, die manche Programme ablehnen.
+pub fn full_path(p: &Path) -> std::path::PathBuf {
+    let Ok(full) = p.canonicalize() else { return p.to_path_buf() };
+    // Windows stellt `\\?\` voran; damit kommt Java als Arbeitsordner nicht zurecht.
+    match full
+        .to_str()
+        .and_then(|t| t.strip_prefix(r"\\?\"))
+        .filter(|t| !t.starts_with("UNC"))
+    {
+        Some(t) => t.into(),
+        None => full,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

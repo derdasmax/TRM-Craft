@@ -155,7 +155,12 @@ fn electron_data_is_kept_and_reported() {
     old_data(&own.data, "e1", "Alt");
     fs::write(own.data.join("settings.json"), r#"{"accent":"rose"}"#).unwrap();
     fs::write(own.data.join("secrets.json"), r#"{"curseforge":"AAAA","cloudflare":"QkJCQg=="}"#).unwrap();
+    // Das schon geladene Java zieht mit um, sein alter Ordner verschwindet.
+    let old_java = own.tools.parent().unwrap().join("runtimes");
+    fs::create_dir_all(old_java.join("java-21/bin")).unwrap();
+    fs::write(old_java.join("java-21/bin/java.exe"), "java").unwrap();
     let a = pc.start(Os::Windows);
+    assert!(own.java().join("java-21/bin/java.exe").is_file() && !old_java.exists());
     a.adopt_secrets(&|b| (b == b"BBBB").then(|| b"token-x".to_vec()));
     assert_eq!(a.handle("secrets.has", json!("cloudflare")).unwrap(), true);
     let s = a.handle("setup.state", Value::Null).unwrap();

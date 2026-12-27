@@ -211,11 +211,19 @@ fn every_loader_installs_and_starts() {
         assert_eq!(dir.join("eula.txt").exists(), !["bedrock", "pocketmine"].contains(&loader));
         run_and_stop(&e, &id);
     }
-    // BungeeCord läuft anfangs immer auf 25577 und braucht weder EULA noch server.properties.
-    let (_, dir) = make(&e, "bungeecord");
+    // Proxys brauchen weder EULA noch server.properties und bekommen ihren Port von TRM-Craft, auch zwei davon.
+    let (one, dir) = make(&e, "bungeecord");
     assert!(!dir.join("eula.txt").exists() && !dir.join("server.properties").exists());
-    let x = fails(&e, "servers.create", input("Zweiter", "bungeecord", "latest"));
-    assert!(x.error.contains("bungeecord"), "{}", x.error);
+    let two = call(&e, "servers.create", input("Zweiter", "bungeecord", "latest"));
+    let port = two["port"].as_u64().unwrap();
+    let id = two["id"].as_str().unwrap().to_string();
+    let conf = e.app.dirs.servers().join(&id).join("config.yml");
+    run_and_stop(&e, &id);
+    assert!(port != 25577 && fs::read_to_string(&conf).unwrap().contains(&format!("0.0.0.0:{port}")));
+    call(&e, "servers.update", json!({"id": id, "patch": {"port": port + 40}}));
+    run_and_stop(&e, &id);
+    assert!(fs::read_to_string(&conf).unwrap().contains(&format!("0.0.0.0:{}", port + 40)));
+    call(&e, "servers.delete", json!(one));
     // Ein fehlgeschlagener Installer lässt nichts zurück und nennt den Grund.
     let before = fs::read_dir(e.app.dirs.servers()).unwrap().count();
     let x = fails(&e, "servers.create", input("K", "forge", "1.8.9"));
