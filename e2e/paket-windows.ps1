@@ -44,8 +44,13 @@ public static class Win {
 # 1. Alte Version, wie sie heute auf den PCs der Nutzer ist.
 $old = Join-Path $env:RUNNER_TEMP 'alt.exe'
 Invoke-WebRequest 'https://github.com/derdasmax/TRM-Craft/releases/download/v1.1.0/TRM-Craft-Setup-1.1.0.exe' -OutFile $old
-Start-Process $old '/S' -Wait
 $key = 'HKCU:\Software\24ed6563-675c-5f0b-a0b8-0b0edc1b6156'
+foreach ($try in 1..3) {
+  $p = Start-Process $old '/S' -PassThru
+  if (WaitFor { $p.HasExited } 180) { Write-Host "Alter Installer beendet, Code $($p.ExitCode)" } else { Write-Host 'Alter Installer hängt'; $p.Kill() }
+  if (WaitFor { Test-Path $key } 20) { break }
+}
+if (-not (Test-Path $key)) { throw 'Die alte Version 1.1.0 ließ sich nicht installieren.' }
 $oldDir = (Get-ItemProperty $key).InstallLocation
 $oldExe = Join-Path $oldDir 'TRM-Craft.exe'
 Check 'alte Version 1.1.0 installiert' (Test-Path $oldExe) $oldDir
@@ -55,7 +60,7 @@ Measure-App 'Electron 1.1.0' $oldExe
 $data = Join-Path $env:APPDATA 'TRM-Craft'
 New-Item -ItemType Directory -Force (Join-Path $data 'servers\altserver\world') | Out-Null
 Set-Content (Join-Path $data 'servers\altserver\world\level.dat') 'meine welt'
-Set-Content (Join-Path $data 'servers.json') '{"servers":[{"id":"altserver","name":"Überlebt","loader":"paper","mcVersion":"1.21.4","port":25565,"ramMb":2048,"launch":{"type":"jar","jar":"server.jar"}}]}' -Encoding utf8NoBOM
+Set-Content (Join-Path $data 'servers.json') '{"servers":[{"id":"altserver","name":"Überlebt","loader":"paper","mcVersion":"1.21.4","port":25565,"ramMb":2048,"eulaAcceptedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","launch":{"type":"jar","jar":"server.jar"}}]}' -Encoding utf8NoBOM
 
 # 3. Brücken-Update: Die alte App läuft noch, wenn ihr Updater den neuen Installer startet, und schließt sich dann.
 $app = Start-Process $oldExe -PassThru
@@ -82,7 +87,9 @@ Start-Sleep 2
 Measure-App 'Rust 2.0.0' $new
 
 # 4. Update der Rust-Version über sich selbst, danach stille Deinstallation: Daten bleiben.
-$again = Start-Process $Setup '/P','/R','/UPDATE' -PassThru -Wait
+# Nicht mit -Wait: Das wartet auch auf die App, die der Installer danach öffnet.
+$again = Start-Process $Setup '/P','/R','/UPDATE' -PassThru
+[void]$again.WaitForExit(180000)
 Check 'Update über sich selbst' ($again.ExitCode -eq 0 -and (WaitFor { Get-Process trm-craft -ErrorAction SilentlyContinue } 40))
 Get-Process trm-craft -ErrorAction SilentlyContinue | ForEach-Object { Tree $_.Id } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
