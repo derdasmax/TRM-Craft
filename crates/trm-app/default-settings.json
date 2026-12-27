@@ -1,0 +1,65 @@
+{
+  "language": "de",
+  "theme": "dark",
+  "accent": "emerald",
+  "onboardingDone": false,
+  "runInBackground": true,
+  "calmMode": false,
+  "hardwareAcceleration": true,
+  "sftp": {
+    "enabled": false,
+    "port": 2022,
+    "access": "local"
+  },
+  "playit": {
+    "enabled": false,
+    "servers": {}
+  },
+  "performance": {
+    "laptopMode": "off"
+  },
+  "ui": {
+    "expert": false,
+    "compact": false,
+    "fontScale": 1,
+    "animations": "full"
+  },
+  "tray": {
+    "shortcut": "CommandOrControl+Alt+M"
+  },
+  "security": {
+    "defender": false,
+    "autoQuarantine": true
+  },
+  "storage": {
+    "autoCleanup": false,
+    "maxAgeDays": 14
+  },
+  "assistant": {
+    "autoFix": "ask",
+    "ai": false
+  },
+  "updates": {
+    "channel": "stable",
+    "autoInstall": true,
+    "checkIntervalHours": 6,
+    "installMode": "manual",
+    "nightTime": "04:00",
+    "modUpdates": "ask"
+  },
+  "notifications": {
+    "desktop": true
+  },
+  "remote": {
+    "enabled": false,
+    "mode": "tunnel",
+    "port": 47821,
+    "allowedOrigins": [],
+    "publicHost": "",
+    "tlsCertPath": "",
+    "tlsKeyPath": "",
+    "maxRole": "admin",
+    "uploadLimitMb": 1024,
+    "deviceName": ""
+  }
+}

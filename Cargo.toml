@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/trm-platform", "crates/trm-errors", "crates/trm-core", "crates/trm-java", "crates/trm-remote", "crates/trm-loaders"]
+members = ["crates/trm-platform", "crates/trm-errors", "crates/trm-core", "crates/trm-java", "crates/trm-remote", "crates/trm-loaders", "crates/trm-app", "crates/trm-desktop"]
 
 [workspace.package]
 version = "2.0.0-dev"
@@ -21,6 +21,7 @@ flate2 = "1"
 tar = "0.4"
 tokio = { version = "1", features = ["rt-multi-thread", "io-std", "macros", "process", "io-util", "net", "time", "sync", "fs"] }
 libc = "0.2"
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

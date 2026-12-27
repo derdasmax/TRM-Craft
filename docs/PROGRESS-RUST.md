@@ -37,7 +37,7 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [~] `trm-loaders`: Mojang (Vanilla) und PaperMC/Folia/Velocity (v3-API) ausgewertet, gegen echte Antworten vom 27.12.2026 getestet. Offen: Fabric, Forge/NeoForge, Purpur, Bedrock, Geyser, Downloader mit Prüfsumme
 - [ ] `trm-mods`, `trm-net`, `trm-sftp`, `trm-map`
 - [x] Prozess-Manager (tokio, CI grün auf Windows und Linux): Start, Stopp, Kill des ganzen Prozessbaums, Absturz-Erkennung, Spieler aus Log, RCON-Client, Server-List-Ping, Smart-Start-Listener; getestet mit einem Ersatz-Server (`fake-mc`). Offen: Windows-Job-Objects, Bedrock-`list`, Anbindung an die Oberfläche
-- [ ] Tauri-2-Anwendung: Befehle und Ereignisse, Oberfläche (Design v2) an Tauri anschließen, kein Electron
+- [~] Tauri-2-Anwendung (`crates/trm-desktop`): läuft, die bestehende React-Oberfläche ist über `window.__TAURI__` angebunden (ein Befehl `trm_invoke`, Ereignisse `trm:event`), rahmenloses Fenster mit eigener Titelleiste, Fensterknöpfe, Einstellungen (Standardwerte automatisch aus dem TypeScript-Schema), Serverliste. Echter Klick-Test per WebDriver auf Linux grün (11 Prüfungen). Offen: alle übrigen ~150 Befehle (`bench.run` etc. melden ehrlich „noch nicht umgesetzt“), Tray, Windows-Klick-Test, Design v2
 - [ ] axum-Server für die Remote-API (HTTPS + WebSocket, Kopplung, Sitzungen, Uploads in Teilen)
 - [ ] SQLite, `tracing`-Protokolle, Schlüsselbund (Credential Manager / Secret Service)
 

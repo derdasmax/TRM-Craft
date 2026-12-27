@@ -6,8 +6,26 @@ interface TrmBridge {
   on(event: string, cb: (payload: unknown) => void): () => void
   pathForFile?(file: File): string
 }
+interface TauriGlobal {
+  core: { invoke(cmd: string, args?: unknown): Promise<unknown> }
+  event: { listen(event: string, cb: (e: { payload: { name: string; payload: unknown } }) => void): Promise<() => void> }
+}
 declare global {
-  interface Window { trm?: TrmBridge }
+  interface Window { trm?: TrmBridge; __TAURI__?: TauriGlobal }
+}
+
+/** Rust-Version (Tauri): ein einziger Befehl `trm_invoke`, Ereignisse kommen gesammelt als `trm:event`. */
+function tauriBridge(t: TauriGlobal): TrmBridge {
+  const asError = (e: unknown): Error => new Error(typeof e === 'string' ? e : ((e as { error?: string })?.error ?? 'Unbekannter Fehler'))
+  return {
+    invoke: (command, args) => t.core.invoke('trm_invoke', { command, args: args ?? null }).catch((e) => { throw asError(e) }),
+    on(event, cb) {
+      let off: (() => void) | undefined
+      let gone = false
+      void t.event.listen('trm:event', (e) => { if (e.payload?.name === event) cb(e.payload.payload) }).then((u) => { if (gone) u(); else off = u })
+      return () => { gone = true; off?.() }
+    },
+  }
 }
 
 /** Browser-Fallback für `pnpm dev` ohne Electron (Einstellungen in localStorage). */
@@ -67,8 +85,8 @@ function browserBridge(): TrmBridge {
  */
 const inElectron = typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent)
 export const bridgeMissing = inElectron && !window.trm
-const bridge: TrmBridge = window.trm ?? (bridgeMissing ? { invoke: () => Promise.reject(new Error('Die Verbindung zum Programm fehlt (Preload nicht geladen).')), on: () => () => {} } : browserBridge())
-export const isElectron = !!window.trm
+const bridge: TrmBridge = window.trm ?? (window.__TAURI__ ? tauriBridge(window.__TAURI__) : bridgeMissing ? { invoke: () => Promise.reject(new Error('Die Verbindung zum Programm fehlt (Preload nicht geladen).')), on: () => () => {} } : browserBridge())
+export const isElectron = !!window.trm || !!window.__TAURI__
 export const pathForFile = (f: File): string | null => bridge.pathForFile?.(f) || null
 
 /**

@@ -4,9 +4,9 @@ name: Rust
 on:
   push:
     branches-ignore: [main, beta]
-    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', 'scripts/gen-command-roles.mjs', 'packages/core/src/commands.ts', 'packages/servers/errors/**', 'docs/remote-api.md', '.github/workflows/rust.yml']
+    paths: ['crates/**', 'apps/ui/**', 'Cargo.toml', 'Cargo.lock', 'scripts/gen-*', 'e2e/tauri.e2e.mjs', 'packages/core/src/**', 'packages/servers/errors/**', 'docs/remote-api.md', '.github/workflows/rust.yml']
   pull_request:
-    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', 'docs/remote-api.md']
+    paths: ['crates/**', 'apps/ui/**', 'Cargo.toml', 'Cargo.lock', 'docs/remote-api.md']
 
 jobs:
   test:
@@ -20,12 +20,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { components: 'rustfmt, clippy' }
       - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
       - run: node scripts/gen-command-roles.mjs --check
+      - run: pnpm exec tsx scripts/gen-default-settings.ts --check
+      - name: Oberfläche bauen (wird in die Rust-App eingebettet)
+        run: pnpm --filter @trm/ui build
+      - name: Linux-Bibliotheken für Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libsoup-3.0-dev xvfb openbox webkit2gtk-driver
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Klick-Test der echten Rust-App (Linux, WebDriver)
+        if: runner.os == 'Linux'
+        run: |
+          cargo install tauri-driver --locked
+          cargo build -p trm-desktop
+          xvfb-run -a -s "-screen 0 1400x900x24" bash -c "openbox >/dev/null 2>&1 & sleep 1; node e2e/tauri.e2e.mjs"
 
   debian13:
     runs-on: ubuntu-latest
@@ -35,7 +51,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Rust installieren
         run: curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal -c clippy
-      - run: |
+      - name: Alles außer der Fensterhülle (Debian 13 liefert eigene webkit-Pakete, siehe docs/PROGRESS-RUST.md)
+        run: |
           . "$HOME/.cargo/env"
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace
+          cargo clippy --workspace --exclude trm-desktop --all-targets -- -D warnings
+          cargo test --workspace --exclude trm-desktop

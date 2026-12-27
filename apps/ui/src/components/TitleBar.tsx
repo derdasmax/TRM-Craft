@@ -5,7 +5,7 @@ import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
 function Logo() {
-  return <img src="./logo.svg" alt="" width={20} height={20} className="rounded-[5px]" aria-hidden draggable={false} />
+  return <img src="./logo.svg" alt="" width={20} height={20} className="rounded-[5px]" aria-hidden draggable={false} data-tauri-drag-region />
 }
 
 /** Kleine Fortschrittsanzeige, solange ein Update im Hintergrund lädt. */
@@ -50,11 +50,11 @@ export function TitleBar() {
   }, [])
   const btn = 'no-drag grid h-full w-12 place-items-center text-muted transition-colors duration-150 hover:bg-raised hover:text-fg'
   return (
-    <header className="drag flex h-10 shrink-0 items-center justify-between border-b border-line/[0.06] bg-side" onDoubleClick={() => invoke('window.toggleMaximize')}>
-      <div className="flex items-center gap-2.5 pl-4">
+    <header data-tauri-drag-region className="drag flex h-10 shrink-0 items-center justify-between border-b border-line/[0.06] bg-side" onDoubleClick={() => invoke('window.toggleMaximize')}>
+      <div data-tauri-drag-region className="flex items-center gap-2.5 pl-4">
         <Logo />
-        <span className="font-display text-[13px] font-semibold tracking-tight">TRM-Craft</span>
-        <span className="font-mono text-[11.5px] text-muted">v{version}</span>
+        <span data-tauri-drag-region className="font-display text-[13px] font-semibold tracking-tight">TRM-Craft</span>
+        <span data-tauri-drag-region className="font-mono text-[11.5px] text-muted">v{version}</span>
         <UpdatePill />
       </div>
       <div className="flex h-full items-center" onDoubleClick={(e) => e.stopPropagation()}>

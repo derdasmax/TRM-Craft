@@ -1,0 +1,20 @@
+[package]
+name = "trm-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TRM-Craft: Minecraft-Server verwalten (Tauri-Anwendung)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+trm-app = { path = "../trm-app" }
+trm-platform = { path = "../trm-platform" }
+trm-remote = { path = "../trm-remote" }
+
+[lints]
+workspace = true
