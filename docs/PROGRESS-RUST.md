@@ -36,7 +36,7 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [x] `trm-remote`: Fehlercodes und Protokollversion exakt wie `docs/remote-api.md`, Rollen, Sperrliste der lokalen Befehle, Prüfung der Argumente
 - [~] `trm-loaders`: Mojang (Vanilla) und PaperMC/Folia/Velocity (v3-API) ausgewertet, gegen echte Antworten vom 27.12.2026 getestet. Offen: Fabric, Forge/NeoForge, Purpur, Bedrock, Geyser, Downloader mit Prüfsumme
 - [ ] `trm-mods`, `trm-net`, `trm-sftp`, `trm-map`
-- [~] Prozess-Manager (tokio): Start, Stopp, Kill des ganzen Prozessbaums, Absturz-Erkennung, Spieler aus Log, RCON-Client, Server-List-Ping, Smart-Start-Listener; getestet mit einem Ersatz-Server (`fake-mc`). Offen: Windows-Job-Objects, Bedrock-`list`, Anbindung an die Oberfläche
+- [x] Prozess-Manager (tokio, CI grün auf Windows und Linux): Start, Stopp, Kill des ganzen Prozessbaums, Absturz-Erkennung, Spieler aus Log, RCON-Client, Server-List-Ping, Smart-Start-Listener; getestet mit einem Ersatz-Server (`fake-mc`). Offen: Windows-Job-Objects, Bedrock-`list`, Anbindung an die Oberfläche
 - [ ] Tauri-2-Anwendung: Befehle und Ereignisse, Oberfläche (Design v2) an Tauri anschließen, kein Electron
 - [ ] axum-Server für die Remote-API (HTTPS + WebSocket, Kopplung, Sitzungen, Uploads in Teilen)
 - [ ] SQLite, `tracing`-Protokolle, Schlüsselbund (Credential Manager / Secret Service)
