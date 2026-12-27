@@ -52,17 +52,36 @@ pub fn require_https(url: &str) -> Result<(), LoaderError> {
     }
 }
 
-/// Vergleicht Versionen wie 1.21.4 numerisch (neueste zuerst).
+/// Vergleicht Versionen wie 1.21.4 oder 26.4-rc-2 (neueste zuerst). Ein Release steht immer vor seinen Vorabversionen,
+/// und ein Release-Candidate mit höherer Nummer vor einem mit niedrigerer.
 pub fn compare_versions_desc(a: &str, b: &str) -> Ordering {
-    let parse = |s: &str| s.split(['.', '-']).map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
-    let (pa, pb) = (parse(a), parse(b));
-    for i in 0..pa.len().max(pb.len()) {
-        let (x, y) = (pa.get(i).copied().unwrap_or(0), pb.get(i).copied().unwrap_or(0));
+    fn split(s: &str) -> (Vec<u64>, Option<Vec<u64>>) {
+        let lower = s.to_lowercase();
+        let (base, pre) = match lower.find(['-', '+']) {
+            Some(i) => (&lower[..i], Some(&lower[i + 1..])),
+            None => (lower.as_str(), None),
+        };
+        let nums = |t: &str| {
+            t.split(|c: char| !c.is_ascii_digit())
+                .filter(|x| !x.is_empty())
+                .map(|x| x.parse::<u64>().unwrap_or(0))
+                .collect::<Vec<_>>()
+        };
+        (nums(base), pre.map(nums))
+    }
+    let ((na, pa), (nb, pb)) = (split(a), split(b));
+    for i in 0..na.len().max(nb.len()) {
+        let (x, y) = (na.get(i).copied().unwrap_or(0), nb.get(i).copied().unwrap_or(0));
         if x != y {
             return y.cmp(&x);
         }
     }
-    Ordering::Equal
+    match (pa, pb) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        (Some(x), Some(y)) => y.cmp(&x),
+    }
 }
 
 #[cfg(test)]
@@ -74,6 +93,9 @@ mod tests {
         let mut v = vec!["1.9", "1.21.4", "1.21", "1.8.9", "1.21.10", "1.21.2"];
         v.sort_by(|a, b| compare_versions_desc(a, b));
         assert_eq!(v, vec!["1.21.10", "1.21.4", "1.21.2", "1.21", "1.9", "1.8.9"]);
+        let mut r = vec!["26.4-rc-1", "26.4", "26.4.1", "26.4-rc-2", "26.3"];
+        r.sort_by(|a, b| compare_versions_desc(a, b));
+        assert_eq!(r, vec!["26.4.1", "26.4", "26.4-rc-2", "26.4-rc-1", "26.3"]);
     }
 
     #[test]

@@ -12,6 +12,11 @@ keine Downloads). Alles Unfertige steht unten als offen, nichts ist als erledigt
 Vorgehen: Wo möglich wird Logik 1:1 aus der Electron-Version portiert und mit denselben Testfällen abgesichert (so bleibt das Verhalten gleich,
 und der Vertrag mit der TRM-Seite bleibt erhalten).
 
+## Befunde aus echten Antworten (27.12.2026)
+- Mojang nennt neue Versionen jetzt **26.x** (z. B. 26.4.1) und verlangt dafür **Java 25**. Die eingebaute Java-Tabelle deckt das ab; maßgeblich bleibt das Manifest.
+- PaperMC: Die alte API `api.papermc.io/v2` antwortet **410 Gone**. Nur die v3-API (`fill.papermc.io`) funktioniert; der Rückfall auf v2 ist wirkungslos und kann später entfallen.
+- Beim Test mit echten Daten fiel ein Sortierfehler auf (Release-Candidate vor dem Release); behoben und mit Test abgesichert.
+
 ## Bibliotheken und Entscheidungen (geprüft am 27.12.2026)
 - `fancy-regex` statt `regex` für den Error-Assistenten: Die Datenbank (94 Einträge) nutzt JavaScript-Muster mit Vorausschau (`(?!…)`), die `regex` nicht kann. Befund beim Testen, nicht geraten.
 - `zip`, `flate2`, `tar` für Java-Archive; eigener Pfad-Schutz gegen „Zip-Slip“ und Verknüpfungen nach draußen.
@@ -29,8 +34,9 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [x] `trm-core`: Log-Auswertung (Join/Leave/Start für Vanilla, Paper, Fabric, Forge, BungeeCord/Velocity, Bedrock, Floodgate-Namen, `list`-Antworten), Server-Datensätze (`servers.json`, verlustfrei), Datenübernahme mit Backup und Bericht
 - [x] `trm-java`: Java-Version aus dem Mojang-Manifest, eingebaute Tabelle ohne Netz, Adoptium-Pakete je System, Prüfsumme, sicheres Entpacken
 - [x] `trm-remote`: Fehlercodes und Protokollversion exakt wie `docs/remote-api.md`, Rollen, Sperrliste der lokalen Befehle, Prüfung der Argumente
-- [ ] `trm-loaders`, `trm-mods`, `trm-net`, `trm-sftp`, `trm-map`
-- [ ] Prozess-Manager (tokio): Start, Stopp, Kill, Prozessgruppen (Linux) und Job-Objects (Windows), Crash-Erkennung, RCON, Server-List-Ping
+- [~] `trm-loaders`: Mojang (Vanilla) und PaperMC/Folia/Velocity (v3-API) ausgewertet, gegen echte Antworten vom 27.12.2026 getestet. Offen: Fabric, Forge/NeoForge, Purpur, Bedrock, Geyser, Downloader mit Prüfsumme
+- [ ] `trm-mods`, `trm-net`, `trm-sftp`, `trm-map`
+- [~] Prozess-Manager (tokio): Start, Stopp, Kill des ganzen Prozessbaums, Absturz-Erkennung, Spieler aus Log, RCON-Client, Server-List-Ping, Smart-Start-Listener; getestet mit einem Ersatz-Server (`fake-mc`). Offen: Windows-Job-Objects, Bedrock-`list`, Anbindung an die Oberfläche
 - [ ] Tauri-2-Anwendung: Befehle und Ereignisse, Oberfläche (Design v2) an Tauri anschließen, kein Electron
 - [ ] axum-Server für die Remote-API (HTTPS + WebSocket, Kopplung, Sitzungen, Uploads in Teilen)
 - [ ] SQLite, `tracing`-Protokolle, Schlüsselbund (Credential Manager / Secret Service)
