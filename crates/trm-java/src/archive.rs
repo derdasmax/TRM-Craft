@@ -32,6 +32,37 @@ pub fn safe_join(root: &Path, entry: &str) -> Result<PathBuf, ArchiveError> {
     Ok(out)
 }
 
+/// Ob ein Link-Ziel, vom Ordner `base` aus gesehen, innerhalb von `root` bleibt (rein rechnerisch, ohne Dateizugriff).
+pub fn link_stays_inside(root: &Path, base: &Path, link: &str) -> bool {
+    if link.is_empty() || link.contains('\0') {
+        return false;
+    }
+    let Ok(rel_base) = base.strip_prefix(root) else { return false };
+    let mut depth: Vec<std::ffi::OsString> = rel_base
+        .components()
+        .filter_map(|c| {
+            if let Component::Normal(x) = c {
+                Some(x.to_os_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+    for c in Path::new(link).components() {
+        match c {
+            Component::Normal(x) => depth.push(x.to_os_string()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if depth.pop().is_none() {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
 pub fn extract_zip(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
     let mut z = zip::ZipArchive::new(io::Cursor::new(data)).map_err(|e| ArchiveError::Corrupt(e.to_string()))?;
     fs::create_dir_all(dest)?;
@@ -67,6 +98,14 @@ pub fn extract_tar_gz(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
             .to_string_lossy()
             .into_owned();
         let target = safe_join(dest, &name)?;
+        // Nie durch eine zuvor entpackte Verknüpfung hindurch schreiben: Verkettete Links könnten sonst doch nach draußen führen.
+        let mut up = target.parent();
+        while let Some(p) = up.filter(|p| *p != dest) {
+            if p.is_symlink() {
+                return Err(ArchiveError::UnsafePath(name));
+            }
+            up = p.parent();
+        }
         let kind = e.header().entry_type();
         if kind.is_dir() {
             fs::create_dir_all(&target)?;
@@ -76,6 +115,9 @@ pub fn extract_tar_gz(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
             }
             let mut buf = Vec::new();
             e.read_to_end(&mut buf)?;
+            if target.is_symlink() {
+                fs::remove_file(&target)?;
+            }
             fs::write(&target, &buf)?;
             #[cfg(unix)]
             {
@@ -86,15 +128,15 @@ pub fn extract_tar_gz(data: &[u8], dest: &Path) -> Result<usize, ArchiveError> {
             }
             n += 1;
         } else if kind.is_symlink() {
-            // Ein Link darf nur innerhalb des Zielordners zeigen.
+            // Ein Link darf nur innerhalb des Zielordners zeigen. Relative Ziele wie „../java.base/x“ sind normal (Java liefert viele davon),
+            // werden aber vom Ordner des Links aus aufgelöst und dürfen den Zielordner nie verlassen.
             let link = e
                 .link_name()
                 .map_err(|e| ArchiveError::Corrupt(e.to_string()))?
                 .map(|l| l.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let base = target.parent().unwrap_or(dest);
-            let resolved = safe_join(base, &link).map_err(|_| ArchiveError::UnsafePath(format!("{name} → {link}")))?;
-            if !resolved.starts_with(dest) {
+            if !link_stays_inside(dest, base, &link) {
                 return Err(ArchiveError::UnsafePath(format!("{name} → {link}")));
             }
             #[cfg(unix)]
@@ -189,6 +231,53 @@ mod tests {
         assert!(safe_join(r, "..").is_err());
         assert!(safe_join(r, "/etc/passwd").is_err());
         assert!(safe_join(r, "a\0b").is_err());
+    }
+
+    #[test]
+    fn relative_links_inside_the_folder_are_fine_but_escapes_are_not() {
+        let r = Path::new("/r");
+        assert!(link_stays_inside(r, Path::new("/r/legal/mod"), "../java.base/LICENSE"));
+        assert!(link_stays_inside(r, Path::new("/r/a"), "b/c"));
+        assert!(!link_stays_inside(r, Path::new("/r/a"), "../../etc/passwd"));
+        assert!(!link_stays_inside(r, Path::new("/r"), ".."));
+        assert!(!link_stays_inside(r, Path::new("/r/a"), "/etc/passwd"));
+        assert!(!link_stays_inside(r, Path::new("/elsewhere"), "x"));
+        assert!(!link_stays_inside(r, Path::new("/r"), ""));
+    }
+
+    #[test]
+    fn tar_with_inner_symlink_extracts_and_escaping_symlink_fails() {
+        fn tgz_link(link_target: &str) -> Vec<u8> {
+            let mut raw = Vec::new();
+            {
+                let mut b = tar::Builder::new(&mut raw);
+                let mut h = tar::Header::new_gnu();
+                h.set_size(1);
+                h.set_mode(0o644);
+                h.set_cksum();
+                b.append_data(&mut h, "jdk/java.base/LICENSE", &b"x"[..])
+                    .unwrap_or_else(|e| panic!("{e}"));
+                let mut l = tar::Header::new_gnu();
+                l.set_entry_type(tar::EntryType::Symlink);
+                l.set_size(0);
+                l.set_mode(0o777);
+                b.append_link(&mut l, "jdk/legal/mod/LICENSE", link_target)
+                    .unwrap_or_else(|e| panic!("{e}"));
+                b.finish().unwrap_or_else(|e| panic!("{e}"));
+            }
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            gz.write_all(&raw).unwrap_or_else(|e| panic!("{e}"));
+            gz.finish().unwrap_or_else(|e| panic!("{e}"))
+        }
+        let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        assert!(extract_tar_gz(&tgz_link("../../java.base/LICENSE"), d.path()).is_ok());
+        #[cfg(unix)]
+        assert!(d.path().join("jdk/legal/mod/LICENSE").is_symlink());
+        let d2 = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        assert!(matches!(
+            extract_tar_gz(&tgz_link("../../../../../etc/passwd"), d2.path()),
+            Err(ArchiveError::UnsafePath(_))
+        ));
     }
 
     #[test]

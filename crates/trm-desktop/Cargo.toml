@@ -16,5 +16,9 @@ trm-app = { path = "../trm-app" }
 trm-platform = { path = "../trm-platform" }
 trm-remote = { path = "../trm-remote" }
 
+# Nur Windows: Mit `gtk3` zöge rfd unter Linux eine ältere GTK-Bindung und damit ein altes Tauri herein.
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.15", default-features = false, features = ["common-controls-v6"] }
+
 [lints]
 workspace = true

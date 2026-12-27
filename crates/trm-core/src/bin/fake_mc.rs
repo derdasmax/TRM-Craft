@@ -20,7 +20,13 @@ fn stamp() -> &'static str {
 async fn main() {
     let players: Arc<Mutex<BTreeSet<String>>> = Arc::new(Mutex::new(BTreeSet::new()));
     println!("{}Starting server", stamp());
-    if let (Ok(port), Ok(pw)) = (std::env::var("FAKE_RCON_PORT"), std::env::var("FAKE_RCON_PASSWORD")) {
+    // RCON-Zugang wie ein echter Server aus `server.properties` im Arbeitsordner, sonst aus der Umgebung.
+    let props = std::fs::read_to_string("server.properties").unwrap_or_default();
+    let prop = |k: &str| props.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(str::to_string));
+    let port = std::env::var("FAKE_RCON_PORT").ok().or_else(|| prop("rcon.port"));
+    let pw = std::env::var("FAKE_RCON_PASSWORD").ok().or_else(|| prop("rcon.password"));
+    let mut stop_ms = 0;
+    if let (Some(port), Some(pw)) = (port, pw) {
         let l = TcpListener::bind(("127.0.0.1", port.parse::<u16>().unwrap_or(0))).await.unwrap();
         let players = players.clone();
         tokio::spawn(async move {
@@ -61,6 +67,7 @@ async fn main() {
         match cmd {
             "stop" => {
                 println!("{}Stopping the server", stamp());
+                tokio::time::sleep(std::time::Duration::from_millis(stop_ms)).await;
                 std::process::exit(0);
             }
             "crash" => std::process::exit(rest.parse().unwrap_or(1)),
@@ -71,6 +78,12 @@ async fn main() {
             "leave" => {
                 players.lock().unwrap().remove(rest);
                 println!("{}{rest} left the game", stamp());
+            }
+            // Speichern dauert bei echten Servern Sekunden.
+            "slowstop" => stop_ms = rest.parse().unwrap_or(0),
+            // Spieler ändert sich, ohne dass etwas im Log steht (nur die RCON-Abfrage sieht es).
+            "ghost" => {
+                players.lock().unwrap().insert(rest.to_string());
             }
             "raw" => println!("{rest}"),
             _ => {}

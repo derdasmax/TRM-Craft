@@ -14,6 +14,8 @@ pub use dirs::{AppDirs, DirsInput};
 pub use distro::{parse_os_release, Distro, DistroKind};
 pub use lock::{DataLock, LockError, LockInfo};
 pub use proc::kill_process_tree;
+#[cfg(unix)]
+pub use proc::set_nice;
 
 use serde::{Deserialize, Serialize};
 

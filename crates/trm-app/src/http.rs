@@ -1,0 +1,251 @@
+//! Netzzugriff mit klaren Grenzen: nur https (und 127.0.0.1 für Tests), Zeitlimits, Prüfsummen, atomare Downloads.
+
+use sha1::Sha1;
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::Path;
+use std::time::Duration;
+use trm_loaders::Fetch;
+
+pub trait Http: Send + Sync {
+    fn get_text(&self, url: &str) -> Result<String, String>;
+    /// Lädt nach `dest` (erst in eine `.part`-Datei, dann umbenennen). `progress(gelesen, gesamt)`.
+    fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
+}
+
+pub struct UreqHttp;
+
+fn allowed(url: &str) -> bool {
+    // „http://127.0.0.1.beispiel.de“ darf nicht als lokal durchgehen: Nach der Adresse muss Port oder Pfad kommen.
+    url.starts_with("https://") || url.strip_prefix("http://127.0.0.1").is_some_and(|r| r.starts_with([':', '/']))
+}
+
+/// Bei https-Adressen sind auch Weiterleitungen nur auf https erlaubt.
+fn agent(url: &str) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .https_only(url.starts_with("https://"))
+        .timeout_global(Some(Duration::from_secs(900)))
+        .timeout_connect(Some(Duration::from_secs(15)))
+        // Zertifikate des Betriebssystems (Windows-Zertifikatspeicher, /etc/ssl): so funktionieren auch Firmen-Proxys und Virenscanner mit eigener Zertifizierungsstelle.
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .user_agent("TRM-Craft/2.0")
+        .build()
+        .into()
+}
+
+impl Http for UreqHttp {
+    fn get_text(&self, url: &str) -> Result<String, String> {
+        if !allowed(url) {
+            return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
+        }
+        let mut r = agent(url).get(url).call().map_err(|e| e.to_string())?;
+        r.body_mut()
+            .with_config()
+            .limit(32 * 1024 * 1024)
+            .read_to_string()
+            .map_err(|e| e.to_string())
+    }
+
+    fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+        if !allowed(url) {
+            return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
+        }
+        let mut r = agent(url).get(url).call().map_err(|e| e.to_string())?;
+        let total = r.body().content_length();
+        let part = dest.with_extension("part");
+        if let Some(p) = dest.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let result = (|| -> Result<(), String> {
+            let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
+            let mut rd = r.body_mut().as_reader();
+            let (mut buf, mut done) = (vec![0u8; 64 * 1024], 0u64);
+            loop {
+                let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+                done += n as u64;
+                progress(done, total);
+            }
+            out.flush().map_err(|e| e.to_string())?;
+            if total.is_some_and(|t| t != done) {
+                return Err("Der Download wurde unvollständig beendet.".into());
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => fs::rename(&part, dest).map_err(|e| e.to_string()),
+            Err(e) => {
+                let _ = fs::remove_file(&part);
+                Err(e)
+            }
+        }
+    }
+}
+
+/// Brücke zu `trm-loaders`.
+pub struct HttpFetch<'a>(pub &'a dyn Http);
+impl Fetch for HttpFetch<'_> {
+    fn get(&self, url: &str) -> Result<String, String> {
+        self.0.get_text(url)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Algo {
+    Sha1,
+    Sha256,
+}
+
+pub fn file_hash(path: &Path, algo: Algo) -> Result<String, String> {
+    let mut f = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; 64 * 1024];
+    macro_rules! run {
+        ($h:expr) => {{
+            let mut h = $h;
+            loop {
+                let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                h.update(&buf[..n]);
+            }
+            hex::encode(h.finalize())
+        }};
+    }
+    Ok(match algo {
+        Algo::Sha1 => run!(Sha1::new()),
+        Algo::Sha256 => run!(Sha256::new()),
+    })
+}
+
+/// Prüft die Datei; bei falscher Summe wird sie gelöscht (nie eine unbekannte Datei als Server behalten).
+pub fn verify_file(path: &Path, algo: Algo, expected: &str) -> Result<(), String> {
+    let actual = file_hash(path, algo)?;
+    if actual.eq_ignore_ascii_case(expected.trim()) {
+        Ok(())
+    } else {
+        let _ = fs::remove_file(path);
+        Err(format!(
+            "Die Prüfsumme stimmt nicht (erwartet {expected}, berechnet {actual}). Die Datei wurde verworfen."
+        ))
+    }
+}
+
+/// Prüft eine heruntergeladene Datei gegen SHA-256.
+pub fn verify_sha_file(path: &Path, expected: &str) -> Result<(), String> {
+    verify_file(path, Algo::Sha256, expected)
+}
+
+/// Attrappe für Tests (auch aus Integrationstests nutzbar).
+pub mod testing {
+    use super::*;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    /// Attrappe: feste Antworten für Texte, feste Bytes für Downloads.
+    #[derive(Default)]
+    pub struct MockHttp {
+        pub texts: BTreeMap<String, String>,
+        pub files: BTreeMap<String, Vec<u8>>,
+        pub log: Mutex<Vec<String>>,
+    }
+    impl Http for MockHttp {
+        fn get_text(&self, url: &str) -> Result<String, String> {
+            self.log
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(url.to_string());
+            self.texts.get(url).cloned().ok_or_else(|| format!("404 {url}"))
+        }
+        fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+            self.log
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(url.to_string());
+            let b = self.files.get(url).ok_or_else(|| format!("404 {url}"))?;
+            progress(b.len() as u64 / 2, Some(b.len() as u64));
+            progress(b.len() as u64, Some(b.len() as u64));
+            if let Some(p) = dest.parent() {
+                fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            }
+            fs::write(dest, b).map_err(|e| e.to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn hashes_and_verifies() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("a");
+        fs::write(&f, b"abc").unwrap();
+        assert_eq!(file_hash(&f, Algo::Sha1).unwrap(), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert!(verify_file(&f, Algo::Sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad").is_ok());
+        assert!(verify_file(&f, Algo::Sha256, "00").is_err());
+        assert!(!f.exists(), "falsche Datei muss gelöscht werden");
+    }
+
+    #[test]
+    fn refuses_plain_http_to_the_internet() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(UreqHttp.get_text("http://example.com/x").is_err());
+        assert!(UreqHttp
+            .download("http://example.com/x", &d.path().join("x"), &mut |_, _| {})
+            .is_err());
+        assert!(UreqHttp.get_text("file:///etc/passwd").is_err());
+    }
+
+    fn serve_once(body: Vec<u8>, lie_about_length: bool) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                let mut tmp = [0u8; 2048];
+                let _ = s.read(&mut tmp);
+                let len = if lie_about_length { body.len() + 100 } else { body.len() };
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n");
+                let _ = s.write_all(&body);
+            }
+        });
+        format!("http://127.0.0.1:{port}/f")
+    }
+
+    #[test]
+    fn download_writes_atomically_and_reports_progress() {
+        let d = tempfile::tempdir().unwrap();
+        let url = serve_once(vec![7u8; 200_000], false);
+        let dest = d.path().join("sub/file.bin");
+        let mut last = 0;
+        UreqHttp.download(&url, &dest, &mut |done, _| last = done).unwrap();
+        assert_eq!(fs::metadata(&dest).unwrap().len(), 200_000);
+        assert_eq!(last, 200_000);
+        assert!(!dest.with_extension("part").exists());
+    }
+
+    #[test]
+    fn truncated_download_leaves_nothing_behind() {
+        let d = tempfile::tempdir().unwrap();
+        let url = serve_once(vec![1u8; 1000], true);
+        let dest = d.path().join("file.bin");
+        assert!(UreqHttp.download(&url, &dest, &mut |_, _| {}).is_err());
+        assert!(!dest.exists() && !dest.with_extension("part").exists());
+    }
+
+    #[test]
+    fn get_text_reads_local_server() {
+        let url = serve_once(b"hallo".to_vec(), false);
+        assert_eq!(UreqHttp.get_text(&url).unwrap(), "hallo");
+    }
+}

@@ -21,12 +21,41 @@ pub enum Status {
     Crashed,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+impl Priority {
+    /// „Hoch“ ist nur leicht erhöht, damit der PC bedienbar bleibt.
+    #[cfg(unix)]
+    fn nice(self) -> Option<i32> {
+        match self {
+            Priority::Low => Some(10),
+            Priority::Normal => None,
+            Priority::High => Some(-7),
+        }
+    }
+    #[cfg(windows)]
+    fn windows_class(self) -> u32 {
+        match self {
+            Priority::Low => 0x4000,
+            Priority::Normal => 0,
+            Priority::High => 0x8000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct LaunchSpec {
     pub command: PathBuf,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
+    pub priority: Priority,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,8 +164,26 @@ impl ServerProcess {
             }
             st.status = s;
         }
-        let _ = self.inner.status_tx.send(s);
+        self.announce(s);
+    }
+
+    /// `send_replace` statt `send`: `send` verwirft den Wert, wenn gerade niemand zuhört. Ein späteres `stop()` sähe dann
+    /// noch den alten Zustand „gestoppt“ und käme sofort zurück, obwohl der Server noch läuft.
+    fn announce(&self, s: Status) {
+        self.inner.status_tx.send_replace(s);
         let _ = self.inner.events.send(Event::Status(s));
+    }
+
+    /// Wechselt nur, wenn der Zustand noch `from` ist („Done“ darf einen Server, der schon stoppt, nicht wieder auf „läuft“ setzen).
+    fn transition(&self, from: Status, to: Status) {
+        {
+            let mut st = lock(&self.inner.state);
+            if st.status != from {
+                return;
+            }
+            st.status = to;
+        }
+        self.announce(to);
     }
 
     /// Wartet, bis der Status erreicht ist (oder schon ist).
@@ -162,9 +209,12 @@ impl ServerProcess {
             if matches!(st.status, Status::Starting | Status::Running | Status::Stopping) {
                 return Err(ProcessError::AlreadyRunning);
             }
+            // Prüfen und Setzen unter derselben Sperre: Zwei gleichzeitige Starts ergeben nie zwei Prozesse.
+            st.status = Status::Starting;
             st.expected_stop = false;
             st.players.clear();
         }
+        self.announce(Status::Starting);
         let mut cmd = Command::new(&spec.command);
         cmd.args(&spec.args)
             .current_dir(&spec.cwd)
@@ -176,8 +226,7 @@ impl ServerProcess {
         #[cfg(unix)]
         cmd.process_group(0);
         #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        self.set_status(Status::Starting);
+        cmd.creation_flags(0x0800_0000 | spec.priority.windows_class()); // CREATE_NO_WINDOW + Priorität
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
@@ -194,19 +243,24 @@ impl ServerProcess {
             st.pid = child.id();
             st.started = Some(Instant::now());
         }
+        #[cfg(unix)]
+        if let (Some(pid), Some(n)) = (child.id(), spec.priority.nice()) {
+            trm_platform::set_nice(pid, n);
+        }
         *self.inner.stdin.lock().await = child.stdin.take();
+        let mut readers = Vec::new();
         if let Some(out) = child.stdout.take() {
-            self.spawn_reader(BufReader::new(out));
+            readers.push(self.spawn_reader(BufReader::new(out)));
         }
         if let Some(err) = child.stderr.take() {
-            self.spawn_reader(BufReader::new(err));
+            readers.push(self.spawn_reader(BufReader::new(err)));
         }
         let me = self.clone();
-        tokio::spawn(async move { me.wait_exit(child).await });
+        tokio::spawn(async move { me.wait_exit(child, readers).await });
         Ok(())
     }
 
-    fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(&self, mut r: BufReader<R>) {
+    fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(&self, mut r: BufReader<R>) -> tokio::task::JoinHandle<()> {
         let me = self.clone();
         tokio::spawn(async move {
             let mut buf = Vec::new();
@@ -221,14 +275,14 @@ impl ServerProcess {
                     }
                 }
             }
-        });
+        })
     }
 
     fn handle_line(&self, line: String) {
         let _ = self.inner.events.send(Event::Line(line.clone()));
         let Some(ev) = parse_log_line(&line) else { return };
         match ev {
-            LogEvent::Done => self.set_status(Status::Running),
+            LogEvent::Done => self.transition(Status::Starting, Status::Running),
             LogEvent::Join(n) => self.change_players(|p| p.insert(n)),
             LogEvent::Leave(n) => self.change_players(|p| p.remove(&n)),
         }
@@ -260,8 +314,12 @@ impl ServerProcess {
         true
     }
 
-    async fn wait_exit(&self, mut child: Child) {
+    async fn wait_exit(&self, mut child: Child, readers: Vec<tokio::task::JoinHandle<()>>) {
         let code = child.wait().await.ok().and_then(|s| s.code());
+        // Erst die letzten Zeilen lesen: Dort steht der Absturzgrund. Mit Frist, falls ein Enkelprozess die Ausgabe offen hält.
+        for r in readers {
+            let _ = tokio::time::timeout(Duration::from_secs(2), r).await;
+        }
         *self.inner.stdin.lock().await = None;
         let (crashed, had_players) = {
             let mut st = lock(&self.inner.state);

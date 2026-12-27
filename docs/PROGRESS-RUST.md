@@ -4,10 +4,9 @@ Legende: **[x]** gebaut, getestet **auf beiden Systemen** (Linux lokal, Windows 
 
 ## Ehrlicher Stand (27.12.2026): CI grün auf Windows, Ubuntu und Debian 13
 
-Der Umbau ist ein Projekt von mehreren Wochen. In dieser Sitzung ist das **Fundament** entstanden: ein Cargo-Workspace mit den Crates, die die
-Plattformunterschiede, die Datenübernahme, den Fernzugriff-Vertrag und den Error-Assistenten tragen, jeweils mit Tests. Die Electron-App bleibt bis
-zum Brücken-Update unverändert die ausgelieferte Version. **Es gibt noch keine lauffähige Rust-App** (keine Oberfläche, kein Prozess-Manager,
-keine Downloads). Alles Unfertige steht unten als offen, nichts ist als erledigt markiert, was nicht getestet ist.
+Der Umbau ist ein Projekt von mehreren Wochen. Es gibt eine **lauffähige Rust-App mit der bestehenden Oberfläche**, die Vanilla-, Paper- und
+Folia-Server erstellt, startet, stoppt, neu startet und löscht. Von den 163 Befehlen sind rund 20 umgesetzt; alle übrigen melden ehrlich
+„noch nicht umgesetzt“. Die Electron-App bleibt bis zum Brücken-Update unverändert die ausgelieferte Version.
 
 Vorgehen: Wo möglich wird Logik 1:1 aus der Electron-Version portiert und mit denselben Testfällen abgesichert (so bleibt das Verhalten gleich,
 und der Vertrag mit der TRM-Seite bleibt erhalten).
@@ -15,7 +14,19 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 ## Befunde aus echten Antworten (27.12.2026)
 - Mojang nennt neue Versionen jetzt **26.x** (z. B. 26.4.1) und verlangt dafür **Java 25**. Die eingebaute Java-Tabelle deckt das ab; maßgeblich bleibt das Manifest.
 - PaperMC: Die alte API `api.papermc.io/v2` antwortet **410 Gone**. Nur die v3-API (`fill.papermc.io`) funktioniert; der Rückfall auf v2 ist wirkungslos und kann später entfallen.
+- Echte Server (Linux): Vanilla 1.21.4, Vanilla 26.4.1 (Java 25) und Paper 1.21.4 mit echten Downloads erstellt, gestartet und sauber gestoppt; Neustart und RCON-Abfrage mit den beiden 1.21.4-Servern. Wiederholbar mit `cargo test -p trm-app --test live -- --ignored` und dem Klick-Test. Folia nur mit derselben Logik wie Paper, nicht einzeln gestartet.
 - Beim Test mit echten Daten fiel ein Sortierfehler auf (Release-Candidate vor dem Release); behoben und mit Test abgesichert.
+
+## Code-Prüfung vom 27.12.2026 (gefunden und behoben, jeweils mit Test, wo nicht anders vermerkt)
+- `stop()` kam bei echten Servern sofort zurück (tokio-`watch::send` verwirft Werte ohne Zuhörer); „Neu starten“ schlug dadurch fehl.
+- Eine späte „Done“-Zeile konnte einen stoppenden Server wieder auf „läuft“ setzen; zwei gleichzeitige Starts konnten zwei Prozesse ergeben.
+- Beim Schließen der App wurden laufende Server nicht gestoppt. Jetzt bleibt das Fenster offen, bis alle Welten gespeichert sind.
+- Die Sperre gegen doppelte Nutzung des Datenordners war gebaut, aber nicht angeschlossen.
+- Ein einzelner ungültiger Eintrag in `servers.json` ließ alle Server verschwinden; ein Lesefehler hätte die Liste beim nächsten Speichern geleert.
+- Löschen beendete laufende Server hart und legte den Ordner ohne Eintrag in den Papierkorb. Jetzt: erst stoppen, dann mit Verzeichniseintrag.
+- Das RCON-Passwort war über `servers.properties.get` lesbar; ungültige Ports wurden halb geschrieben; ein CPU-Limit ließ sich nicht aufheben.
+- Einstellungen: Wertebereiche des Zod-Schemas fehlten (erzeugt jetzt `settings-rules.json`).
+- Java-Pakete für Linux enthalten viele relative Verknüpfungen und wurden fälschlich abgelehnt; HTTPS nutzt jetzt die Zertifikate des Betriebssystems.
 
 ## Bibliotheken und Entscheidungen (geprüft am 27.12.2026)
 - `fancy-regex` statt `regex` für den Error-Assistenten: Die Datenbank (94 Einträge) nutzt JavaScript-Muster mit Vorausschau (`(?!…)`), die `regex` nicht kann. Befund beim Testen, nicht geraten.
@@ -37,7 +48,7 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [~] `trm-loaders`: Mojang (Vanilla) und PaperMC/Folia/Velocity (v3-API) ausgewertet, gegen echte Antworten vom 27.12.2026 getestet. Offen: Fabric, Forge/NeoForge, Purpur, Bedrock, Geyser, Downloader mit Prüfsumme
 - [ ] `trm-mods`, `trm-net`, `trm-sftp`, `trm-map`
 - [x] Prozess-Manager (tokio, CI grün auf Windows und Linux): Start, Stopp, Kill des ganzen Prozessbaums, Absturz-Erkennung, Spieler aus Log, RCON-Client, Server-List-Ping, Smart-Start-Listener; getestet mit einem Ersatz-Server (`fake-mc`). Offen: Windows-Job-Objects, Bedrock-`list`, Anbindung an die Oberfläche
-- [~] Tauri-2-Anwendung (`crates/trm-desktop`): läuft, die bestehende React-Oberfläche ist über `window.__TAURI__` angebunden (ein Befehl `trm_invoke`, Ereignisse `trm:event`), rahmenloses Fenster mit eigener Titelleiste, Fensterknöpfe, Einstellungen (Standardwerte automatisch aus dem TypeScript-Schema), Serverliste. Echter Klick-Test per WebDriver auf Linux grün (11 Prüfungen, lokal und in der CI); die Windows-CI baut die App und führt alle Rust-Tests aus. Offen: alle übrigen ~150 Befehle (`bench.run` etc. melden ehrlich „noch nicht umgesetzt“), Tray, Windows-Klick-Test, Design v2
+- [~] Tauri-2-Anwendung (`crates/trm-desktop`): läuft, die bestehende React-Oberfläche ist über `window.__TAURI__` angebunden (ein Befehl `trm_invoke`, Ereignisse `trm:event`), rahmenloses Fenster mit eigener Titelleiste, Fensterknöpfe, Einstellungen (Standardwerte automatisch aus dem TypeScript-Schema), Serverliste. Echter Klick-Test per WebDriver auf Linux grün (20 Prüfungen, darunter ein echter Minecraft-Server über den Assistenten); die Windows-CI baut die App und führt alle Rust-Tests aus. Offen: alle übrigen ~140 Befehle (`bench.run` etc. melden ehrlich „noch nicht umgesetzt“), Tray, Windows-Klick-Test, Design v2
 - [ ] axum-Server für die Remote-API (HTTPS + WebSocket, Kopplung, Sitzungen, Uploads in Teilen)
 - [ ] SQLite, `tracing`-Protokolle, Schlüsselbund (Credential Manager / Secret Service)
 
@@ -55,8 +66,8 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [ ] Bedrock unter Linux: Bibliotheken prüfen, `apt` über `pkexec`, `LD_LIBRARY_PATH`
 
 ## 5. Funktionen (Mindestumfang aus der Electron-Version)
-- [ ] Server erstellen (Wizard, Vorlagen, alle Loader, Crossplay), Start/Stopp/Neustart/Kill, Ports, Klonen, Import, EULA nur per Häkchen
-- [ ] Konsole, Spieler-Erkennung live (RCON + Ping + Log; Log-Teil ist fertig, siehe `trm-core`), Profile, Kick/Ban/OP/Whitelist
+- [~] Server erstellen (Vanilla, Paper, Folia) mit Prüfsumme und eigener Java-Laufzeit, Start/Stopp/Neustart/Kill/Löschen, Portprüfung, EULA nur per Häkchen, Autostart, Neustart nach Absturz mit Erklärung. Offen: übrige Loader, Crossplay, Welt-Import, Klonen, Neustart mit Vorwarnung, Auslastung
+- [~] Konsole und Spieler-Erkennung live (Log + RCON-Abgleich alle 10 s, sonst Ping; Bedrock-`list` gebaut, ungetestet). Offen: Profile, Kick/Ban/OP/Whitelist
 - [ ] Mods/Plugins/Modpacks, Sicherheitscheck, Dateimanager, Welten, Zeitmaschine, Zeitpläne, Live-Karte
 - [~] Error-Assistent: Erkennung fertig; Automatische Lösungen, Mod-Doktor, Probleme-Seite offen
 - [ ] Smart-Start, Performance-Assistent, Gesundheitsampel, Diagnose, Laptop-Modus, Aufräumer, Benchmark
@@ -73,11 +84,11 @@ und der Vertrag mit der TRM-Seite bleibt erhalten).
 - [x] Erkennen alter Daten, Sicherung der Metadaten, Import ohne Überschreiben, Verknüpfungen nie folgen, Bericht (getestet, CI grün)
 - [ ] Anbindung an die Oberfläche („Übernahme-Bericht“), Übernahme von Kopplungen, SFTP-Benutzern und playit-Verbindung (Format dieser Dateien wird beim Portieren der jeweiligen Funktion geprüft)
 
-## 8. Leistung (noch nicht messbar, es gibt noch keine App)
+## 8. Leistung (noch nicht gemessen)
 - [ ] Startzeit < 1,5 s, RAM-Vergleich mit Electron, UI-CPU im Leerlauf < 3 %
 
 ## 9. Tests und Nachweis
-- [x] 63 Rust-Tests (platform 9, errors 9, core 17, java 11, remote 9 plus Doku-Abgleiche), `cargo fmt`, `cargo clippy -D warnings`: grün auf Ubuntu, Windows und im Debian-13-Container (CI-Lauf auf Commit des Branches `claude/rust-rewrite`)
+- [x] Rust-Tests in allen Crates, `cargo fmt`, `cargo clippy -D warnings`: grün auf Ubuntu, Windows und im Debian-13-Container (CI-Lauf auf Commit des Branches `claude/rust-rewrite`)
 - [ ] Oberflächen-Tests, Ende-zu-Ende-Tests, Dual-Boot-Test, Kompatibilitätstest gegen die TRM-Seite
 
 ## Braucht Max

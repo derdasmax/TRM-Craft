@@ -25,3 +25,13 @@ pub fn kill_process_tree(pid: u32) {
             .output();
     }
 }
+
+/// Setzt die Priorität eines Prozesses (höherer Wert = niedriger). Erhöhen darf nur root; das wird still ignoriert.
+#[cfg(unix)]
+pub fn set_nice(pid: u32, nice: i32) {
+    // SAFETY: reiner Systemaufruf mit Zahlen, keine Zeiger; ein ungültiges Ziel liefert nur einen Fehlercode.
+    #[allow(unsafe_code)]
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, pid, nice);
+    }
+}

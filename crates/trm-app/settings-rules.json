@@ -1,0 +1,136 @@
+{
+  "language": {
+    "enum": [
+      "de",
+      "en"
+    ]
+  },
+  "theme": {
+    "enum": [
+      "dark",
+      "light",
+      "system"
+    ]
+  },
+  "accent": {
+    "enum": [
+      "emerald",
+      "amber",
+      "violet",
+      "sky",
+      "rose"
+    ]
+  },
+  "sftp.port": {
+    "min": 1024,
+    "max": 65535,
+    "int": true
+  },
+  "sftp.access": {
+    "enum": [
+      "local",
+      "tailscale"
+    ]
+  },
+  "performance.laptopMode": {
+    "enum": [
+      "off",
+      "warn",
+      "stop"
+    ]
+  },
+  "ui.fontScale": {
+    "min": 0.85,
+    "max": 1.3
+  },
+  "ui.animations": {
+    "enum": [
+      "full",
+      "reduced",
+      "off"
+    ]
+  },
+  "tray.shortcut": {
+    "maxLen": 40
+  },
+  "storage.maxAgeDays": {
+    "min": 3,
+    "max": 365,
+    "int": true
+  },
+  "assistant.autoFix": {
+    "enum": [
+      "ask",
+      "always",
+      "never"
+    ]
+  },
+  "updates.channel": {
+    "enum": [
+      "stable",
+      "beta"
+    ]
+  },
+  "updates.checkIntervalHours": {
+    "min": 1,
+    "max": 168,
+    "int": true
+  },
+  "updates.installMode": {
+    "enum": [
+      "manual",
+      "idle",
+      "night"
+    ]
+  },
+  "updates.nightTime": {
+    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+  },
+  "updates.modUpdates": {
+    "enum": [
+      "off",
+      "ask",
+      "auto"
+    ]
+  },
+  "remote.mode": {
+    "enum": [
+      "tunnel",
+      "direct"
+    ]
+  },
+  "remote.port": {
+    "min": 1024,
+    "max": 65535,
+    "int": true
+  },
+  "remote.allowedOrigins": {
+    "maxItems": 10,
+    "maxLen": 200,
+    "origin": true
+  },
+  "remote.publicHost": {
+    "maxLen": 200
+  },
+  "remote.tlsCertPath": {
+    "maxLen": 500
+  },
+  "remote.tlsKeyPath": {
+    "maxLen": 500
+  },
+  "remote.maxRole": {
+    "enum": [
+      "viewer",
+      "moderator",
+      "admin"
+    ]
+  },
+  "remote.uploadLimitMb": {
+    "min": 1,
+    "max": 20480,
+    "int": true
+  },
+  "remote.deviceName": {
+    "maxLen": 60
+  }
+}

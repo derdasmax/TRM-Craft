@@ -11,6 +11,7 @@ fn spec(env: &[(&str, &str)]) -> LaunchSpec {
         args: vec![],
         cwd: std::env::temp_dir(),
         env: env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        ..LaunchSpec::default()
     }
 }
 const T: Duration = Duration::from_secs(15);
@@ -125,4 +126,53 @@ async fn rcon_list_matches_the_log_based_player_list() {
     assert_eq!(p.players(), vec!["Alice".to_string()]);
     p.kill().await;
     let _ = ping::PingResult::default();
+}
+
+/// Regression: Ohne Zuhörer am Zustandskanal kam `stop()` sofort zurück, obwohl der Server noch speicherte.
+#[tokio::test]
+async fn stop_waits_for_a_slow_server() {
+    let p = ServerProcess::new();
+    p.start(spec(&[])).await.unwrap();
+    while p.status() != Status::Running {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    p.send("slowstop 1200").await.unwrap();
+    let t = std::time::Instant::now();
+    p.stop(T).await;
+    assert_eq!(p.status(), Status::Stopped);
+    assert!(t.elapsed() >= Duration::from_millis(1000), "zu früh zurück: {:?}", t.elapsed());
+    p.start(spec(&[])).await.unwrap();
+    p.kill().await;
+    assert_eq!(p.status(), Status::Stopped);
+}
+
+#[tokio::test]
+async fn parallel_starts_create_one_process() {
+    let p = ServerProcess::new();
+    let (a, b) = tokio::join!(p.start(spec(&[])), p.start(spec(&[])));
+    assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
+    p.kill().await;
+}
+
+/// Die letzten Zeilen vor dem Absturz (mit dem Grund) kommen immer vor der Meldung „beendet“.
+#[tokio::test]
+async fn last_lines_arrive_before_exit() {
+    let p = ServerProcess::new();
+    let mut ev = p.subscribe();
+    p.start(spec(&[])).await.unwrap();
+    assert!(p.wait_for(Status::Running, T).await);
+    p.send("raw java.lang.OutOfMemoryError: Java heap space").await.unwrap();
+    p.send("crash 1").await.unwrap();
+    let mut seen = false;
+    loop {
+        match tokio::time::timeout(T, ev.recv()).await.unwrap().unwrap() {
+            Event::Line(l) => seen |= l.contains("OutOfMemoryError"),
+            Event::Exit(e) => {
+                assert!(e.crashed);
+                break;
+            }
+            _ => {}
+        }
+    }
+    assert!(seen);
 }

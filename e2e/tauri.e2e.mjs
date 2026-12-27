@@ -70,8 +70,71 @@ try {
   // 5. Unbekannte Befehle liefern einen deutlichen Fehler statt erfundener Daten.
   const err = await script('return window.__TAURI__.core.invoke("trm_invoke",{command:"bench.run",args:null}).then(()=>"ok",(e)=>JSON.stringify(e))')
   check('nicht umgesetzter Befehl meldet ehrlich', /noch nicht umgesetzt/.test(err), err)
+
+  // Zweites Fenster auf demselben Datenordner: muss sich mit einer verständlichen Meldung beenden (leerer PATH: kein Hinweisfenster).
+  const second = await new Promise((done) => {
+    let out = ''
+    const c = spawn(exe, [], { env: { ...process.env, TRM_DATA_DIR: dataDir, PATH: '' } })
+    const t = setTimeout(() => c.kill(), 15000)
+    c.stderr.on('data', (d) => { out += d })
+    c.on('close', (code) => { clearTimeout(t); done({ code, out }) })
+  })
+  check('zweites Fenster wird abgelehnt', second.code === 1 && /läuft bereits/.test(second.out), `Code ${second.code}`)
+
+  // 6. Echter Server über den Assistenten: Mojang und Adoptium werden wirklich geladen (abschaltbar mit TRM_E2E_OFFLINE=1).
+  if (!process.env.TRM_E2E_OFFLINE) {
+    const invoke = (command, args) => wd('POST', S('/execute/async'), {
+      script: 'const cb=arguments[arguments.length-1];window.__TAURI__.core.invoke("trm_invoke",{command:arguments[0],args:arguments[1]}).then((v)=>cb({ok:v}),(e)=>cb({error:e}))',
+      args: [command, args ?? null],
+    }).then((r) => { if (r.error) throw new Error(`${command}: ${JSON.stringify(r.error)}`); return r.ok })
+    const button = (label) => `//div[@role='dialog']//button[normalize-space()='${label}' and not(@disabled)]`
+    await wd('POST', S('/timeouts'), { script: 120000 })
+    await click(await tryFind("//button[contains(.,'New server') or contains(.,'Create server') or contains(.,'Create your first')]"))
+    await click(await tryFind("//button[@role='radio'][.//div[normalize-space()='Vanilla']]"))
+    await click(await tryFind(button('Next')))
+    const firstVersion = await tryFind("//div[@role='dialog']//button[@aria-pressed='true' and contains(@class,'font-mono')]", 20000)
+    const version = firstVersion ? await text(firstVersion) : ''
+    check('Versionsliste von Mojang geladen', /^\d+\.\d+/.test(version), version)
+    await click(await tryFind(button('Next')))
+    const name = await tryFind("//div[@role='dialog']//input[@maxlength='40']")
+    await wd('POST', S(`/element/${name}/value`), { text: 'E2E' })
+    for (let i = 0; i < 3; i++) { await click(await tryFind(button('Next'))); await sleep(500) }
+    check('ohne EULA-Häkchen bleibt „Erstellen“ gesperrt', !(await tryFind(button('Create server'), 500)))
+    await click(await tryFind("//button[@role='checkbox']"))
+    await click(await tryFind(button('Create server')))
+    const start = await tryFind("//button[@aria-label='Start']", 180000)
+    if (!start) console.log(await script('return document.querySelector("[role=alert]")?.innerText ?? document.body.innerText'))
+    check('Server erstellt, Server-Seite offen', !!start)
+    const [srv] = await invoke('servers.list')
+    await invoke('servers.update', { id: srv.id, patch: { ramMb: 1024 } })
+    await click(start)
+    let st = ''
+    for (let i = 0; i < 360 && !['running', 'crashed'].includes(st); i++) { await sleep(500); st = (await invoke('servers.list'))[0].status }
+    check('echter Minecraft-Server läuft', st === 'running', st)
+    if (st !== 'running') console.log((await invoke('servers.logs', srv.id)).slice(-15).join('\n'))
+    check('Konsole zeigt die Ausgabe', !!(await tryFind("//*[contains(text(),'Done (')]", 10000)))
+    if (process.env.TRM_SHOT) { const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-server.png'), Buffer.from(b64, 'base64')) }
+
+    // 7. Fenster schließen, während der Server läuft: Er wird sauber gestoppt, danach endet die App. Nichts bleibt übrig.
+    const dir = join(dataDir, 'servers', srv.id)
+    const log = () => readFileSync(join(dir, 'logs', 'latest.log'), 'utf8')
+    await script("document.querySelector(\"button[aria-label='Close'],button[aria-label='Schließen']\").click()").catch(() => {})
+    const lock = join(dataDir, 'trm-craft.lock')
+    for (let i = 0; i < 120 && existsSync(lock); i++) await sleep(500)
+    check('App gibt den Datenordner frei', !existsSync(lock))
+    const saved = /Stopping server[\s\S]*Saving worlds[\s\S]*(the_nether|DIM-1|All dimensions are saved)/.test(log()) && existsSync(join(dir, 'world', 'level.dat'))
+    check('Welt wurde beim Schließen gespeichert', saved)
+    if (!saved) { const { readdirSync } = await import('node:fs'); console.log(log().split('\n').slice(-25).join('\n'), readdirSync(dir), readdirSync(join(dir, 'world'))) }
+    if (process.platform === 'linux') {
+      const { readdirSync } = await import('node:fs')
+      const left = readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((x) => { try { return readFileSync(`/proc/${x}/cmdline`, 'utf8').startsWith(dataDir) } catch { return false } })
+      check('kein Java-Prozess übrig', left.length === 0, left.join(','))
+    }
+    sid = undefined
+  }
 } catch (e) {
   console.error('Test abgebrochen:', e.message)
+  if (process.env.TRM_SHOT) { try { const b64 = await wd('GET', S('/screenshot')); (await import('node:fs')).writeFileSync(process.env.TRM_SHOT.replace('.png', '-fehler.png'), Buffer.from(b64, 'base64')) } catch { /* Sitzung schon beendet */ } }
   failed++
 } finally {
   try { if (sid) await wd('DELETE', S('')) } catch { /* ignorieren */ }

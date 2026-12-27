@@ -78,6 +78,7 @@ pub struct ServerRecord {
     pub port: u16,
     #[serde(rename = "ramMb")]
     pub ram_mb: u32,
+    #[serde(default = "default_launch")]
     pub launch: Launch,
     #[serde(default, rename = "smartStart")]
     pub smart_start: SmartStart,
@@ -88,6 +89,9 @@ pub struct ServerRecord {
     /// Alles, was diese Version (noch) nicht kennt: bleibt unverändert erhalten.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+fn default_launch() -> Launch {
+    Launch::Jar { jar: "server.jar".into() }
 }
 fn default_edition() -> String {
     "java".into()
@@ -147,6 +151,37 @@ impl ServerFile {
             s.validate()?;
         }
         Ok(f)
+    }
+
+    /// Liest so viel wie möglich: Ein einzelner ungültiger Eintrag darf die übrigen Server nicht verschwinden lassen.
+    /// Nicht lesbare Einträge bleiben unter `unreadable` in der Datei erhalten. Liefert auch ihre Anzahl.
+    pub fn parse_lenient(text: &str) -> Result<(ServerFile, usize), RecordError> {
+        let mut v: Value = serde_json::from_str(text)?;
+        let list = match v.get_mut("servers").map(Value::take) {
+            Some(Value::Array(a)) => a,
+            _ => vec![],
+        };
+        if let Some(o) = v.as_object_mut() {
+            o.remove("servers");
+        }
+        let mut f: ServerFile = serde_json::from_value(v)?;
+        let mut broken = Vec::new();
+        for raw in list {
+            match serde_json::from_value::<ServerRecord>(raw.clone()) {
+                Ok(r) if r.validate().is_ok() => f.servers.push(r),
+                _ => broken.push(raw),
+            }
+        }
+        let n = broken.len();
+        if n > 0 {
+            match f.extra.get_mut("unreadable") {
+                Some(Value::Array(a)) => a.extend(broken),
+                _ => {
+                    f.extra.insert("unreadable".into(), Value::Array(broken));
+                }
+            }
+        }
+        Ok((f, n))
     }
 
     pub fn read(path: &Path) -> Result<ServerFile, RecordError> {
