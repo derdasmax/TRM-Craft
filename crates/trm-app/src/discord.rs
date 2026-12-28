@@ -966,7 +966,13 @@ impl App {
                 json!({ "title": "TRM-Craft ist aus", "description": "Der PC mit den Servern ist gerade nicht erreichbar.", "color": GREY }),
             ]
         } else {
-            self.servers.list().iter().take(10).map(|v| self.discord_card(v)).collect()
+            // Test-Server sind nur zum Ausprobieren da, nicht für die Freunde im Kanal.
+            let list = self.servers.list();
+            list.iter()
+                .filter(|v| !v["testOf"].is_string())
+                .take(10)
+                .map(|v| self.discord_card(v))
+                .collect()
         };
         if cards.is_empty() {
             cards.push(json!({ "description": "Es gibt noch keinen Server.", "color": GREY }));

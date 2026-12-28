@@ -239,6 +239,8 @@ fn until<T>(what: &str, secs: u64, mut ok: impl FnMut() -> Option<T>) -> T {
 /// Vorgenerieren mit dem echten Chunky: erst sofort, dann mit Anhalten und Weitermachen. Dazu ein Test-Server und das Modpack.
 fn new_features(loader: &str) {
     let l = app();
+    // Vorgenerieren und Statistik hängen am Takt der App.
+    l.app.start_background(l.rt.handle()).unwrap();
     let call = |c: &str, a: Value| l.app.handle(c, a).map_err(|e| format!("{c}: {}", e.error)).unwrap();
     let input = json!({"name": "Neu", "loader": loader, "mcVersion": "1.21.4", "ramMb": 2048, "port": free_port(), "acceptEula": true});
     let id = call("servers.create", json!({"token": "live", "input": input}))["id"]

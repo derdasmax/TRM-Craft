@@ -60,7 +60,7 @@ try {
   check('keine „Verbindung fehlt“-Meldung', !/Verbindung zum Programm fehlt/.test(bodyText))
   // In kleinen Fenstern (Testrechner unter Windows) zeigt die kompakte Leiste nur Symbole, dort steht die Version in den Einstellungen (weiter unten geprüft).
   const small = (await script('return document.documentElement.dataset.shell')) === 'compact'
-  const shownVersion = (bodyText.match(/v\d+\.\d+\S*/) ?? [''])[0]
+  const shownVersion = (bodyText.match(/Version\s+\d+\.\d+\S*/) ?? [''])[0]
   if (!small) check('Programmversion in der Seitenleiste', !!shownVersion, shownVersion)
 
   // Systemauswahl: Das falsche System wird erklärt, das richtige ist vorausgewählt.

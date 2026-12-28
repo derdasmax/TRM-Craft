@@ -124,6 +124,9 @@ fn the_bot_answers_updates_its_board_and_resumes() {
     let rec = json!({ "id": "a1", "name": "Überleben", "loader": "paper", "mcVersion": "1.21.4", "port": 25565, "ramMb": 1024, "launch": { "type": "jar", "jar": "server.jar" }, "createdAt": "2026-01-01T00:00:00Z" });
     a.servers.add_record(serde_json::from_value(rec).unwrap()).unwrap();
 
+    let rec = json!({ "id": "a2", "name": "Probekopie", "testOf": "a1", "loader": "paper", "mcVersion": "1.21.4", "port": 25566, "ramMb": 1024, "launch": { "type": "jar", "jar": "server.jar" }, "createdAt": "2026-01-01T00:00:00Z" });
+    a.servers.add_record(serde_json::from_value(rec).unwrap()).unwrap();
+
     let l = rt.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
     let url = format!("ws://127.0.0.1:{}", l.local_addr().unwrap().port());
     let (seen, (tx, rx)) = (Sent::default(), tokio::sync::mpsc::unbounded_channel());
@@ -152,6 +155,7 @@ fn the_bot_answers_updates_its_board_and_resumes() {
     let has = |s: &str| lock(&log).iter().any(|l| l.contains(s));
     wait("Befehle angemeldet", || has("/guilds/1/commands"));
     wait("Status-Nachricht", || has("POST https://discord.com/api/v10/channels/50/messages"));
+    assert!(!has("Probekopie"), "Test-Server gehören nicht in den Kanal");
     wait("Besitzer erkannt", || a.discord.people()[0]["id"] == "77");
     let s = a.discord_state();
     assert_eq!(
