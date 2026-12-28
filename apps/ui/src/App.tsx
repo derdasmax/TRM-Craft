@@ -104,6 +104,7 @@ export default function App() {
     const timer = setTimeout(tell, 80)
     return () => { cancelAnimationFrame(id); clearTimeout(timer) }
   }, [])
+  useEffect(() => { if (!ready) return; const id = setTimeout(() => void invoke('window.usable').catch(() => {}), 0); return () => clearTimeout(id) }, [ready])
   if (!ready) return <BootScreen />
   return (
     // reducedMotion="user": Bewegung entfällt bei aktivierter Systemeinstellung

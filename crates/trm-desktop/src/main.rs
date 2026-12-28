@@ -27,6 +27,15 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::new(ErrorCode::Internal, e.to_string())
 }
 
+/// Zeitmarken für `scripts/messen.mjs`; ohne `TRM_BENCH_FILE` passiert nichts.
+fn mark(name: &str) {
+    let Some(file) = std::env::var_os("TRM_BENCH_FILE") else { return };
+    let ms = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+        let _ = std::io::Write::write_all(&mut f, format!("{name} {ms}\n").as_bytes());
+    }
+}
+
 /// Befehle, die das aufrufende Fenster brauchen.
 fn window_command(w: &WebviewWindow, command: &str, args: Option<&Value>) -> Option<Result<Value, ApiError>> {
     let done = |r: tauri::Result<()>| r.map(|()| Value::Null).map_err(internal);
@@ -37,7 +46,12 @@ fn window_command(w: &WebviewWindow, command: &str, args: Option<&Value>) -> Opt
                 if !START_HIDDEN.load(Ordering::SeqCst) {
                     let _ = w.show();
                 }
+                mark("fenster");
             }
+            Ok(Value::Null)
+        }
+        "window.usable" => {
+            mark("bedienbar");
             Ok(Value::Null)
         }
         "window.minimize" => done(w.minimize()),

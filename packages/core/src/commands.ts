@@ -45,6 +45,8 @@ export interface CommandMap extends SetupCommands {
   'settings.get': { args: void; result: Settings }
   'settings.update': { args: DeepPartial<Settings>; result: Settings }
   'window.uiReady': { args: void; result: void }
+  /** Die erste Seite steht und lässt sich bedienen (Zeitmarke für `scripts/messen.mjs`). */
+  'window.usable': { args: void; result: void }
   'window.minimize': { args: void; result: void }
   'window.toggleMaximize': { args: void; result: boolean }
   'window.close': { args: void; result: void }
@@ -222,6 +224,7 @@ export const commandRoles: Record<CommandName, Role> = {
   'settings.get': 'viewer',
   'settings.update': 'admin',
   'window.uiReady': 'owner',
+  'window.usable': 'owner',
   'window.minimize': 'owner',
   'window.toggleMaximize': 'owner',
   'window.close': 'owner',
