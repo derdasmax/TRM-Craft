@@ -1,11 +1,10 @@
-name: Echte Server
+name: Neue Funktionen echt
 
-# Lädt jede Server-Art von ihrer echten Quelle, startet und stoppt sie. Dazu die neuen Funktionen (Vorgenerieren mit Chunky, Test-Server, Modpack).
-# Läuft nur, wenn sich daran etwas geändert hat: Es lädt über 1 GB.
+# Vorgenerieren mit dem echten Chunky, Test-Server und Modpack auf echten Paper- und Fabric-Servern. Alle Server-Arten prüft api-check.yml.
 on:
   push:
     branches-ignore: [main, beta]
-    paths: ['crates/trm-app/tests/live.rs', 'crates/trm-loaders/**', 'crates/trm-app/src/pregen.rs', 'crates/trm-app/src/testserver.rs', 'crates/trm-app/src/friends.rs', '.github/workflows/echt.yml']
+    paths: ['crates/trm-app/tests/live.rs', 'crates/trm-app/src/pregen.rs', 'crates/trm-app/src/testserver.rs', 'crates/trm-app/src/friends.rs', '.github/workflows/echt.yml']
   workflow_dispatch:
 
 jobs:
@@ -14,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        test: [every_loader_with_real_downloads, new_features_with_real_paper, new_features_with_real_fabric]
+        test: [new_features_with_real_paper, new_features_with_real_fabric]
     name: ${{ matrix.test }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
