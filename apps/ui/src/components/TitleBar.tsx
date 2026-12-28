@@ -3,7 +3,7 @@ import { Copy, Minus, Plus, Square, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { invoke, onEvent } from '../lib/bridge'
 import { useT, type Key } from '../lib/i18n'
-import { useStore } from '../lib/store'
+import { useStore, type Page } from '../lib/store'
 import { PerfCapsule } from './PerfCapsule'
 
 const run = (c: 'window.minimize' | 'window.toggleMaximize' | 'window.close') => void invoke(c).catch((e) => console.error(c, e))
@@ -39,7 +39,7 @@ function RemoteBadge() {
   )
 }
 
-const TITLES: Partial<Record<string, Key>> = { dashboard: 'nav.dashboard', problems: 'nav.problems', network: 'nav.network', updates: 'nav.updates', mods: 'nav.mods', settings: 'nav.settings', diagnose: 'nav.diagnose', storage: 'nav.storage', security: 'nav.security' }
+const TITLES: Record<Exclude<Page, 'server'>, Key> = { dashboard: 'nav.dashboard', problems: 'nav.problems', network: 'nav.network', updates: 'nav.updates', mods: 'nav.mods', settings: 'nav.settings', diagnose: 'nav.diagnose', storage: 'nav.storage', security: 'nav.security', statistics: 'nav.statistics' }
 
 /** Titelleiste über dem Inhalt. Beim Scrollen übernimmt sie den Titel der Seite, kompakt steht er immer dort. */
 export function TitleBar({ scrolled }: { scrolled: boolean }) {
@@ -52,7 +52,7 @@ export function TitleBar({ scrolled }: { scrolled: boolean }) {
     invoke('window.isMaximized').then((m) => setMax(!!m)).catch(() => {})
     return onEvent('window.maximized', setMax)
   }, [])
-  const key = TITLES[page]
+  const key = page === 'server' ? null : TITLES[page]
   const title = server ?? (key ? t(key) : t('nav.server'))
   const win = 'no-drag grid h-full w-[46px] place-items-center text-muted hover:bg-line/10 hover:text-fg active:bg-line/[0.16]'
   return (

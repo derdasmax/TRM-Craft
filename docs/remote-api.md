@@ -184,7 +184,7 @@ Alle Typen stehen in `packages/core/src/features.ts`. Zeiten sind Millisekunden,
 
 | Befehl | Rolle | Argumente | Ergebnis |
 |---|---|---|---|
-| `statistics.get` | viewer | `{ serverId?, days }` (1–400) | Tage, Stoßzeiten (7 × 24), Summen, Zeitraum davor, Server, aktivste Spieler |
+| `statistics.get` | viewer | `{ serverId?, days }` (1–366) | Tage, Stoßzeiten (7 × 24), Summen, Zeitraum davor, Server, aktivste Spieler |
 | `pregen.get` | viewer | Server-ID | Stand, freier Platz, Höchstwert für den Umkreis |
 | `pregen.start` | admin | `{ id, radius, dimension, mode, from?, to?, wake?, center? }` | wie `pregen.get` |
 | `pregen.pause` / `resume` / `cancel` | admin | Server-ID | wie `pregen.get` |

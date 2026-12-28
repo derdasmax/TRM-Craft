@@ -113,7 +113,7 @@ function Rank({ title, rows, empty }: { title: string; empty: string; rows: { ke
 function Delta({ now, before, l, bad }: { now: number; before: number; l: Duo; bad?: boolean }) {
   const d = delta(now, before)
   if (d === null || d === 0) return <>{d === 0 ? l('wie im Zeitraum davor', 'same as before') : l('kein Vergleich möglich', 'nothing to compare')}</>
-  return <><span className={bad ? (d > 0 ? 'text-warn' : 'text-accent') : undefined}>{d > 0 ? '+' : '−'}{Math.abs(d)} %</span> {l('zum Zeitraum davor', 'vs. previous period')}</>
+  return <><span className={bad ? (d > 0 ? 'text-warn' : 'text-accent') : undefined}>{d > 0 ? '+' : '−'}{Math.abs(d)} %</span> {l('zu vorher', 'vs. before')}</>
 }
 
 /** Statistik für einen Server oder für alle zusammen. Die Daten bleiben auf diesem PC. */

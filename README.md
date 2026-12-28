@@ -36,7 +36,10 @@ Beide Systeme auf einem PC? → [Dual-Boot einrichten](docs/DUALBOOT.md)
 | **Mods & Plugins** | Modrinth, CurseForge (eigener Schlüssel), Hangar. Abhängigkeiten, Updates, Modpacks, Sicherheitscheck mit Quarantäne |
 | **Spieler** | Live-Liste, Verlauf, Spielzeit, Profile, Kick, Bann, OP, Whitelist, Spielmodus, Teleport, Karte mit Spielerpositionen |
 | **Dateien & Welten** | Dateimanager mit Editor, SFTP-Server, mehrere Welten, Export und Import |
-| **Backups** | Von Hand und nach Plan, Zeitleiste zum Zurückreisen, Papierkorb, Speicher-Aufräumer |
+| **Backups** | Von Hand und nach Plan, Zeitleiste zum Zurückreisen, verschlüsselte Kopie auf USB-Stick, Netzlaufwerk, WebDAV oder S3, Papierkorb, Speicher-Aufräumer |
+| **Ausprobieren** | Test-Server als Kopie mit Welt, Änderungen mit einem Klick übernehmen. Plugin-Einstellungen als Formular. Welt nachts vorgenerieren |
+| **Freunde** | Modpack mit den passenden Mods per Link oder QR-Code, Discord-Bot mit Chat-Brücke, Meldungen aufs Handy |
+| **Statistik** | Spieler am Tag, Stoßzeiten, aktivste Spieler, Laufzeit und Abstürze. Alles bleibt auf dem PC |
 | **Netzwerk** | Prüfung von außen, UPnP, Firewall-Regeln, Cloudflare-Domain, dynamisches DNS, playit.gg, Tailscale, Einladung mit QR-Code |
 | **Fernzugriff** | Steuern über die TRM-Webseite mit Kopplung, Rollen und Verlauf |
 | **Leistung** | CPU, RAM, TPS und Spieler als Verlauf, Gesundheitsampel, Diagnose, Empfehlungen zum Anklicken |

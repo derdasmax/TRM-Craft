@@ -179,7 +179,8 @@ impl Servers {
             });
             let before = (l.plan.clone(), l.active);
             let save = f(l);
-            if save {
+            // Wer nur wartet, schreibt nicht alle 20 Sekunden dieselbe Datei.
+            if save && before.0 != l.plan {
                 self.pregen_save(id, l.plan.as_ref());
             }
             (before != (l.plan.clone(), l.active)).then(|| l.plan.clone())
@@ -369,7 +370,9 @@ impl Servers {
         if let Some(c) = rx().update.captures(&line) {
             let mut save = false;
             self.pregen_with(id, |l| {
-                (l.active, l.asked, l.heard) = (true, false, now_ms());
+                // Eine letzte Meldung nach dem Anhalten heißt nicht, dass Chunky noch arbeitet.
+                l.active = l.plan.as_ref().is_some_and(|p| p.state != "paused");
+                (l.asked, l.heard) = (false, now_ms());
                 if let Some(p) = l.plan.as_mut().filter(|p| p.state != "paused") {
                     let pc = num(&get(&c, 3)).clamp(0.0, 100.0);
                     save = pc - p.percent >= 1.0;
@@ -637,6 +640,14 @@ mod tests {
         assert!(a.servers.pregen_active("a1"));
         a.servers.pregen_status("a1", false);
         assert!(!a.servers.pregen_active("a1") && plan().state == "waiting");
+
+        a.handle("pregen.pause", json!("a1")).unwrap();
+        a.servers.pregen_line("a1", line);
+        assert!(
+            !a.servers.pregen_active("a1") && plan().state == "paused",
+            "eine späte Meldung hält den Server nicht wach"
+        );
+        a.handle("pregen.resume", json!("a1")).unwrap();
 
         a.servers.pregen_line(
             "a1",

@@ -85,3 +85,12 @@ Nach [DUALBOOT.md](DUALBOOT.md) einrichten. **Vorher eine Sicherung der Server m
     ```bash
     rm -f ~/.cache/icon-cache.kcache ~/.cache/ksycoca6* && kbuildsycoca6 --noincremental
     ```
+
+## Teil 6: Neue Funktionen in 2.2
+
+42. **Handy.** *Einstellungen → Benachrichtigungen → Mit der App ntfy* einschalten, QR-Code scannen, „Testnachricht senden“. Sie kommt an.
+43. **Discord-Bot.** Nach der Anleitung in *Einstellungen → Benachrichtigungen* anlegen und einladen. Dann in Discord `/status`, `/adresse` und `/start` probieren. Chat-Brücke wählen und in beide Richtungen schreiben.
+44. **Modpack für Freunde.** Fabric- oder NeoForge-Server mit zwei Mods → *Mods → Modpack für Freunde → Link teilen*. Den Link auf einem anderen PC mit Prism Launcher öffnen, starten, beitreten.
+45. **Zweites Backup-Ziel.** USB-Stick wählen, Schlüssel aufschreiben, „Jetzt sichern“, dann „Als neuer Server“ wiederherstellen. Wer Nextcloud oder S3 nutzt, probiert es auch dort.
+46. **Welt vorgenerieren.** Paper-Server → *Mehr → Welten → Welt vorgenerieren*, kleiner Umkreis, „Sofort“. Der Fortschritt steht auch auf der Karte unter *Spieler*.
+47. **Test-Server.** Kopie erstellen, ein Plugin installieren, „Ansehen“, „Übernehmen“. Der echte Server hat danach das Plugin, seine Welt ist unverändert.

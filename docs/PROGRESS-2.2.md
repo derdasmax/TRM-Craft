@@ -44,5 +44,16 @@ Auftrag: neues Logo unter Linux, stille Updates, acht neue Funktionen. Abgehakt 
 - **Das `.deb` bleibt der Weg für die erste Installation**, weil es die nötigen Bibliotheken mitbringt. Beim ersten Start zieht sich die App selbst in den Benutzerordner um.
 - **Windows: nur noch der eine Installer (`.exe`)**, kein MSI mehr. Das MSI installiert für alle Benutzer und braucht bei jedem Update Admin-Rechte. Wer es hat, bekommt mit dem nächsten Update die Benutzer-Installation.
 
+- **Kein Google Drive als Backup-Ziel.** Dafür müsste Max bei Google eine App anmelden und freigeben lassen. WebDAV, S3, USB-Stick und Netzlaufwerk gehen ohne das.
+- **Backups werden vor dem Hochladen verschlüsselt**, mit einem zufälligen Schlüssel, den die App einmal zeigt. Übertragen wird nur, was sich geändert hat.
+- **Der Server hält das Speichern der Welt nur kurz an.** Erst entsteht eine lokale Kopie, hochgeladen wird daraus.
+- **Das Backup-Ziel lässt sich nicht aus der Ferne ändern.** Sonst könnte jemand mit einer gestohlenen Sitzung alle Welten zu sich schicken lassen.
+- **Handy-Meldungen über ntfy statt eigener App.** Kostenlos, ohne Konto. Das Thema ist lang und zufällig, weil jeder mitliest, der es kennt.
+- **Test-Server schlägt nur Mods, Plugins und Einstellungen vor.** Daten-Dateien von Plugins sind abgewählt, die Welt wird nie übernommen.
+- **Modpack-Link mit 32 zufälligen Zeichen** und eigenem kleinen Dienst, der nur diese Seite ausliefert. Von außen geht er über den vorhandenen Tunnel.
+- **Vorgenerieren mit Chunky** statt eigener Lösung: verbreitet, gepflegt, für alle Mod- und Plugin-Server.
+- **Die Statistik zählt ab jetzt mit.** Die Spielzeiten von früher übernimmt sie aus dem Spielerverlauf, Laufzeit und Abstürze gibt es erst ab 2.2.
+
 ## Braucht Max
 
+- Tests an echter Hardware und mit echten Konten: [TESTPLAN-MAX.md](TESTPLAN-MAX.md), Teil 5 und 6.

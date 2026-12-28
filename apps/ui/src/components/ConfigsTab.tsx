@@ -127,7 +127,7 @@ export function ConfigsTab({ server }: { server: ServerView }) {
   if (q.status !== 'ready') return <LoadState q={q} />
   const row = 'no-drag flex w-full items-center gap-3 rounded-[13px] px-3 py-2.5 text-left hover:bg-line/[0.05]'
   return (
-    <div className="max-w-[900px]" data-configs>
+    <div data-configs>
       {groups.length === 0 ? <Empty icon={SlidersHorizontal} title={l('Noch keine Einstellungen', 'No settings yet')}>{l(extensionKind(server.loader) ? 'Starte den Server einmal. Plugins und Mods legen ihre Einstellungen beim ersten Start an.' : 'Starte den Server einmal, dann legt er seine Einstellungen an.', 'Start the server once. Settings files are created on first start.')}</Empty> : <>
         <label className="field relative mb-4 flex !h-10 items-center !rounded-full !px-0"><Search size={15} className="absolute left-4 text-muted" strokeWidth={1.9} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={l('In allen Einstellungen suchen', 'Search all settings')} aria-label={l('In allen Einstellungen suchen', 'Search all settings')} className="field-bare h-full w-full bg-transparent pl-10 pr-4 text-[13.5px] outline-none" /></label>
         {hits ? (hits.length === 0 ? <div className="empty px-6 py-10 text-center text-[13px] text-muted">{l('Dazu gibt es keine Einstellung.', 'No setting matches.')}</div>
