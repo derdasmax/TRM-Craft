@@ -55,6 +55,9 @@ jobs:
           fi
           # Beim Einfügen in GitHub rutschen leicht Zeilenumbrüche mit hinein; sie gehören nie dazu.
           KEY=$(printf %s "$KEY" | tr -d ' \r\n'); PUB=$(printf %s "$PUB" | tr -d ' \r\n'); PASS=$(printf %s "$PASS" | tr -d '\r\n')
+          # Ein Doppelklick markiert die „=“ am Ende nicht mit. Sie füllen nur auf und lassen sich ergänzen.
+          pad() { v=$1; [ -z "$v" ] || while [ $((${#v} % 4)) -ne 0 ]; do v="$v="; done; printf %s "$v"; }
+          KEY=$(pad "$KEY"); PUB=$(pad "$PUB")
           echo "::add-mask::$PASS"; echo "::add-mask::$KEY"
           { echo "TAURI_SIGNING_PRIVATE_KEY=$KEY"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASS"; echo "TRM_UPDATE_PUBKEY=$PUB"; } >> "$GITHUB_ENV"
           echo "{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$PUB\"}}}" > release.conf.json
