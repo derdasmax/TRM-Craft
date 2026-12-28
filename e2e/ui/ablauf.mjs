@@ -26,7 +26,7 @@ const gone = (p) => p.waitForFunction(() => window.__sp.off, null, { timeout: 80
 const place = (p) => p.evaluate(() => { const r = document.querySelector('[data-brand-logo]').getBoundingClientRect(); return { w: r.width, o: getComputedStyle(document.querySelector('[data-brand-logo]')).opacity } })
 
 async function splash({ browser, web, check }) {
-  const one = async (name, boot, opt, test) => { const p = await launch(browser, web, boot, opt); try { await test(p) } catch (e) { check(`Startbild: ${name}`, false, String(e).split('\n')[0]) } check(`Startbild: ${name}, keine Skriptfehler`, !p.errors.length, p.errors[0]); await p.context().close() }
+  const one = async (name, boot, opt, test) => { const p = await launch(browser, web, boot, opt); try { await test(p) } catch (e) { check(`Startbild: ${name}`, false, String(e).slice(0, 1200)) } check(`Startbild: ${name}, keine Skriptfehler`, !p.errors.length, p.errors[0]); await p.context().close() }
   // Zeiten einzeln messen, sonst bremsen sich die Seiten gegenseitig.
   await one('voll', {}, {}, async (p) => {
     const r = await gone(p)
@@ -39,7 +39,9 @@ async function splash({ browser, web, check }) {
   await one('kurz unter Windows', {}, { last: '2.1.0', context: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0' } }, async (p) => {
     const r = await gone(p); const usable = await p.evaluate(() => window.__usable)
     const still = await p.locator('main .page').evaluate((e) => !e.classList.contains('page-in'))
-    await p.locator('nav [data-nav=updates]').first().click(); await p.waitForSelector('main [data-page=updates]')
+    // Die Attrappe meldet eine andere Version, deshalb ist hier der Dialog mit den Neuerungen offen.
+    await p.waitForSelector('[data-overlay]'); await p.keyboard.press('Escape'); await p.waitForSelector('[data-overlay]', { state: 'detached' })
+    await p.locator('nav [data-nav=updates]').first().click({ timeout: 5000 }); await p.waitForSelector('main [data-page=updates]')
     check('Startbild: erste Seite steht sofort voll da, erst danach blenden Seiten ein', still && await p.locator('main .page').evaluate((e) => e.classList.contains('page-in')))
     check('Startbild: unter Windows geht das Fenster mit dem Logo auf, bevor die App steht', r.mode === 'short' && r.ui - r.on < 60 && r.ui < usable && r.ms < 1200, JSON.stringify({ fenster: r.ui - r.on, bedienbar: usable - r.on, ende: r.ms }))
   })
