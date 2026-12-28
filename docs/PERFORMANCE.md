@@ -9,10 +9,10 @@ Median aus 21 Starts, RAM und CPU aus je 3 Messungen.
 
 | Wert | vorher | nachher |
 |---|---|---|
-| Start bis zum ersten Bild | 491 ms | 450 ms |
-| Start bis bedienbar | 487 ms | 451 ms |
-| RAM (alle Prozesse, PSS) | 242–244 MB | 240–244 MB |
-| CPU im Leerlauf (eines Kerns) | 1,1–1,6 % | 0,4–0,6 % |
+| Start bis zum ersten Bild | 586 ms | 543 ms |
+| Start bis bedienbar | 580 ms | 552 ms |
+| RAM (alle Prozesse, PSS) | 242–246 MB | 242–243 MB |
+| CPU im Leerlauf (eines Kerns) | 1,35–1,70 % | 0,35–0,50 % |
 | CPU im Tray (eines Kerns) | 0,5 % | 0,3 % |
 | Programmdatei | 33,3 MB | 30,1 MB |
 
