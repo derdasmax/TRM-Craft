@@ -1,14 +1,14 @@
 import { Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { Button, Row, Section, Segmented, Switch } from './ui'
+import { Button, NumberField, Row, Section, Segmented, Switch } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
+import { dateTime, fileSize } from '../lib/format'
 
-const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
-const mb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+const field = 'field'
 const isOrigin = (o: string) => { try { const u = new URL(o); return u.origin === o && (u.protocol === 'https:' || u.hostname === 'localhost') } catch { return false } }
 
 function Dot({ on }: { on: boolean }) { return <span className={clsx('h-2 w-2 rounded-full', on ? 'bg-accent' : 'bg-muted')} aria-hidden /> }
@@ -36,7 +36,7 @@ export function RemoteSection() {
   const addOrigin = () => {
     const o = origin.trim().replace(/\/$/, '')
     if (!isOrigin(o)) return notify(t('rm.origins.bad'))
-    if (!s.allowedOrigins.includes(o)) update({ remote: { allowedOrigins: [...s.allowedOrigins, o] } })
+    if (!s.allowedOrigins.includes(o)) void update({ remote: { allowedOrigins: [...s.allowedOrigins, o] } })
     setOrigin('')
   }
   const status = !s.enabled ? t('rm.status.off') : st?.lastError ?? (st?.listening ? t('rm.status.listening') : t('rm.status.stopped'))
@@ -51,7 +51,7 @@ export function RemoteSection() {
         <Row title={t('rm.mode')}>
           <Segmented id="rmmode" value={s.mode} onChange={(mode) => update({ remote: { mode } })} options={(['tunnel', 'direct'] as const).map((m) => ({ value: m, label: t(`rm.mode.${m}` as Key) }))} />
         </Row>
-        <Row title={t('rm.port')}><input type="number" min={1024} max={65535} value={s.port} onChange={(e) => update({ remote: { port: Math.max(1024, Math.min(65535, Number(e.target.value) || 47821)) } })} className={clsx(field, 'w-28 font-mono tabular-nums')} aria-label={t('rm.port')} /></Row>
+        <Row title={t('rm.port')}><NumberField min={1024} max={65535} value={s.port} onCommit={(port) => void update({ remote: { port } })} className="w-28" label={t('rm.port')} /></Row>
         <div className="py-3.5">
           <div className="text-[13.5px] font-medium">{t('rm.origins')}</div>
           <div className="mb-2 text-[12px] text-muted">{t('rm.origins.hint')}</div>
@@ -66,7 +66,7 @@ export function RemoteSection() {
         <Row title={t('rm.maxRole')}>
           <Segmented id="maxrole" value={s.maxRole} onChange={(maxRole) => update({ remote: { maxRole } })} options={(['viewer', 'moderator', 'admin'] as const).map((r) => ({ value: r, label: t(`rm.role.${r}` as Key) }))} />
         </Row>
-        <Row title={t('rm.limit')}><input type="number" min={1} max={20480} value={s.uploadLimitMb} onChange={(e) => update({ remote: { uploadLimitMb: Math.max(1, Math.min(20480, Number(e.target.value) || 1)) } })} className={clsx(field, 'w-28 font-mono tabular-nums')} aria-label={t('rm.limit')} /></Row>
+        <Row title={t('rm.limit')}><NumberField min={1} max={20480} value={s.uploadLimitMb} onCommit={(uploadLimitMb) => void update({ remote: { uploadLimitMb } })} className="w-28" label={t('rm.limit')} /></Row>
       </Section>
 
       {s.mode === 'tunnel' ? (
@@ -90,7 +90,7 @@ export function RemoteSection() {
                 <Button variant="ghost" onClick={() => act(() => invoke('remote.tunnel.service', { install: !tun.serviceInstalled }))}>{tun.serviceInstalled ? t('rm.tunnel.svc.remove') : t('rm.tunnel.svc.install')}</Button>
                 <Button variant="ghost" onClick={() => act(() => invoke('remote.tunnel.remove'))}>{t('rm.tunnel.remove')}</Button>
               </div>
-              {tun.lines.length > 0 && <pre className="mb-3 max-h-32 select-text overflow-auto rounded-ctl bg-raised/50 p-2 font-mono text-[11px] text-muted">{tun.lines.slice(-8).join('\n')}</pre>}
+              {tun.lines.length > 0 && <pre className="mb-3 max-h-32 select-text overflow-auto well p-2 font-mono text-[11px] text-muted">{tun.lines.slice(-8).join('\n')}</pre>}
             </>
           ) : (
             <div className="flex flex-wrap items-center gap-2 py-3.5">
@@ -130,7 +130,7 @@ export function RemoteSection() {
             <ul className="space-y-1.5 text-[13px]">
               {devices.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate">{d.name} <span className="text-muted">· {d.role}{d.canUpload ? ` · ${t('rm.devices.upload')}` : ''}{d.lastSeen ? ` · ${t('rm.devices.seen', { t: new Date(d.lastSeen).toLocaleString() })}` : ''}</span></span>
+                  <span className="min-w-0 truncate">{d.name} <span className="text-muted">· {d.role}{d.canUpload ? ` · ${t('rm.devices.upload')}` : ''}{d.lastSeen ? ` · ${t('rm.devices.seen', { t: dateTime(d.lastSeen) })}` : ''}</span></span>
                   <Button variant="ghost" onClick={() => act(async () => { await invoke('remote.revoke', d.id) })}>{t('rm.devices.revoke')}</Button>
                 </li>
               ))}
@@ -148,8 +148,8 @@ export function RemoteSection() {
           <div key={u.id} className="flex items-center gap-3 py-3">
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13.5px] font-medium">{u.fileName} <span className="font-normal text-muted">→ {u.serverName}</span></div>
-              <div className="text-[12px] text-muted">{new Date(u.time).toLocaleString()} · {t('rm.uploads.by', { u: u.uploader })} · {mb(u.size)}{u.kind ? ` · ${u.kind}` : ''}</div>
-              {u.status === 'receiving' && <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised"><div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${Math.round(((u.received ?? 0) / u.size) * 100)}%` }} /></div>}
+              <div className="text-[12px] text-muted">{dateTime(u.time)} · {t('rm.uploads.by', { u: u.uploader })} · {fileSize(u.size)}{u.kind ? ` · ${u.kind}` : ''}</div>
+              {u.status === 'receiving' && <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/10"><div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${Math.round(((u.received ?? 0) / Math.max(1, u.size)) * 100)}%` }} /></div>}
               {u.error && <div className="mt-1 text-[12px] text-danger">{u.error}</div>}
               {u.warnings.map((w, i) => <div key={i} className="mt-1 text-[12px] text-warn">{w}</div>)}
             </div>

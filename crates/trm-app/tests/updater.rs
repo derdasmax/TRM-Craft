@@ -229,3 +229,69 @@ fn diagnose_checks_everything() {
     get("java-21");
     get("playit");
 }
+
+#[test]
+fn quitting_during_the_countdown_does_not_reopen_the_app() {
+    let d = tempfile::tempdir().unwrap();
+    let t = start(d.path(), "2.0.0", &[(STABLE, "2.1.0")]);
+    let id = t.call("servers.create", create_input("Welt", Some(free_port())))["id"].clone();
+    t.call("updater.check", Value::Null);
+    assert_eq!(t.state()["phase"], "ready");
+    t.call("servers.start", id);
+    t.until("läuft", || t.call("servers.list", Value::Null)[0]["status"] == "running");
+    t.call("updater.installNow", Value::Null);
+    t.until("Countdown", || t.state()["phase"] == "countdown");
+    t.app.shutdown(false);
+    t.app.install_on_quit();
+    t.until("Countdown beendet", || t.state()["phase"] != "countdown");
+    std::thread::sleep(Duration::from_millis(300));
+    // Installiert wird einmal und still, ohne die App wieder zu öffnen.
+    let done: Vec<String> = t.log().lines().filter(|l| l.starts_with("install")).map(str::to_string).collect();
+    assert_eq!(done, ["install false"]);
+    assert!(!relaunched(&t));
+}
+
+#[test]
+fn a_version_left_by_hand_does_not_come_back_on_its_own() {
+    let d = tempfile::tempdir().unwrap();
+    let offers = [("v2.0.0/latest.json", "2.0.0"), (STABLE, "2.1.0")];
+    let did = |t: &T, what: &str| t.log().lines().any(|l| l == what);
+    let t = start(d.path(), "2.1.0", &offers);
+    assert!(!t.app.startup_guard());
+    t.call("updater.rollback", json!("2.0.0"));
+    t.until("Neustart", || relaunched(&t));
+    drop(t);
+
+    // Wieder auf 2.0.0: Die Suche beim Start und in der Zeit danach lässt 2.1.0 liegen.
+    let t = start(d.path(), "2.0.0", &offers);
+    assert!(!t.app.startup_guard());
+    t.call("settings.update", json!({ "updates": { "installMode": "idle" } }));
+    t.app.start_background(t._rt.handle()).unwrap();
+    t.until("automatische Suche", || t.log().contains("find"));
+    t.until("Suche fertig", || t.state()["phase"] == "uptodate");
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!did(&t, "download"), "{}", t.log());
+    // Von Hand gesucht wird sie angeboten, aber erst auf Wunsch geladen und nie von selbst installiert.
+    t.call("updater.check", Value::Null);
+    assert_eq!(
+        (t.state()["phase"].clone(), t.state()["version"].clone()),
+        (json!("available"), json!("2.1.0"))
+    );
+    t.call("updater.download", Value::Null);
+    assert_eq!(t.state()["phase"], "ready");
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!did(&t, "install true"), "{}", t.log());
+    t.call("updater.installNow", Value::Null);
+    t.until("Neustart", || relaunched(&t));
+    drop(t);
+
+    // Selbst wieder installiert: Ab jetzt gilt sie als gewollt.
+    let t = start(d.path(), "2.1.0", &offers);
+    assert!(!t.app.startup_guard());
+    t.app.shutdown(false);
+    drop(t);
+    let t = start(d.path(), "2.0.0", &offers);
+    t.call("updater.check", Value::Null);
+    assert_eq!(t.state()["phase"], "ready");
+    t.app.shutdown(false);
+}

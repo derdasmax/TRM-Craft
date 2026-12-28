@@ -208,6 +208,7 @@ App → Browser:
 - **`servers.event`** (immer, ohne Abo): `kind` ist `started`, `stopped`, `crashed` (mit `detail`), `join` oder `leave` (mit `player`). Spielerzahl, Abstürze und Beitritte also live.
 - **`snapshot`** alle 15 Sekunden mit allen Servern (Status, Spieler, RAM/CPU/TPS).
 - Abonnierbar: `servers.status`, `servers.log` (Zeilen gebündelt, höchstens alle 250 ms), `servers.stats`, `remote.upload` u. a. Ohne `serverIds` gilt das Abo für alle Server.
+- Ereignisse außer `servers.*`, `system.*`, `remote.upload` und `updater.state` (also etwa geänderte Einstellungen) bekommen nur Sitzungen mit der Rolle Admin.
 - Die App sendet alle 30 s ein WebSocket-Ping und trennt tote Verbindungen nach 90 s ohne Antwort. Wird eine Sitzung ungültig, schließt sie mit `4401`.
 
 ## 8. Uploads (direkt vom Browser)

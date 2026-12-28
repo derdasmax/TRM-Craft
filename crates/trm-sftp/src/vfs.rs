@@ -64,6 +64,14 @@ pub fn bad_name(s: &str) -> bool {
     s.contains([':', '*', '?', '"', '<', '>', '|', '\0', '\\']) || s.ends_with(['.', ' ']) || (trm_platform::WINDOWS && device(s))
 }
 
+/// Interne Ordner von TRM-Craft: Sicherheitsstand, Quarantäne und Zwischenstände. Von außen gibt es sie nicht.
+/// Windows vergleicht ohne Groß-/Kleinschreibung und kennt die Ordner auch unter ihrem Kurznamen (`TRM~1`).
+pub fn protected(name: &str) -> bool {
+    let n = name.to_lowercase();
+    [".trm", ".world-import"].contains(&n.trim_end_matches(['.', ' ']))
+        || (trm_platform::WINDOWS && (n.starts_with("trm~") || n.starts_with("world-~")))
+}
+
 /// Gerätenamen wie `CON` oder `NUL.txt`, die Windows nie als Datei behandelt.
 fn device(s: &str) -> bool {
     let stem = s.split('.').next().unwrap_or(s).trim_end().to_ascii_uppercase();
@@ -84,7 +92,7 @@ pub fn resolve<'a>(shares: &'a [Share], input: &str) -> Option<Target<'a>> {
     let Some(first) = parts.next() else { return Some(Target::Root) };
     let share = shares.iter().find(|s| s.slug == first)?;
     let rest: Vec<&str> = parts.collect();
-    (!rest.iter().any(|s| bad_name(s))).then(|| Target::In(share, rest.join("/")))
+    (!rest.iter().any(|s| bad_name(s) || protected(s))).then(|| Target::In(share, rest.join("/")))
 }
 
 pub fn place(dir: &Path, rel: &str) -> PathBuf {
@@ -148,6 +156,9 @@ mod tests {
             "/Survival/..\\..\\x",
             "/Survival/x. ",
             "/Survival/ab\0",
+            "/Survival/.trm",
+            "/Survival/.TRM/quarantine/x.jar",
+            "/Survival/world/.world-import/a",
         ] {
             assert_eq!(rel(p), None, "{p}");
         }

@@ -79,7 +79,7 @@ fn extract_zip_from<R: Read + io::Seek>(src: R, dest: &Path) -> Result<usize, Ar
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| ArchiveError::Corrupt(e.to_string()))?;
         // Manche Windows-Programme schreiben `\\` statt `/` in ZIP-Dateien.
-        let name = f.name().replace('\\', "/");
+        let name = f.name().map_err(|e| ArchiveError::Corrupt(e.to_string()))?.replace('\\', "/");
         let target = safe_join(dest, &name)?;
         if f.is_dir() || name.ends_with('/') {
             fs::create_dir_all(&target)?;
@@ -91,6 +91,11 @@ fn extract_zip_from<R: Read + io::Seek>(src: R, dest: &Path) -> Result<usize, Ar
         let mut out = fs::File::create(&target)?;
         // Der Leser von `zip` prüft beim Ende die CRC-Summe; ein beschädigter Eintrag wird so zum Fehler.
         io::copy(&mut f, &mut out)?;
+        drop(out);
+        // Programme bleiben ausführbar, z. B. der Bedrock-Server nach dem Wiederherstellen eines Backups.
+        if f.unix_mode().is_some_and(|m| m & 0o100 != 0) {
+            trm_platform::files::make_executable(&target)?;
+        }
         n += 1;
     }
     Ok(n)
@@ -278,6 +283,22 @@ mod tests {
             extract_tar_gz(&tgz_link("../../../../../etc/passwd"), d2.path()),
             Err(ArchiveError::UnsafePath(_))
         ));
+    }
+
+    #[test]
+    fn programs_in_a_zip_stay_executable() {
+        let mut buf = io::Cursor::new(Vec::new());
+        let mut w = zip::ZipWriter::new(&mut buf);
+        for (n, m) in [("programm", 0o755), ("text", 0o644)] {
+            w.start_file(n, zip::write::SimpleFileOptions::default().unix_permissions(m))
+                .unwrap_or_else(|e| panic!("{e}"));
+        }
+        w.finish().unwrap_or_else(|e| panic!("{e}"));
+        let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        extract_zip(&buf.into_inner(), d.path()).unwrap_or_else(|e| panic!("{e}"));
+        let mode = |n: &str| trm_platform::files::mode(&fs::metadata(d.path().join(n)).unwrap_or_else(|e| panic!("{e}")));
+        assert!(mode("programm").is_none_or(|m| m & 0o111 == 0o111));
+        assert!(mode("text").is_none_or(|m| m & 0o111 == 0));
     }
 
     #[test]

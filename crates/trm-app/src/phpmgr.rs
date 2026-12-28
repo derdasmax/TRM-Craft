@@ -27,6 +27,11 @@ fn binary(home: &Path, os: Os) -> Option<PathBuf> {
     find(home, 5, &|n, dir| !dir && n == name)
 }
 
+/// PHP, wenn es schon da ist.
+pub fn present(dir: &Path, os: Os, r: &Release) -> Option<PathBuf> {
+    binary(&dir.join(&r.php), os)
+}
+
 /// Das PHP zu dieser PocketMine-Version, bei Bedarf geladen. Gibt den Pfad des Programms zurück.
 pub fn ensure(dir: &Path, os: Os, r: &Release, http: &dyn Http, p: Progress) -> Result<PathBuf, String> {
     let home = dir.join(&r.php);

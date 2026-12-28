@@ -35,10 +35,9 @@ fn allowed(url: &str) -> bool {
 }
 
 /// Bei https-Adressen sind auch Weiterleitungen nur auf https erlaubt.
-fn agent(url: &str) -> ureq::Agent {
+fn config(url: &str) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
     ureq::Agent::config_builder()
         .https_only(url.starts_with("https://"))
-        .timeout_global(Some(Duration::from_secs(900)))
         .timeout_connect(Some(Duration::from_secs(15)))
         // Zertifikate des Betriebssystems (Windows-Zertifikatspeicher, /etc/ssl): so funktionieren auch Firmen-Proxys und Virenscanner mit eigener Zertifizierungsstelle.
         .tls_config(
@@ -47,9 +46,20 @@ fn agent(url: &str) -> ureq::Agent {
                 .build(),
         )
         .user_agent("TRM-Craft/2.0")
-        .build()
-        .into()
 }
+
+/// Für kurze Antworten: Nach `limit` ist Schluss.
+fn agent(url: &str, limit: Duration) -> ureq::Agent {
+    config(url).timeout_global(Some(limit)).build().into()
+}
+
+/// Für große Dateien: Abgebrochen wird nur, wenn so lange gar nichts mehr ankommt. Eine langsame Leitung darf Stunden brauchen.
+fn download_agent(url: &str, stall: Duration) -> ureq::Agent {
+    let c = config(url).timeout_recv_response(Some(stall)).timeout_per_read(Some(stall));
+    c.build().into()
+}
+
+const SHORT: Duration = Duration::from_secs(60);
 
 fn part_of(dest: &Path) -> std::path::PathBuf {
     let mut n = dest.file_name().unwrap_or_default().to_os_string();
@@ -97,7 +107,7 @@ impl Http for UreqHttp {
         if !allowed(url) {
             return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
         }
-        let mut r = agent(url).get(url).call().map_err(|e| e.to_string())?;
+        let mut r = agent(url, SHORT).get(url).call().map_err(|e| e.to_string())?;
         r.body_mut()
             .with_config()
             .limit(32 * 1024 * 1024)
@@ -109,7 +119,7 @@ impl Http for UreqHttp {
         if !allowed(url) {
             return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
         }
-        send(&agent(url), method, url, headers, body, Duration::from_secs(60))
+        send(&agent(url, SHORT), method, url, headers, body, SHORT)
     }
 
     fn lan(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
@@ -125,38 +135,42 @@ impl Http for UreqHttp {
         if !allowed(url) {
             return Err(format!("Adresse nicht erlaubt (nur https): {url}"));
         }
-        let mut r = agent(url).get(url).call().map_err(|e| e.to_string())?;
-        let total = r.body().content_length();
-        // An den ganzen Namen anhängen: `a.jar` und `a.zip` dürfen sich keine Zwischendatei teilen.
-        let part = part_of(dest);
-        if let Some(p) = dest.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        fetch(&download_agent(url, SHORT), url, dest, progress)
+    }
+}
+
+fn fetch(agent: &ureq::Agent, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+    let mut r = agent.get(url).call().map_err(|e| e.to_string())?;
+    let total = r.body().content_length();
+    // An den ganzen Namen anhängen: `a.jar` und `a.zip` dürfen sich keine Zwischendatei teilen.
+    let part = part_of(dest);
+    if let Some(p) = dest.parent() {
+        fs::create_dir_all(p).map_err(|e| e.to_string())?;
+    }
+    let result = (|| -> Result<(), String> {
+        let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
+        let mut rd = r.body_mut().as_reader();
+        let (mut buf, mut done) = (vec![0u8; 64 * 1024], 0u64);
+        loop {
+            let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            done += n as u64;
+            progress(done, total);
         }
-        let result = (|| -> Result<(), String> {
-            let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
-            let mut rd = r.body_mut().as_reader();
-            let (mut buf, mut done) = (vec![0u8; 64 * 1024], 0u64);
-            loop {
-                let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
-                if n == 0 {
-                    break;
-                }
-                out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-                done += n as u64;
-                progress(done, total);
-            }
-            out.flush().map_err(|e| e.to_string())?;
-            if total.is_some_and(|t| t != done) {
-                return Err("Der Download wurde unvollständig beendet.".into());
-            }
-            Ok(())
-        })();
-        match result {
-            Ok(()) => fs::rename(&part, dest).map_err(|e| e.to_string()),
-            Err(e) => {
-                let _ = fs::remove_file(&part);
-                Err(e)
-            }
+        out.flush().map_err(|e| e.to_string())?;
+        if total.is_some_and(|t| t != done) {
+            return Err("Der Download wurde unvollständig beendet.".into());
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => fs::rename(&part, dest).map_err(|e| e.to_string()),
+        Err(e) => {
+            let _ = fs::remove_file(&part);
+            Err(e)
         }
     }
 }
@@ -263,17 +277,29 @@ pub mod testing {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
+    type Hook = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
+
     /// Attrappe: feste Antworten für Texte, feste Bytes für Downloads.
     #[derive(Default)]
     pub struct MockHttp {
+        /// Wird vor jeder Antwort mit der Adresse gerufen, z. B. um einen Download aufzuhalten.
+        pub hook: Option<Hook>,
         pub texts: BTreeMap<String, String>,
         pub files: BTreeMap<String, Vec<u8>>,
         /// Antworten der Reihe nach (vor `texts`): „METHODE Adresse“ → (Status, Text). Die letzte bleibt stehen.
         pub queue: Mutex<BTreeMap<String, Vec<(u16, String)>>>,
         pub log: std::sync::Arc<Mutex<Vec<String>>>,
     }
+    impl MockHttp {
+        fn call_hook(&self, url: &str) {
+            if let Some(h) = &self.hook {
+                h(url);
+            }
+        }
+    }
     impl Http for MockHttp {
         fn get_text(&self, url: &str) -> Result<String, String> {
+            self.call_hook(url);
             self.log
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -282,6 +308,7 @@ pub mod testing {
         }
         /// Antworten liegen in `texts` unter „METHODE Adresse“; der Inhalt der Anfrage steht im Protokoll.
         fn request(&self, method: &str, url: &str, _: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
+            self.call_hook(url);
             let key = format!("{method} {url}");
             self.log
                 .lock()
@@ -298,6 +325,7 @@ pub mod testing {
             self.request(method, url, headers, body)
         }
         fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
+            self.call_hook(url);
             self.log
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -390,6 +418,37 @@ mod tests {
         let dest = d.path().join("file.bin");
         assert!(UreqHttp.download(&url, &dest, &mut |_, _| {}).is_err());
         assert!(!dest.exists() && !part_of(&dest).exists());
+    }
+
+    /// Tröpfelt die Datei, dauert sie länger als das Limit und kommt trotzdem an. Steht die Leitung still, ist nach dem Limit Schluss.
+    #[test]
+    fn only_a_stalled_download_is_given_up() {
+        let serve = |stall: bool| {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = l.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                let _ = s.read(&mut [0u8; 2048]);
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n");
+                for i in 0..8 {
+                    std::thread::sleep(Duration::from_millis(if stall && i == 4 { 6000 } else { 250 }));
+                    let _ = s.write_all(b"x");
+                }
+            });
+            format!("http://127.0.0.1:{port}/f")
+        };
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("f");
+        let limit = Duration::from_millis(1000);
+        let url = serve(false);
+        fetch(&download_agent(&url, limit), &url, &dest, &mut |_, _| {}).unwrap();
+        assert_eq!(fs::read(&dest).unwrap().len(), 8);
+        let (url, t) = (serve(true), std::time::Instant::now());
+        assert!(fetch(&download_agent(&url, limit), &url, &dest, &mut |_, _| {}).is_err());
+        assert!(t.elapsed() < Duration::from_secs(4));
+        // Kurze Anfragen haben weiter ein festes Ende.
+        let url = serve(false);
+        assert!(fetch(&agent(&url, limit), &url, &dest, &mut |_, _| {}).is_err());
     }
 
     #[test]

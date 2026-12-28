@@ -1,158 +1,144 @@
-import { motion, AnimatePresence } from 'framer-motion'
-import { copyText } from '../lib/clipboard'
-import { Copy, FolderInput, Package, Plus, QrCode as QrIcon, Search, Server } from 'lucide-react'
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import type { JoinInfo } from '@trm/core'
-import { ImportDialog } from '../components/ImportDialog'
-import { ModpackDialog } from '../components/ModpackDialog'
-import { Button } from '../components/ui'
-import { Console } from '../components/Console'
+import clsx from 'clsx'
+import { FolderInput, GripVertical, Package, Plus, Server } from 'lucide-react'
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Button, Empty, Kpi, PageHead } from '../components/ui'
 import { Counter } from '../components/Counter'
+import { HintCard } from '../components/HintCard'
+import { JoinCard } from '../components/JoinCard'
 import { LiveMap } from '../components/LiveMap'
-import { QrCode } from '../components/QrCode'
-import { ServerCard } from '../components/ServerCard'
+import { ServerRow } from '../components/ServerRow'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
 import { useRenderCount } from '../lib/renderDebug'
+import { useServerIds } from '../lib/servers'
 import { useStore } from '../lib/store'
+import { tileOrder, useTiles } from '../lib/useTiles'
 
-const EASE = [0.23, 1, 0.32, 1] as const
-
-function Kpi({ label, children, tone, delay }: { label: string; children: React.ReactNode; tone?: 'accent'; delay: number }) {
-  return (
-    <div className="page-in bento p-4">
-      <div className="bento-title">{label}</div>
-      <div className={`mt-1.5 font-display text-[30px] font-semibold leading-none tabular-nums ${tone === 'accent' ? 'text-accent' : ''}`}>{children}</div>
-    </div>
-  )
+/** Alle Kacheln in der Standardreihenfolge mit ihrer Breite im 12-Spalten-Raster. */
+const TILES: Record<string, string> = {
+  'kpi.online': 'col-span-6 c-md:col-span-3',
+  'kpi.players': 'col-span-6 c-md:col-span-3',
+  'kpi.tps': 'col-span-6 c-md:col-span-3',
+  'kpi.backup': 'col-span-6 c-md:col-span-3',
+  map: 'col-span-12 c-md:col-span-7 c-lg:col-span-8 c-md:row-span-2',
+  join: 'col-span-12 c-sm:col-span-6 c-md:col-span-5 c-lg:col-span-4',
+  hint: 'col-span-12 c-sm:col-span-6 c-md:col-span-5 c-lg:col-span-4',
+  servers: 'col-span-12',
 }
+const IDS = Object.keys(TILES)
 
-function ago(ms: number, t: ReturnType<typeof useT>): string {
-  const h = Math.floor((Date.now() - ms) / 3_600_000)
-  if (h < 1) return t('dash.ago.min', { n: Math.max(1, Math.floor((Date.now() - ms) / 60_000)) })
-  if (h < 48) return t('dash.ago.h', { n: h })
-  return t('dash.ago.d', { n: Math.floor(h / 24) })
-}
-
-/** Beitritts-Adresse des fokussierten Servers mit Kopieren und QR-Code. */
-function JoinCard({ id }: { id: string }) {
-  const t = useT()
-  const notify = useStore((s) => s.notify)
-  const [join, setJoin] = useState<JoinInfo>({})
-  const [qr, setQr] = useState(false)
-  useEffect(() => { invoke('net.join', id).then(setJoin).catch(() => setJoin({})) }, [id])
-  const main = join.java?.address ?? (join.bedrock ? `${join.bedrock.address}:${join.bedrock.port}` : '')
-  return (
-    <div className="bento flex flex-col p-4">
-      <div className="bento-title">{t('dash.join')}</div>
-      {main ? <div className="mt-2 select-text break-all font-mono text-[19px] font-medium leading-snug">{main}</div> : <p className="mt-2 text-[13px] text-muted">{t('net.join.none')}</p>}
-      {join.bedrock && join.java && <p className="mt-2 text-[12px] text-muted">Bedrock: {t('dash.join.same')}, Port {join.bedrock.port}</p>}
-      <AnimatePresence initial={false}>{qr && main && <motion.div className="mt-3 overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}><QrCode text={main} /></motion.div>}</AnimatePresence>
-      <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
-        <Button variant="ghost" disabled={!main} onClick={() => { void copyText(main); notify(t('net.copied')) }}><Copy size={14} />{t('net.copy')}</Button>
-        <Button variant="ghost" disabled={!main} onClick={() => setQr((v) => !v)}><QrIcon size={14} />{t('dash.join.qr')}</Button>
-      </div>
-    </div>
-  )
+export function ago(ms: number, t: ReturnType<typeof useT>, now = Date.now()): string {
+  const min = Math.max(0, now - ms) / 60_000
+  if (min < 1) return t('dash.ago.now')
+  if (min < 60) return t('dash.ago.min', { n: Math.floor(min) })
+  if (min < 48 * 60) return t('dash.ago.h', { n: Math.floor(min / 60) })
+  return t('dash.ago.d', { n: Math.floor(min / 1440) })
 }
 
 /** Mittel der TPS laufender Server. Der Selektor liefert eine Zahl: Es rendert nur neu, wenn sich der Wert ändert. */
-function TpsKpi() {
+const TpsKpi = memo(function TpsKpi() {
   useRenderCount('Dashboard.Tps')
+  const t = useT()
   const tps = useStore((s) => {
     const list = Object.values(s.servers).filter((v) => v.status === 'running').map((v) => s.stats[v.id]?.at(-1)?.tps).filter((v): v is number => typeof v === 'number')
     return list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 10) / 10 : null
   })
-  return tps === null ? <>–</> : <Counter value={tps} decimals={1} />
+  return <Kpi label={t('dash.kpi.tps')} tone={tps === null ? undefined : tps >= 18 ? 'accent' : tps >= 14 ? 'warn' : 'danger'}>{tps === null ? '–' : <Counter value={tps} decimals={1} />}</Kpi>
+})
+
+const OnlineKpi = memo(function OnlineKpi() {
+  const t = useT()
+  const up = useStore((s) => Object.values(s.servers).filter((v) => v.status === 'running').length)
+  const all = useStore((s) => Object.keys(s.servers).length)
+  return <Kpi label={t('dash.kpi.online')}><Counter value={up} /> <span className="text-[18px] font-semibold text-muted">{t('dash.of', { n: all })}</span></Kpi>
+})
+const PlayersKpi = memo(function PlayersKpi() {
+  const t = useT()
+  const n = useStore((s) => Object.values(s.servers).reduce((a, v) => a + v.players.length, 0))
+  return <Kpi label={t('dash.kpi.players')}><Counter value={n} /></Kpi>
+})
+const BackupKpi = memo(function BackupKpi() {
+  const t = useT()
+  const ids = useServerIds()
+  const visible = useStore((s) => s.visible)
+  const [last, setLast] = useState<number | null>(null)
+  useEffect(() => {
+    if (!visible) return
+    let off = false
+    void Promise.all(ids.map((id) => invoke('backups.list', id).catch(() => []))).then((all) => { if (!off) setLast(all.flat().reduce((m, b) => Math.max(m, b.created), 0) || null) })
+    return () => { off = true }
+  }, [ids, visible])
+  // „vor 3 min“ soll auch stimmen, wenn die Seite lange offen steht.
+  const [, tick] = useState(0)
+  useEffect(() => { if (!last || !visible) return; const i = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(i) }, [last, visible])
+  return <Kpi label={t('dash.kpi.backup')}>{last ? ago(last, t) : <span className="text-muted">{t('dash.kpi.nobackup')}</span>}</Kpi>
+})
+
+/** Der Server, um den es auf dem Dashboard geht: der gewählte, sonst der erste laufende, sonst der erste. */
+function useFocus(): string | null {
+  return useStore((s) => {
+    const list = Object.values(s.servers).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const up = list.filter((x) => x.status === 'running')
+    const sel = s.selected ? s.servers[s.selected] : undefined
+    return (sel && (sel.status === 'running' || !up.length) ? sel : up.sort((a, b) => b.players.length - a.players.length)[0] ?? list[0])?.id ?? null
+  })
+}
+
+const MapTile = memo(function MapTile() {
+  const id = useFocus()
+  const s = useStore((x) => (id ? x.servers[id] : undefined))
+  return s ? <div className="h-full" data-dashboard-map><LiveMap key={s.id} server={s} fill /></div> : null
+})
+const JoinTile = memo(function JoinTile() { const id = useFocus(); return id ? <JoinCard id={id} /> : null })
+const ServersTile = memo(function ServersTile() {
+  const t = useT()
+  const ids = useServerIds()
+  return <div className="card px-2.5 pb-2.5 pt-4"><h2 className="t-label px-3 pb-1.5">{t('dash.title')}</h2><ul>{ids.map((id) => <ServerRow key={id} id={id} />)}</ul></div>
+})
+
+const CONTENT: Record<string, ReactNode> = { 'kpi.online': <OnlineKpi />, 'kpi.players': <PlayersKpi />, 'kpi.tps': <TpsKpi />, 'kpi.backup': <BackupKpi />, map: <MapTile />, join: <JoinTile />, hint: <HintCard />, servers: <ServersTile /> }
+
+function Tiles() {
+  const t = useT()
+  const saved = useStore((s) => s.settings.ui.tiles)
+  const update = useStore((s) => s.update)
+  const save = useCallback((tiles: string[]) => { void update({ ui: { tiles } }) }, [update])
+  const { host, order, dragging, onPointerDown, onKeyDown } = useTiles(tileOrder(saved, IDS), save)
+  return (
+    <div ref={host} className="relative grid grid-flow-row-dense grid-cols-12 gap-3.5 c-md:gap-4" data-tiles data-bento>
+      {order.map((id) => (
+        <div key={id} data-tile={id} onPointerDown={onPointerDown(id)} className={clsx('group/tile relative min-w-0', TILES[id], dragging === id ? 'z-30 cursor-grabbing rounded-card shadow-[var(--pop-shadow)]' : 'touch-pan-y')}>
+          {CONTENT[id]}
+          <button data-tile-grip aria-label={t('dash.move', { n: t(`tile.${id}` as 'tile.map') })} title={t('dash.move.hint')} onKeyDown={onKeyDown(id)} className="no-drag absolute -left-1 top-1/2 z-20 grid h-8 w-4 -translate-y-1/2 cursor-grab place-items-center rounded-full bg-raised text-dim opacity-0 shadow-md focus-visible:opacity-100 group-hover/tile:opacity-100"><GripVertical size={12} strokeWidth={2} /></button>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export function Dashboard() {
   useRenderCount('Dashboard')
   const t = useT()
-  const servers = Object.values(useStore((s) => s.servers)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const info = useStore((s) => s.info)
+  const ids = useServerIds()
+  const user = useStore((s) => s.info?.userName)
+  const lang = useStore((s) => s.settings.language)
   const setWizard = useStore((s) => s.setWizard)
-  const setPalette = useStore((s) => s.setPalette)
-  const packOpen = useStore((s) => s.packOpen)
-  const [importOpen, setImportOpen] = useState(false)
-  const setPackOpen = useStore((s) => s.setPack)
-  const [focus, setFocus] = useState<string | null>(null)
-  const onFocus = useCallback((id: string) => setFocus(id), [])
-  const [lastBackup, setLastBackup] = useState<number | null>(null)
-
-  const online = servers.filter((s) => s.status === 'running')
-  const players = servers.reduce((n, s) => n + s.players.length, 0)
-  const focused = servers.find((s) => s.id === focus) ?? online[0] ?? servers[0]
-  const ids = servers.map((s) => s.id).join(',')
-
-  useEffect(() => {
-    let off = false
-    void Promise.all(servers.map((s) => invoke('backups.list', s.id).catch(() => []))).then((all) => {
-      if (!off) setLastBackup(all.flat().reduce((m, b) => Math.max(m, b.created), 0) || null)
-    })
-    return () => { off = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids])
-
-  const hour = new Date().getHours()
-  const greeting = hour < 11 ? t('dash.hi.morning') : hour < 18 ? t('dash.hi.day') : t('dash.hi.evening')
-  const name = info?.userName ? info.userName.charAt(0).toUpperCase() + info.userName.slice(1) : ''
-  const stopped = useMemo(() => servers.length === 0, [servers.length])
-
+  const setPack = useStore((s) => s.setPack)
+  const setImport = useStore((s) => s.setImport)
+  const now = new Date()
+  const hour = now.getHours()
+  const greeting = t(hour < 5 ? 'dash.hi.evening' : hour < 11 ? 'dash.hi.morning' : hour < 18 ? 'dash.hi.day' : 'dash.hi.evening')
+  const name = user ? user.charAt(0).toUpperCase() + user.slice(1) : ''
   return (
-    <div className="mx-auto max-w-6xl p-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[13px] text-muted">{greeting}{name ? `, ${name}` : ''}</p>
-          <h1 className="mt-0.5 font-display text-[30px] font-semibold tracking-tight">{t('dash.title')}</h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={() => setPalette(true)}><Search size={14} strokeWidth={1.75} /><kbd className="rounded bg-line/10 px-1.5 py-0.5 font-mono text-[10.5px] text-muted">Strg K</kbd>{t('dash.search')}</Button>
-          <Button variant="ghost" onClick={() => setImportOpen(true)}><FolderInput size={15} strokeWidth={1.75} />{t('im.open')}</Button>
-          <Button variant="ghost" onClick={() => setPackOpen(true)}><Package size={15} strokeWidth={1.75} />{t('pack.open')}</Button>
-          {!stopped && <Button onClick={() => setWizard(true)}><Plus size={15} strokeWidth={2} />{t('srv.new')}</Button>}
-        </div>
-      </div>
-
-      <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi label={t('dash.kpi.online')} delay={0}><Counter value={online.length} /> <span className="text-[18px] text-muted">/ {servers.length}</span></Kpi>
-        <Kpi label={t('dash.kpi.players')} delay={0.04}><Counter value={players} /></Kpi>
-        <Kpi label="Ø TPS" tone="accent" delay={0.08}><TpsKpi /></Kpi>
-        <Kpi label={t('dash.kpi.backup')} delay={0.12}><span className="text-[26px]">{lastBackup ? ago(lastBackup, t) : t('dash.kpi.nobackup')}</span></Kpi>
-      </div>
-
-      {stopped ? (
-        <div className="page-in pixel-grid hairline grid place-items-center rounded-card px-6 py-16 text-center">
-          <div className="max-w-sm">
-            <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-ctl bg-accent/10 text-accent"><Server size={22} strokeWidth={1.5} /></div>
-            <h2 className="font-display text-[17px] font-semibold">{t('dash.empty.title')}</h2>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted">{t('dash.empty.body')}</p>
-            <Button className="mt-5" onClick={() => setWizard(true)}><Plus size={15} strokeWidth={2} />{t('srv.new')}</Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {servers.map((s, i) => <ServerCard key={s.id} s={s} index={i} focused={focused?.id === s.id && servers.length > 1} onFocus={onFocus} />)}
-          </div>
-          {focused && (
-            <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]" data-bento>
-              <div className="bento flex h-[300px] min-w-0 flex-col overflow-hidden !bg-[#07090B]">
-                <div className="flex items-center justify-between border-b border-line/[0.06] px-4 py-2.5 text-[13px]"><span className="font-medium">{t('dash.console')} · {focused.name}</span><span className="text-[12px] text-muted">{focused.status === 'running' ? 'Live' : t('srv.status.stopped')}</span></div>
-                <div className="min-h-0 flex-1"><Console server={focused} /></div>
-              </div>
-              <JoinCard id={focused.id} />
-            </div>
-          )}
-          {focused && focused.edition === 'java' && focused.status === 'running' && (
-            <div className="mt-4" data-dashboard-map><LiveMap server={focused} /></div>
-          )}
-        </>
+    <div className="page-pad mx-auto max-w-[1320px]">
+      <p className="mb-1 text-[13px] font-medium text-muted">{now.toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      <PageHead title={`${greeting}${name ? `, ${name}` : ''}`}>
+        <Button variant="ghost" onClick={() => setImport(true)}><FolderInput size={15} strokeWidth={1.9} />{t('im.open')}</Button>
+        <Button variant="ghost" onClick={() => setPack(true)}><Package size={15} strokeWidth={1.9} />{t('pack.open')}</Button>
+      </PageHead>
+      {ids.length ? <Tiles /> : (
+        <Empty icon={Server} title={t('dash.empty.title')} action={<Button size="lg" onClick={() => setWizard(true)}><Plus size={16} strokeWidth={2.2} />{t('srv.new')}</Button>}>{t('dash.empty.body')}</Empty>
       )}
-      <Suspense fallback={null}>
-        {packOpen && <ModpackDialog onClose={() => setPackOpen(false)} />}
-        {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
-      </Suspense>
     </div>
   )
 }

@@ -11,6 +11,7 @@ pub mod files;
 pub mod firewall;
 mod lock;
 mod mounts;
+pub mod power;
 mod proc;
 mod secret;
 pub mod services;
@@ -19,7 +20,7 @@ pub use dirs::{AppDirs, DirsInput};
 pub use distro::{parse_os_release, Distro, DistroKind};
 pub use lock::{DataLock, LockError, LockInfo};
 pub use mounts::noexec;
-pub use proc::{background, kill_process_tree, output_within, quiet_command, set_nice, user_ids, Class};
+pub use proc::{background, kill_process_tree, output_within, quiet_command, set_nice, terminate, user_ids, Class};
 pub use secret::{dpapi, dpapi_protect};
 
 use serde::{Deserialize, Serialize};

@@ -181,6 +181,7 @@ fn appear(w: &WebviewWindow, v: View) {
         o.shown = Some(Instant::now());
     });
     let _ = w.show();
+    crate::look(w.app_handle());
     let _ = w.set_focus();
     let _ = w.emit("trm:event", json!({ "name": "popup.shown", "payload": { "view": v.label() } }));
 }
@@ -209,6 +210,7 @@ pub fn hide(app: &AppHandle, v: View) {
     if let Some(w) = app.get_webview_window(v.label()).filter(|w| w.is_visible().unwrap_or(false)) {
         st(|s| s.views[v as usize].hidden = Some(Instant::now()));
         let _ = w.hide();
+        crate::look(app);
     }
 }
 

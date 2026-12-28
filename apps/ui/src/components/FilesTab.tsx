@@ -1,10 +1,10 @@
 import { ChevronRight, FileText, Folder, FolderPlus, Trash2, Upload, Pencil, PackageOpen, X } from 'lucide-react'
-import { askText } from '../lib/ask'
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { askConfirm, askText } from '../lib/ask'
+import { Suspense, useState } from 'react'
 import { LazyHost, lazyRetry } from '../lib/lazy'
 import clsx from 'clsx'
 import type { FileEntry, ServerView } from '@trm/core'
-import { Button } from './ui'
+import { Button, IconButton } from './ui'
 import { act } from '../lib/act'
 import { invoke, pathForFile } from '../lib/bridge'
 import { useT } from '../lib/i18n'
@@ -12,9 +12,9 @@ import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
 import { SftpServerCard } from './SftpSection'
+import { fileSize } from '../lib/format'
 
 const CodeEditor = lazyRetry(() => import('./CodeEditor'))
-const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`)
 
 export function FilesTab({ server }: { server: ServerView }) {
   const t = useT()
@@ -49,12 +49,12 @@ export function FilesTab({ server }: { server: ServerView }) {
   if (open) {
     const dirty = open.text !== open.saved
     return (
-      <div className="flex h-full min-h-[420px] flex-col gap-3">
+      <div className="flex h-[calc(var(--vh,100vh)-270px)] min-h-[420px] flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 truncate font-mono text-[13px]">{open.file}{dirty && <span className="ml-2 text-warn">● {t('fi.unsaved')}</span>}</div>
           <div className="flex gap-2">
             <Button disabled={!dirty} onClick={save}>{t('fi.save')}</Button>
-            <Button variant="ghost" onClick={() => { if (!dirty || window.confirm(t('fi.unsaved') + '. ' + t('fi.close') + '?')) setOpen(null) }}><X size={14} />{t('fi.close')}</Button>
+            <Button variant="ghost" onClick={async () => { if (!dirty || (await askConfirm(t('fi.discard'), { confirm: t('fi.discard.go'), danger: true }))) setOpen(null) }}><X size={14} />{t('fi.close')}</Button>
           </div>
         </div>
         <div className="min-h-0 flex-1">
@@ -81,22 +81,22 @@ export function FilesTab({ server }: { server: ServerView }) {
         </nav>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={async () => { const n = await askText(t('fi.folderName'), '', { confirm: 'Anlegen' }); if (n) { await act(() => invoke('files.mkdir', { id: server.id, path: join(n) })); void load() } }}><FolderPlus size={14} />{t('fi.newFolder')}</Button>
-          <Button variant="ghost" onClick={async () => { const p = await invoke('dialog.open', {}); if (p) void upload([p]) }}><Upload size={14} />{t('fi.upload')}</Button>
+          <Button variant="ghost" onClick={async () => { const p = await act(() => invoke('dialog.open', {})); if (p) void upload([p]) }}><Upload size={14} />{t('fi.upload')}</Button>
         </div>
       </div>
-      {q.status !== 'ready' ? <LoadState q={q} /> : entries.length === 0 ? <div className="pixel-grid hairline rounded-card px-6 py-10 text-center text-[13px] text-muted">{t('fi.empty')}</div> : (
-        <ul className="divide-y divide-line/[0.08]">
+      {q.status !== 'ready' ? <LoadState q={q} /> : entries.length === 0 ? <div className="empty px-6 py-10 text-center text-[13px] text-muted">{t('fi.empty')}</div> : (
+        <ul className="card px-2 py-2">
           {entries.map((e) => (
-            <li key={e.name} className="group flex items-center gap-3 py-2">
-              <button onClick={() => (e.dir ? setPath(join(e.name)) : openFile(e.name))} className="no-drag flex min-w-0 flex-1 items-center gap-3 text-left">
+            <li key={e.name} className="group flex items-center gap-3 rounded-[13px] px-3 py-1.5 hover:bg-line/[0.04]">
+              <button onClick={() => (e.dir ? setPath(join(e.name)) : openFile(e.name))} className="no-drag flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
                 {e.dir ? <Folder size={17} strokeWidth={1.5} className="shrink-0 text-accent" /> : <FileText size={17} strokeWidth={1.5} className="shrink-0 text-muted" />}
                 <span className="truncate text-[13.5px]">{e.name}</span>
               </button>
-              <span className="w-20 text-right font-mono text-[12px] tabular-nums text-muted">{e.dir ? '' : size(e.size)}</span>
+              <span className="w-20 text-right font-mono text-[12px] tabular-nums text-muted">{e.dir ? '' : fileSize(e.size)}</span>
               <div className="flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                {!e.dir && /\.zip$/i.test(e.name) && <button aria-label={t('fi.unzip')} title={t('fi.unzip')} onClick={async () => { await act(() => invoke('files.unzip', { id: server.id, path: join(e.name) })); void load() }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-raised hover:text-fg"><PackageOpen size={14} /></button>}
-                <button aria-label={t('fi.rename')} title={t('fi.rename')} onClick={async () => { const n = await askText(t('fi.rename.to'), e.name, { confirm: 'Umbenennen' }); if (n && n !== e.name) { await act(() => invoke('files.rename', { id: server.id, from: join(e.name), to: join(n) })); void load() } }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-raised hover:text-fg"><Pencil size={14} /></button>
-                <button aria-label={t('fi.delete')} title={t('fi.delete')} onClick={async () => { if (window.confirm(t('fi.delete.confirm', { n: e.name }))) { await act(() => invoke('files.delete', { id: server.id, path: join(e.name) })); void load() } }} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:bg-danger/10 hover:text-danger"><Trash2 size={14} /></button>
+                {!e.dir && /\.zip$/i.test(e.name) && <IconButton label={t('fi.unzip')} icon={PackageOpen} size={30} onClick={async () => { await act(() => invoke('files.unzip', { id: server.id, path: join(e.name) })); void load() }} />}
+                <IconButton label={t('fi.rename')} icon={Pencil} size={30} onClick={async () => { const n = await askText(t('fi.rename.to'), e.name, { confirm: 'Umbenennen' }); if (n && n !== e.name) { await act(() => invoke('files.rename', { id: server.id, from: join(e.name), to: join(n) })); void load() } }} />
+                <IconButton label={t('fi.delete')} icon={Trash2} size={30} tone="danger" onClick={async () => { if (await askConfirm(t('fi.delete.confirm', { n: e.name }), { confirm: t('fi.delete'), danger: true })) { await act(() => invoke('files.delete', { id: server.id, path: join(e.name) })); void load() } }} />
               </div>
             </li>
           ))}

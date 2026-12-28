@@ -61,6 +61,25 @@ pub trait Host: Send + Sync {
     fn servers(&self) -> Vec<ServerDir>;
     fn changed(&self, c: Change);
     fn connections(&self);
+    /// Darf sich diese Gegenstelle verbinden? Gemeint ist die echte TCP-Adresse, nicht die aus dem PROXY-Kopf.
+    fn allowed(&self, _peer: IpAddr) -> bool {
+        true
+    }
+}
+
+/// Liegt die Adresse auf diesem PC oder im Heimnetz (mit `tailscale` auch im Tailscale-Netz)?
+pub fn is_near(ip: IpAddr, tailscale: bool) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(a) => {
+            let [x, y, ..] = a.octets();
+            a.is_loopback() || a.is_private() || a.is_link_local() || (tailscale && x == 100 && (64..128).contains(&y))
+        }
+        IpAddr::V6(a) => {
+            // `fd7a:115c:a1e0::/48` gehört Tailscale und liegt mitten in den privaten Adressen (ULA).
+            let tail = a.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0];
+            a.is_loopback() || a.is_unicast_link_local() || (a.is_unique_local() && (tailscale || !tail))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -73,6 +92,8 @@ pub struct Connection {
 
 struct Conn {
     ip: IpAddr,
+    /// Echte TCP-Gegenstelle; `ip` kann aus dem PROXY-Kopf stammen.
+    peer: IpAddr,
     /// Erst nach der Anmeldung gesetzt.
     info: Option<Connection>,
     end: Arc<Notify>,
@@ -123,7 +144,7 @@ impl Shared {
         });
     }
 
-    fn enter(self: &Arc<Self>, ip: IpAddr) -> Option<(Slot, Arc<Notify>)> {
+    fn enter(self: &Arc<Self>, ip: IpAddr, peer: IpAddr) -> Option<(Slot, Arc<Notify>)> {
         let mut id = [0u8; 6];
         getrandom::fill(&mut id).ok()?;
         let id = hex::encode(id);
@@ -134,6 +155,7 @@ impl Shared {
         let end = Arc::new(Notify::new());
         let c = Conn {
             ip,
+            peer,
             info: None,
             end: end.clone(),
         };
@@ -155,6 +177,11 @@ impl Shared {
 
     pub fn disconnect(&self, id: &str) -> bool {
         self.end(|i, _| i == id)
+    }
+
+    /// Die Zugangsart wurde geändert: trennt, wer jetzt nicht mehr hereindarf.
+    pub fn recheck(&self) {
+        self.end(|_, c| !self.host.allowed(c.peer));
     }
 
     pub fn disconnect_user(&self, user: &str) {
@@ -240,7 +267,11 @@ fn methods() -> MethodSet {
     MethodSet::from([MethodKind::PublicKey, MethodKind::Password].as_slice())
 }
 
-async fn accept(s: Arc<Shared>, cfg: Arc<Config>, mut tcp: TcpStream, mut ip: IpAddr) {
+async fn accept(s: Arc<Shared>, cfg: Arc<Config>, mut tcp: TcpStream, peer: IpAddr) {
+    if !s.host.allowed(peer) {
+        return;
+    }
+    let mut ip = peer;
     let mut seen = vec![];
     // Nur Programme auf diesem PC dürfen eine andere Absender-Adresse melden.
     if proxy::is_loopback(ip) {
@@ -252,7 +283,7 @@ async fn accept(s: Arc<Shared>, cfg: Arc<Config>, mut tcp: TcpStream, mut ip: Ip
     }
     let _ = tcp.set_nodelay(true);
     let (r, w) = tcp.into_split();
-    serve(s, cfg, tokio::io::join(io::Cursor::new(seen).chain(r), w), ip).await;
+    serve(s, cfg, tokio::io::join(io::Cursor::new(seen).chain(r), w), ip, peer).await;
 }
 
 /// Liefert die gemeldete Adresse und die Länge des Kopfes. Alles Gelesene bleibt in `b`.
@@ -270,11 +301,11 @@ async fn read_header(tcp: &mut TcpStream, b: &mut Vec<u8>) -> (Option<IpAddr>, u
     }
 }
 
-async fn serve<S>(s: Arc<Shared>, cfg: Arc<Config>, stream: S, ip: IpAddr)
+async fn serve<S>(s: Arc<Shared>, cfg: Arc<Config>, stream: S, ip: IpAddr, peer: IpAddr)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Some((slot, end)) = s.enter(ip) else { return };
+    let Some((slot, end)) = s.enter(ip, peer) else { return };
     let authed = Arc::new(AtomicBool::new(false));
     let client = Client {
         s: s.clone(),
@@ -458,5 +489,44 @@ impl Handler for Client {
         s: &mut Session,
     ) -> Result<(), russh::Error> {
         s.channel_failure(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_home_network_and_tailscale_are_near() {
+        let near = |s: &str| {
+            let ip = s.parse().unwrap_or(IpAddr::V4(Ipv4Addr::BROADCAST));
+            (is_near(ip, false), is_near(ip, true))
+        };
+        for home in [
+            "127.0.0.1",
+            "192.168.1.5",
+            "10.1.2.3",
+            "172.31.0.1",
+            "169.254.3.4",
+            "::1",
+            "fe80::1",
+            "fd00::5",
+            "::ffff:192.168.1.5",
+        ] {
+            assert_eq!(near(home), (true, true), "{home}");
+        }
+        for tail in ["100.64.0.1", "100.127.255.254", "::ffff:100.101.102.103", "fd7a:115c:a1e0::1"] {
+            assert_eq!(near(tail), (false, true), "{tail}");
+        }
+        for far in [
+            "203.0.113.7",
+            "100.63.0.1",
+            "100.128.0.1",
+            "172.32.0.1",
+            "2001:db8::1",
+            "::ffff:8.8.8.8",
+        ] {
+            assert_eq!(near(far), (false, false), "{far}");
+        }
     }
 }

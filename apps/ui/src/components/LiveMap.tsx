@@ -1,51 +1,58 @@
-import { useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
+import { memo, useMemo, useState } from 'react'
 import type { ServerView } from '@trm/core'
 import { invoke } from '../lib/bridge'
-import { useT } from '../lib/i18n'
+import { useT, type Key } from '../lib/i18n'
+import { mapView, type Pos } from '../lib/mapView'
+import { usePoll } from '../lib/poll'
+import { Head } from './Head'
+import { Segmented } from './ui'
 
-type Pos = { name: string; x: number; y: number; z: number; dim: string }
-const COLORS = ['#34d399', '#60a5fa', '#f472b6', '#fbbf24', '#a78bfa', '#fb923c', '#2dd4bf', '#f87171']
+type Dim = 'overworld' | 'the_nether' | 'the_end'
+const DIMS: Dim[] = ['overworld', 'the_nether', 'the_end']
 
-/** Live-Karte: zeigt, wo die Spieler gerade stehen (Draufsicht, X/Z). Ohne Gelände – für das Gelände gibt es Dynmap im Tab „Welten“. */
-export function LiveMap({ server, compact = false }: { server: ServerView; compact?: boolean }) {
-  const t = useT()
-  const SIZE = compact ? 170 : 320
-  const [pos, setPos] = useState<Pos[]>([])
-  const [dim, setDim] = useState('overworld')
-  const live = server.status === 'running' && server.edition === 'java'
-  useEffect(() => {
-    if (!live) { setPos([]); return }
-    let stop = false
-    const tick = () => invoke('players.positions', server.id).then((p) => { if (!stop) setPos(p) }).catch(() => {})
-    void tick(); const i = setInterval(tick, 3000)
-    return () => { stop = true; clearInterval(i) }
-  }, [live, server.id])
-
-  const dims = useMemo(() => [...new Set(pos.map((p) => p.dim))], [pos])
-  const cur = dims.includes(dim) ? dim : (dims[0] ?? 'overworld')
-  const shown = pos.filter((p) => p.dim === cur)
-  const extent = Math.max(32, ...shown.flatMap((p) => [Math.abs(p.x), Math.abs(p.z)])) * 1.25
-  const px = (v: number) => SIZE / 2 + (v / extent) * (SIZE / 2)
+/** Ein Spieler auf der Karte. Er gleitet per CSS zum neuen Ort, React schreibt nur zwei Zahlen. */
+const Marker = memo(function Marker({ name, x, y, title }: { name: string; x: number; y: number; title: string }) {
   return (
-    <section className="glass rounded-card p-5" data-livemap={shown.length}>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-[14px] font-medium">{t('map.title')}</h3>
-        {dims.length > 1 && <div className="flex gap-1">{dims.map((d) => <button key={d} onClick={() => setDim(d)} className={`no-drag rounded-ctl px-2 py-1 text-[12px] ${d === cur ? 'bg-accent/15 text-accent' : 'text-muted hover:text-fg'}`}>{d}</button>)}</div>}
+    <div className="absolute left-1/2 top-1/2 transition-transform duration-[1200ms] ease-spring" style={{ transform: `translate(${(x * 50).toFixed(2)}cqmin, ${(y * 50).toFixed(2)}cqmin)` }} data-player={name} title={title}>
+      <div className="flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1">
+        <span className="rounded-[9px] shadow-[0_0_0_2px_rgb(255_255_255/0.9),0_4px_12px_rgb(0_0_0/0.4)]"><Head name={name} size={28} /></span>
+        <span className="max-w-[110px] truncate rounded-full bg-black/55 px-2 py-px text-[11px] font-semibold text-white">{name}</span>
       </div>
-      {!live ? <p className="text-[12.5px] text-muted">{server.edition === 'java' ? t('map.offline') : t('map.bedrock')}</p> : (
-        <div className={compact ? 'flex gap-3' : 'flex flex-wrap gap-5'}>
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE} role="img" aria-label={t('map.title')} className="shrink-0 rounded-ctl bg-raised/60">
-            {[0.25, 0.5, 0.75].map((f) => <g key={f} stroke="currentColor" className="text-line/10"><line x1={SIZE * f} y1={0} x2={SIZE * f} y2={SIZE} /><line y1={SIZE * f} x1={0} y2={SIZE * f} x2={SIZE} /></g>)}
-            <circle cx={SIZE / 2} cy={SIZE / 2} r={3} className="fill-muted" />
-            {shown.map((p, i) => <g key={p.name}><circle cx={px(p.x)} cy={px(p.z)} r={7} fill={COLORS[i % COLORS.length]} stroke="#0008" /><text x={px(p.x)} y={px(p.z) - 11} textAnchor="middle" fontSize="11" className="fill-fg">{p.name}</text></g>)}
-          </svg>
-          <ul className={compact ? 'min-w-0 flex-1 space-y-1 text-[11.5px]' : 'min-w-[180px] flex-1 space-y-1.5 text-[12.5px]'}>
-            {shown.length === 0 && <li className="text-muted">{t('map.empty')}</li>}
-            {shown.map((p, i) => <li key={p.name} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS[i % COLORS.length] }} /><span className="font-medium">{p.name}</span>{!compact && <span className="font-mono text-muted">{Math.round(p.x)} / {Math.round(p.y)} / {Math.round(p.z)}</span>}</li>)}
-          </ul>
-        </div>
-      )}
-      {!compact && <p className="mt-3 text-[11.5px] text-muted">{t('map.note')}</p>}
+    </div>
+  )
+})
+
+const GROUND: Record<Dim, string> = {
+  overworld: 'radial-gradient(70% 90% at 28% 30%, rgb(46 92 66 / 0.55), transparent 70%), radial-gradient(60% 80% at 78% 72%, rgb(30 74 82 / 0.5), transparent 70%), linear-gradient(160deg, #16261E, #0F1A18)',
+  the_nether: 'radial-gradient(70% 90% at 30% 30%, rgb(120 44 34 / 0.55), transparent 70%), radial-gradient(60% 80% at 78% 72%, rgb(96 52 18 / 0.45), transparent 70%), linear-gradient(160deg, #2A1311, #190D0C)',
+  the_end: 'radial-gradient(70% 90% at 30% 30%, rgb(88 76 128 / 0.5), transparent 70%), radial-gradient(60% 80% at 78% 72%, rgb(126 122 84 / 0.3), transparent 70%), linear-gradient(160deg, #1C1828, #110F1A)',
+}
+
+/** Live-Karte: wo die Spieler gerade stehen (Draufsicht, X/Z). Fragt nur ab, solange jemand hinsieht. `fill` füllt die Kachel. */
+export function LiveMap({ server, fill = false }: { server: ServerView; fill?: boolean }) {
+  const t = useT()
+  const [pos, setPos] = useState<Pos[]>([])
+  const [dim, setDim] = useState<Dim>('overworld')
+  const live = server.status === 'running' && server.edition === 'java'
+  usePoll(async () => setPos(await invoke('players.positions', server.id)), 3000, live, server.id)
+  const here = useMemo(() => (live ? pos : []).filter((p) => (DIMS.includes(p.dim as Dim) ? p.dim : 'overworld') === dim), [pos, dim, live])
+  const view = useMemo(() => mapView(here), [here])
+  const count = (d: Dim) => (live ? pos.filter((p) => p.dim === d).length : 0)
+  const note = server.edition !== 'java' ? t('map.bedrock') : !live ? t('map.offline') : here.length === 0 ? t('map.empty') : null
+  return (
+    <section className={clsx('relative overflow-hidden rounded-card border border-[var(--edge)] text-fg', fill ? 'h-full min-h-[300px]' : 'h-[340px]')} style={{ background: GROUND[dim] }} data-theme="dark" data-livemap={here.length}>
+      <div aria-hidden className="absolute inset-0 opacity-70 [background-image:linear-gradient(rgb(255_255_255/0.05)_1px,transparent_1px),linear-gradient(90deg,rgb(255_255_255/0.05)_1px,transparent_1px)] [background-position:center] [background-size:44px_44px]" />
+      <div className="absolute inset-0" style={{ containerType: 'size' }} role="img" aria-label={`${t('map.title')}: ${here.map((p) => p.name).join(', ') || t('map.empty')}`}>
+        {live && view.origin && <div aria-hidden className="absolute left-1/2 top-1/2" style={{ transform: `translate(${view.origin.x * 50}cqmin, ${view.origin.y * 50}cqmin)` }}><span className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/40" /></div>}
+        {view.players.map((p) => <Marker key={p.name} name={p.name} x={p.sx} y={p.sy} title={`${p.name}: ${Math.round(p.x)} / ${Math.round(p.y)} / ${Math.round(p.z)}`} />)}
+      </div>
+      {note && <div className="absolute inset-0 grid place-items-center px-10 text-center text-[13px] text-white/75"><p className="max-w-xs text-balance">{note}</p></div>}
+      <div className="absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2" data-theme="dark">
+        <span className="flex h-9 min-w-0 items-center gap-2 rounded-full bg-black/45 px-3.5 text-[12.5px] font-semibold text-white"><span className={clsx('h-2 w-2 shrink-0 rounded-full', live ? 'live-dot bg-[#3DDC84]' : 'bg-white/40')} aria-hidden /><span className="truncate">{t('map.title')} · {server.name}</span></span>
+        <Segmented id={`dim-${server.id}`} label={t('map.dim')} value={dim} onChange={setDim} className="!bg-black/45" options={DIMS.map((d) => ({ value: d, label: t(`map.${d}` as Key), count: count(d) }))} />
+      </div>
+      {live && here.length > 0 && <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-3 py-1 font-mono text-[11px] text-white/80" title={t('map.note')}>{t('map.scale', { n: view.extent * 2 })}</span>}
     </section>
   )
 }

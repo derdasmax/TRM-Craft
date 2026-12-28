@@ -1,10 +1,16 @@
-import { useIsPresent, type MotionStyle } from 'framer-motion'
+import { useEffect, useState } from 'react'
 
 /**
- * Für Vollbild-Overlays unter `AnimatePresence`: Solange sie ausgeblendet werden (oder falls die Ausblendung hängen bleibt),
- * nehmen sie keine Klicks mehr an. So kann ein unsichtbares Overlay nie die Oberfläche blockieren.
+ * Hält etwas beim Schließen noch kurz sichtbar, damit es ausblenden kann. Bewusst mit fester Zeit statt auf ein Animationsende
+ * zu warten: Kommt das nie an, bliebe sonst eine unsichtbare Fläche liegen, die alle Klicks schluckt.
  */
-export function usePresenceGuard(): MotionStyle {
-  const present = useIsPresent()
-  return present ? {} : { pointerEvents: 'none' }
+export function usePresence(open: boolean, ms = 130): { mounted: boolean; closing: boolean } {
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  useEffect(() => {
+    if (open || !mounted) return
+    const t = setTimeout(() => setMounted(false), ms)
+    return () => clearTimeout(t)
+  }, [open, mounted, ms])
+  return { mounted: open || mounted, closing: !open && mounted }
 }

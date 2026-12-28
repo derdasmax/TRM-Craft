@@ -1,6 +1,7 @@
 //! Kurze Absturz-Erklärung für die Server-Karte (gleiche Regeln und Texte wie in der Electron-Version).
 //! Die ausführliche Fehlererkennung mit Lösungen steckt in `trm-errors`.
 
+use crate::logparse::{is_chat, parse_log_line, LogEvent};
 use regex::Regex;
 use serde::Serialize;
 use std::sync::OnceLock;
@@ -69,8 +70,16 @@ pub fn restart_is_pointless(kind: &str) -> bool {
 }
 
 pub fn analyze(lines: &[String], code: Option<i32>) -> Option<CrashReport> {
-    let text = lines[lines.len().saturating_sub(400)..].join("\n");
+    let last = lines[lines.len().saturating_sub(400)..].iter();
+    let last: Vec<&str> = last.map(String::as_str).filter(|l| !is_chat(l)).collect();
+    // Nach dem Hochfahren hat der Server seinen Port. Spätere Meldungen über belegte Ports stammen von Plugins und erklären den Absturz nicht.
+    let up = lines.iter().any(|l| parse_log_line(l) == Some(LogEvent::Done));
+    let own_port = |l: &str| l.contains("**** FAILED TO BIND TO PORT");
+    let text = last.join("\n");
     for (re, i) in rules() {
+        if RULES[*i].1 == "port-in-use" && up && !last.iter().any(|l| own_port(l)) {
+            continue;
+        }
         if let Some(c) = re.captures(&text) {
             let (_, kind, message, hint) = RULES[*i];
             let message = match (kind, c.get(1)) {
@@ -115,5 +124,18 @@ mod tests {
             .contains("Foo"));
         assert!(analyze(&[], Some(0)).is_none());
         assert!(analyze(&[], None).is_some());
+    }
+
+    #[test]
+    fn chat_and_plugins_do_not_explain_a_crash() {
+        let kind = |l: &[&str]| {
+            let l: Vec<String> = l.iter().map(|s| format!("[12:00:01 INFO]: {s}")).collect();
+            analyze(&l, Some(1)).unwrap().kind
+        };
+        assert_eq!(kind(&["<Steve> Address already in use"]), "unknown");
+        assert_eq!(kind(&["[Not Secure] <Steve> java.lang.OutOfMemoryError"]), "unknown");
+        assert_eq!(kind(&["Done (3.1s)!", "[Votifier] Failed to bind to port 8192"]), "unknown");
+        assert_eq!(kind(&["java.net.BindException: Address already in use"]), "port-in-use");
+        assert_eq!(kind(&["Done (3.1s)!", "**** FAILED TO BIND TO PORT!"]), "port-in-use");
     }
 }

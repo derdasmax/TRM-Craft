@@ -34,7 +34,15 @@ export const SettingsSchema = z.object({
   /** Leistung: Verhalten im Akku-Betrieb (Laptop-Modus). `warn` meldet nur, `stop` stoppt die Server sicher. */
   performance: z.object({ laptopMode: z.enum(['off', 'warn', 'stop']).default('off') }).default({}),
   /** Oberfläche: Einfach zeigt nur die wichtigsten Optionen, Experte alles. */
-  ui: z.object({ expert: z.boolean().default(false), compact: z.boolean().default(false), fontScale: z.number().min(0.85).max(1.3).default(1), animations: z.enum(['full', 'reduced', 'off']).default('full') }).default({}),
+  ui: z.object({ expert: z.boolean().default(false), compact: z.boolean().default(false), fontScale: z.number().min(0.85).max(1.3).default(1), animations: z.enum(['full', 'reduced', 'off']).default('full'),
+    /** Seitenleiste: nach Platz, immer groß oder immer nur Symbole. */
+    sidebar: z.enum(['auto', 'large', 'compact']).default('auto'),
+    /** Startanimation. „Voll“ läuft nur beim ersten Start und nach einem Update ganz, sonst kurz. */
+    splash: z.enum(['full', 'short', 'off']).default('full'),
+    splashSound: z.boolean().default(false),
+    /** Reihenfolge der Dashboard-Kacheln. Leer: Standard. */
+    tiles: z.array(z.string().max(40)).max(20).default([]),
+  }).default({}),
   /** Tray-Menü und Schnellansicht. */
   tray: z.object({ shortcut: z.string().max(40).default('CommandOrControl+Alt+M') }).default({}),
   /** Sicherheitscheck für Mods und Plugins. */

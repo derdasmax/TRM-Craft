@@ -26,6 +26,20 @@ pub fn kill_process_tree(pid: u32) {
     }
 }
 
+/// Bittet einen Prozess, sich sauber zu beenden (Java speichert dabei die Welt). Unter Windows gibt es das für Programme ohne Fenster nicht.
+pub fn terminate(pid: u32) {
+    #[cfg(unix)]
+    if let Some(p) = i32::try_from(pid).ok().filter(|p| *p > 1) {
+        // SAFETY: reiner Systemaufruf mit Zahlen, keine Zeiger; ein ungültiges Ziel liefert nur einen Fehlercode.
+        #[allow(unsafe_code)]
+        unsafe {
+            libc::kill(p, libc::SIGTERM);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
 /// Benutzer- und Gruppennummer des angemeldeten Nutzers.
 #[cfg(unix)]
 pub fn user_ids() -> (u32, u32) {

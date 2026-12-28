@@ -10,7 +10,7 @@ use trm_app::http::testing::MockHttp;
 use trm_app::servers::Options;
 use trm_app::sys::testing::MockSys;
 use trm_app::updater::testing::MockUpdates;
-use trm_app::vault::MemVault;
+use trm_app::vault::{MemVault, Vault};
 use trm_app::{App, Services};
 use trm_platform::{AppDirs, DirsInput, Os};
 
@@ -83,14 +83,14 @@ pub fn services(host: &Arc<QuietHost>) -> Services {
 }
 
 pub fn env_with(h: MockHttp, sys: Arc<MockSys>) -> Env {
-    build(h, sys)
+    build(h, sys, Arc::new(MemVault::default()))
 }
 
 pub fn env(h: MockHttp) -> Env {
-    build(h, Arc::default())
+    env_with(h, Arc::default())
 }
 
-fn build(h: MockHttp, sys: Arc<MockSys>) -> Env {
+pub fn build(h: MockHttp, sys: Arc<MockSys>, vault: Arc<dyn Vault>) -> Env {
     let own = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let serial = (only_one(), own);
     let dir = tempfile::tempdir().unwrap();
@@ -107,7 +107,11 @@ fn build(h: MockHttp, sys: Arc<MockSys>) -> Env {
         "2.0.0-dev",
         false,
         options(&events, &rt, h),
-        Services { sys, ..services(&host) },
+        Services {
+            sys,
+            vault,
+            ..services(&host)
+        },
     )
     .unwrap();
     Env {
@@ -138,6 +142,33 @@ pub fn wait_status(e: &Env, id: &str, want: &str) -> bool {
         std::thread::sleep(Duration::from_millis(100));
     }
     false
+}
+
+/// Hält die erste Anfrage an eine Adresse auf, bis der Test sie weiterlässt (höchstens 10 Sekunden).
+pub struct Gate {
+    at: Mutex<std::sync::mpsc::Receiver<()>>,
+    go: std::sync::mpsc::Sender<()>,
+}
+impl Gate {
+    pub fn on(m: &mut MockHttp, part: &'static str) -> Gate {
+        let (here, at) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let state = Mutex::new(Some((here, wait)));
+        m.hook = Some(Arc::new(move |url| {
+            let first = url.contains(part).then(|| state.lock().unwrap().take()).flatten();
+            if let Some((here, wait)) = first {
+                let _ = here.send(());
+                let _ = wait.recv_timeout(Duration::from_secs(10));
+            }
+        }));
+        Gate { at: Mutex::new(at), go }
+    }
+    pub fn reached(&self) {
+        self.at.lock().unwrap().recv_timeout(Duration::from_secs(10)).unwrap();
+    }
+    pub fn open(&self) {
+        let _ = self.go.send(());
+    }
 }
 
 pub fn free_port() -> u16 {

@@ -8,7 +8,7 @@ import { rank } from '../lib/fuzzy'
 import { interpret, type NlAction } from '../lib/nlCommand'
 import { useT, type Key } from '../lib/i18n'
 import { useStore, type ServerTab } from '../lib/store'
-import { useEscape } from '../lib/useEscape'
+import { Dialog } from './ui'
 
 interface Item { id: string; label: string; run: () => void }
 
@@ -20,11 +20,17 @@ export function CommandPalette() {
   const [idx, setIdx] = useState(0)
   const list = useRef<HTMLUListElement>(null)
   const close = () => st.setPalette(false)
-  useEscape(close)
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [
       { id: 'dash', label: t('cp.go.dashboard'), run: () => st.setPage('dashboard') },
+      { id: 'prob', label: `${t('cp.open', { n: t('nav.problems') })}`, run: () => st.setPage('problems') },
+      { id: 'net', label: t('cp.open', { n: t('nav.network') }), run: () => st.setPage('network') },
+      { id: 'mods', label: t('cp.open', { n: t('nav.mods') }), run: () => st.setPage('mods') },
+      { id: 'updates', label: t('cp.open', { n: t('nav.updates') }), run: () => st.setPage('updates') },
+      { id: 'sec', label: t('cp.open', { n: t('nav.security') }), run: () => st.setPage('security') },
+      { id: 'diag', label: t('cp.open', { n: t('nav.diagnose') }), run: () => st.setPage('diagnose') },
+      { id: 'stor', label: t('cp.open', { n: t('nav.storage') }), run: () => st.setPage('storage') },
       { id: 'set', label: t('cp.go.settings'), run: () => st.setPage('settings') },
       { id: 'new', label: t('cp.new'), run: () => st.setWizard(true) },
       { id: 'pack', label: t('cp.pack'), run: () => { st.setPage('dashboard'); st.setPack(true) } },
@@ -42,8 +48,8 @@ export function CommandPalette() {
     }
     const cur = st.selected ? st.servers[st.selected] : null
     if (st.page === 'server' && cur) {
-      const tabs: [ServerTab, Key][] = [['console', 'srv.tab.console'], ['players', 'tab.players'], ['files', 'tab.files'], ['worlds', 'tab.worlds'], ['backups', 'tab.backups'], ['schedules', 'tab.schedules'], ['perf', 'tab.perf'], ['network', 'tab.network'], ['settings', 'srv.tab.settings']]
-      if (LOADER_INFO[cur.loader].extFolder && extensionKind(cur.loader)) tabs.splice(8, 0, ['mods', extensionKind(cur.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod'])
+      const tabs: [ServerTab, Key][] = [['overview', 'tab.overview'], ['console', 'srv.tab.console'], ['players', 'tab.players'], ['files', 'tab.files'], ['worlds', 'tab.worlds'], ['backups', 'tab.backups'], ['schedules', 'tab.schedules'], ['perf', 'tab.perf'], ['network', 'tab.network'], ['settings', 'srv.tab.settings']]
+      if (LOADER_INFO[cur.loader].extFolder && extensionKind(cur.loader)) tabs.splice(9, 0, ['mods', extensionKind(cur.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod'])
       for (const [id, key] of tabs) out.push({ id: `t-${id}`, label: t('cp.tab', { t: t(key) }), run: () => st.setServerTab(id) })
     }
     return out
@@ -64,38 +70,36 @@ export function CommandPalette() {
     const base = rank(items, q, (i) => i.label).slice(0, 30)
     const nl = q.trim().length >= 3 ? interpret(q, Object.values(st.servers).map((s) => ({ id: s.id, name: s.name, status: s.status })), st.selected) : null
     return nl ? [{ id: 'nl', label: `▶ ${nl.label}`, run: () => void runNl(nl.action) }, ...base] : base
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [items, q, st.servers, st.selected])
   useEffect(() => setIdx(0), [q])
   useEffect(() => { list.current?.children[idx]?.scrollIntoView({ block: 'nearest' }) }, [idx])
 
   const run = (i?: Item) => { if (!i) return; close(); i.run() }
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-bg/60 p-6 pt-[14vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-modal="true" aria-label={t('cp.placeholder')} className="glass w-full max-w-lg overflow-hidden rounded-card">
+    <Dialog label={t('cp.placeholder')} onClose={close} width={560} closeButton={false} className="!rounded-[20px]" data-palette="">
         <label className="flex items-center gap-3 border-b border-line/[0.08] px-4">
           <Search size={16} className="text-muted" strokeWidth={1.75} />
           <input
-            autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cp.placeholder')} aria-label={t('cp.placeholder')}
+            data-autofocus autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cp.placeholder')} aria-label={t('cp.placeholder')}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, shown.length - 1)) }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)) }
               else if (e.key === 'Enter') run(shown[idx])
             }}
-            className="no-drag h-12 w-full select-text bg-transparent text-[14px] outline-none placeholder:text-muted focus-visible:outline-none"
+            className="field-bare no-drag h-[54px] w-full select-text bg-transparent text-[15px] outline-none"
           />
         </label>
         <ul ref={list} role="listbox" className="max-h-[50vh] overflow-y-auto p-1.5">
           {shown.length === 0 && <li className="px-3 py-6 text-center text-[13px] text-muted">{t('cp.none')}</li>}
           {shown.map((i, n) => (
             <li key={i.id} role="option" aria-selected={n === idx}>
-              <button onMouseMove={() => setIdx(n)} onClick={() => run(i)} className={clsx('no-drag flex w-full items-center justify-between rounded-ctl px-3 py-2.5 text-left text-[13.5px]', n === idx ? 'bg-raised' : '')}>
+              <button onMouseMove={() => setIdx(n)} onClick={() => run(i)} className={clsx('no-drag flex w-full items-center justify-between rounded-[12px] px-3 py-2.5 text-left text-[13.5px]', n === idx ? 'bg-line/[0.1]' : '')}>
                 <span>{i.label}</span>{n === idx && <CornerDownLeft size={14} className="text-muted" />}
               </button>
             </li>
           ))}
         </ul>
-      </div>
-    </div>
+    </Dialog>
   )
 }

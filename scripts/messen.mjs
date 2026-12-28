@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const median = (l) => { const s = [...l].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] ?? NaN }
 
 /** Grenzen für die CI: großzügig, weil geteilte Rechner schwanken. Sie fangen echte Rückschritte ab. */
-const LIMITS = WIN ? { bedienbar: 2500, ram: 125, cpu: 3 } : { bedienbar: 2500, ram: 290, cpu: 4 }
+const LIMITS = WIN ? { bedienbar: 2500, ram: 125, cpu: 3 } : { bedienbar: 2500, ram: 290, cpu: 2 }
 
 const root = mkdtempSync(join(tmpdir(), 'trm-messen-'))
 const env = { ...process.env, TRM_DATA_DIR: join(root, 'daten'), XDG_CONFIG_HOME: join(root, 'cfg'), ...(WIN ? { APPDATA: join(root, 'cfg'), LOCALAPPDATA: join(root, 'local') } : {}) }
@@ -77,4 +77,3 @@ try {
 } finally {
   await sleep(300); rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }
-void page

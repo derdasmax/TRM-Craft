@@ -1,78 +1,62 @@
-import { motion } from 'framer-motion'
-import { Archive, Cpu, Download, ShieldCheck, Stethoscope, TriangleAlert, Globe, LayoutDashboard, Package, Server, Settings, SquareTerminal, Users } from 'lucide-react'
-import { Fragment, memo, useCallback } from 'react'
+import { Download, Globe, LayoutDashboard, Package, Search, Settings, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { memo, useCallback, useRef } from 'react'
 import clsx from 'clsx'
-import { useStore, type Page, type ServerTab } from '../lib/store'
+import type { ServerStatus } from '@trm/core'
+import { useStore, type Page } from '../lib/store'
 import { useT, type Key } from '../lib/i18n'
 import { useRenderCount } from '../lib/renderDebug'
-import { Counter } from './Counter'
+import { toggleShell } from '../lib/shell'
+import { useServerIds } from '../lib/servers'
+import { ActivePill } from './ui'
+import { Logo } from './Logo'
+import { ServerIcon } from './ServerIcon'
 
-type Item = { id: string; icon: typeof Settings; label: Key; page: Page; tab?: ServerTab }
+type Item = { id: Page; icon: LucideIcon; label: Key }
 
 const items: Item[] = [
-  { id: 'dashboard', icon: LayoutDashboard, label: 'nav.dashboard', page: 'dashboard' },
-  { id: 'server', icon: Server, label: 'nav.server', page: 'server', tab: 'settings' },
-  { id: 'mods', icon: Package, label: 'nav.mods', page: 'server', tab: 'mods' },
-  { id: 'players', icon: Users, label: 'nav.players', page: 'server', tab: 'players' },
-  { id: 'console', icon: SquareTerminal, label: 'nav.console', page: 'server', tab: 'console' },
-  { id: 'backups', icon: Archive, label: 'nav.backups', page: 'server', tab: 'backups' },
-  { id: 'network', icon: Globe, label: 'nav.network', page: 'server', tab: 'network' },
-  { id: 'problems', icon: TriangleAlert, label: 'nav.problems', page: 'problems' },
-  { id: 'security', icon: ShieldCheck, label: 'nav.security', page: 'security' },
-  { id: 'diagnose', icon: Stethoscope, label: 'nav.diagnose', page: 'diagnose' },
-  { id: 'updates', icon: Download, label: 'nav.updates', page: 'updates' },
+  { id: 'dashboard', icon: LayoutDashboard, label: 'nav.dashboard' },
+  { id: 'problems', icon: TriangleAlert, label: 'nav.problems' },
+  { id: 'network', icon: Globe, label: 'nav.network' },
+  { id: 'updates', icon: Download, label: 'nav.updates' },
+  { id: 'mods', icon: Package, label: 'nav.mods' },
 ]
-const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings', page: 'settings' }
+const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings' }
 
-/** Überschriften der Gruppen in der Seitenleiste: erscheinen vor dem jeweiligen Eintrag. */
-const GROUPS: Record<string, Key> = { server: 'nav.server', problems: 'side.tools' }
+/** Farbe des Punkts: grün läuft, gelb ist unterwegs, rot abgestürzt, grau aus. */
+export const dotTone: Record<ServerStatus, string> = { running: 'bg-accent', starting: 'bg-warn', stopping: 'bg-warn', crashed: 'bg-danger', stopped: 'bg-quiet/70' }
 
-const barTone = (v: number) => (v >= 90 ? 'bg-danger' : v >= 75 ? 'bg-warn' : 'bg-accent')
+const entry = 'press no-drag group relative flex h-9 w-full shrink-0 items-center gap-3 rounded-[11px] px-3 text-left text-[13.5px] outline-offset-[-2px] compact:h-11 compact:w-11 compact:justify-center compact:px-0'
 
-/** Balken mit weicher Breitenänderung. Steht auf oberster Ebene, damit er bei Updates nie neu aufgebaut wird. */
-function Bar({ v }: { v: number }) {
-  return (
-    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/10">
-      <div className={clsx('h-full origin-left rounded-full transition-[width,background-color] duration-500 ease-out', barTone(v))} style={{ width: `${v}%` }} />
-    </div>
-  )
-}
-
-/** PC-Auslastung unten in der Seitenleiste. Hört als Einziges auf `usage`. */
-const Usage = memo(function Usage() {
-  useRenderCount('Sidebar.Usage')
+/** Ein Eintrag. Oberste Ebene und memo: Live-Werte bauen ihn nie neu auf. */
+const NavButton = memo(function NavButton({ it, active, count = 0, dot, onGo }: { it: Item; active: boolean; count?: number; dot?: boolean; onGo: (p: Page) => void }) {
   const t = useT()
-  const cpu = useStore((s) => (s.usage ? s.usage.cpu : null))
-  const ramUsed = useStore((s) => (s.usage ? s.usage.ramUsedMb : null))
-  const ramTotal = useStore((s) => (s.usage ? s.usage.ramTotalMb : null))
-  if (cpu === null || ramUsed === null || ramTotal === null) return null
-  const ramPct = Math.round((ramUsed / ramTotal) * 100)
+  const name = t(it.label)
   return (
-    <div className="side-usage hairline mx-3 mb-2 hidden shrink-0 rounded-card bg-surface/70 p-3 lg:block" role="status" aria-label={`CPU ${cpu}%, RAM ${ramPct}%`}>
-      <div className="mb-2 flex items-center gap-1.5 text-[11.5px] text-muted"><Cpu size={12} strokeWidth={1.75} />{t('side.usage')}</div>
-      <div className="flex items-baseline justify-between text-[12px]"><span className="font-medium">CPU</span><span className="font-mono tabular-nums"><Counter value={cpu} /> %</span></div>
-      <Bar v={cpu} />
-      <div className="mt-2.5 flex items-baseline justify-between text-[12px]"><span className="font-medium">RAM</span><span className="font-mono tabular-nums"><Counter value={ramUsed / 1024} decimals={1} /> / {(ramTotal / 1024).toFixed(0)} GB</span></div>
-      <Bar v={ramPct} />
-    </div>
+    <button onClick={() => onGo(it.id)} aria-current={active ? 'page' : undefined} data-nav={it.id} title={name} aria-label={count ? `${name} (${count})` : name} className={clsx(entry, active ? 'font-semibold text-accent' : 'font-medium text-dim hover:bg-line/[0.05] hover:text-fg')}>
+      <it.icon size={18} strokeWidth={active ? 2 : 1.8} className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate compact:hidden">{name}</span>
+      {count > 0 && <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warn/20 px-1.5 text-[11px] font-bold tabular-nums text-warn compact:absolute compact:right-0.5 compact:top-0.5 compact:h-4 compact:min-w-4 compact:bg-warn compact:px-1 compact:text-[10px] compact:text-bg">{count > 99 ? '99+' : count}</span>}
+      {dot && <span className="h-2 w-2 rounded-full bg-accent compact:absolute compact:right-1.5 compact:top-1.5" aria-hidden />}
+    </button>
   )
 })
 
-/** Ein Eintrag. Oberste Ebene und memo: Der grüne Hintergrund (`nav-pill`) wird nur beim Wechsel animiert, nie durch ein Neu-Rendern. */
-const NavButton = memo(function NavButton({ it, active, badge, onGo }: { it: Item; active: boolean; badge?: boolean; onGo: (it: Item) => void }) {
+/** Ein Server in der Liste. Hört nur auf seinen eigenen Stand. */
+const ServerButton = memo(function ServerButton({ id }: { id: string }) {
   const t = useT()
+  const s = useStore((x) => x.servers[id])
+  const active = useStore((x) => x.page === 'server' && x.selected === id)
+  const open = useStore((x) => x.openServer)
+  if (!s) return null
+  const n = s.players.length
+  const status = t(`srv.status.${s.sleeping && s.status === 'stopped' ? 'sleeping' : s.status}` as Key)
   return (
-    <button
-      onClick={() => onGo(it)}
-      aria-current={active ? 'page' : undefined}
-      data-nav={it.id}
-      title={t(it.label)}
-      className={clsx('group relative flex h-10 w-10 items-center gap-3 rounded-ctl px-[11px] text-[13.5px] transition-colors duration-150 lg:w-auto', active ? 'text-accent' : 'text-dim hover:text-fg')}
-    >
-      {active && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-ctl bg-accent/10" transition={{ type: 'spring', duration: 0.35, bounce: 0.1 }} />}
-      <it.icon size={18} strokeWidth={1.75} className="relative shrink-0" />
-      <span className="relative hidden lg:inline">{t(it.label)}</span>
-      {badge && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent lg:right-3 lg:top-3.5" aria-hidden />}
+    <button onClick={() => open(id)} aria-current={active ? 'page' : undefined} data-server={id} title={`${s.name} · ${status}`} className={clsx(entry, active ? 'font-semibold text-accent' : 'font-medium text-dim hover:bg-line/[0.05] hover:text-fg')}>
+      <span className={clsx('ml-[5px] mr-[5px] h-2 w-2 shrink-0 rounded-full compact:hidden', dotTone[s.status], s.status === 'running' && 'live-dot')} aria-hidden />
+      <span className="relative hidden compact:block"><ServerIcon name={s.name} size={28} /><span className={clsx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[rgb(var(--side))]', dotTone[s.status])} aria-hidden /></span>
+      <span className="min-w-0 flex-1 truncate compact:hidden">{s.name}</span>
+      <span className="sr-only">{status}</span>
+      {s.status === 'running' && <span className="text-[12px] tabular-nums text-muted compact:hidden" aria-label={`${n} ${t('srv.players')}`}>{n}</span>}
     </button>
   )
 })
@@ -81,28 +65,43 @@ export const Sidebar = memo(function Sidebar() {
   useRenderCount('Sidebar')
   const t = useT()
   const page = useStore((s) => s.page)
-  const tab = useStore((s) => s.serverTab)
+  const selected = useStore((s) => s.selected)
   const setPage = useStore((s) => s.setPage)
-  const navTab = useStore((s) => s.navTab)
+  const setPalette = useStore((s) => s.setPalette)
+  const version = useStore((s) => s.info?.version ?? '')
   const phase = useStore((s) => s.updater?.phase)
-  const openProblems = useStore((s) => Object.values(s.problemCounts).reduce((a, b) => a + b, 0))
+  const problems = useStore((s) => Object.values(s.problemCounts).reduce((a, b) => a + b, 0))
+  const shell = useStore((s) => s.shell)
+  const ids = useServerIds()
+  const list = useRef<HTMLDivElement>(null)
   const hasUpdate = phase === 'available' || phase === 'downloading' || phase === 'ready'
-  const go = useCallback((it: Item) => (it.tab ? navTab(it.tab) : setPage(it.page)), [navTab, setPage])
-  const isActive = (it: Item) => (it.tab ? page === 'server' && tab === it.tab : page === it.page)
+  const go = useCallback((p: Page) => setPage(p), [setPage])
+  const active = `${page}:${page === 'server' ? selected : ''}:${shell}:${ids.length}`
   return (
-    <nav className="flex h-full min-h-0 w-[60px] shrink-0 flex-col items-center overflow-hidden border-r border-line/[0.06] bg-side py-3 lg:w-[220px] lg:items-stretch" aria-label="Navigation">
-      <div data-nav-scroll className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden lg:items-stretch lg:px-3">
-        <div className="mb-2 hidden items-center gap-2.5 px-2.5 pb-1 pt-1 lg:flex" data-brand><img src="./logo.svg" alt="" width={26} height={26} className="rounded-[7px]" draggable={false} /><span className="font-display text-[15px] font-semibold tracking-tight">TRM-Craft</span></div>
-        {items.map((it, i) => (
-          <Fragment key={it.id}>
-            {GROUPS[it.id] && <div className="nav-group hidden lg:block" data-nav-group>{t(GROUPS[it.id]!)}</div>}
-            {GROUPS[it.id] && i > 0 && <div className="my-2 h-px w-6 bg-line/10 lg:hidden" aria-hidden />}
-            <NavButton it={it} active={isActive(it)} badge={(it.id === 'updates' && hasUpdate) || (it.id === 'problems' && openProblems > 0)} onGo={go} />
-          </Fragment>
-        ))}
+    <nav className="mat-side relative z-20 flex h-full w-[248px] shrink-0 flex-col border-r border-line/[0.06] transition-[width] duration-[380ms] ease-spring compact:w-16" aria-label="Navigation">
+      <div data-tauri-drag-region className="drag flex h-[60px] shrink-0 items-center px-4 compact:justify-center compact:px-0">
+        <button onClick={toggleShell} title={t(shell === 'large' ? 'side.collapse' : 'side.expand')} aria-label={t(shell === 'large' ? 'side.collapse' : 'side.expand')} data-brand className="press no-drag flex min-w-0 items-center gap-2.5 rounded-[12px]">
+          <span data-brand-logo className="block shrink-0"><Logo size={32} id="side" /></span>
+          <span className="min-w-0 text-left compact:hidden">
+            <span className="block text-[14.5px] font-bold leading-tight tracking-[-0.015em]">TRM-Craft</span>
+            <span className="block text-[11.5px] leading-tight text-muted">Version <span className="font-mono">v{version}</span></span>
+          </span>
+        </button>
       </div>
-      <Usage />
-      <div className="flex shrink-0 flex-col items-center pt-1 lg:items-stretch lg:px-3"><NavButton it={settingsItem} active={isActive(settingsItem)} onGo={go} /></div>
+      <div className="px-3 pb-1 compact:px-2.5">
+        <button onClick={() => setPalette(true)} title={`${t('dash.search')} (${t('side.key')} K)`} aria-label={t('dash.search')} data-search className="press no-drag flex h-9 w-full items-center gap-2.5 rounded-[11px] bg-line/[0.06] px-3 text-[13px] text-muted hover:bg-line/[0.09] hover:text-dim compact:h-11 compact:justify-center compact:px-0">
+          <Search size={16} strokeWidth={1.9} className="shrink-0" /><span className="flex-1 text-left compact:hidden">{t('dash.search')}</span><kbd className="font-sans text-[11.5px] text-quiet compact:hidden">{t('side.key')} K</kbd>
+        </button>
+      </div>
+      <div ref={list} data-nav-scroll className="no-bar relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-3 pb-3 compact:items-center compact:px-0">
+        <ActivePill host={list} active={active} className="rounded-[11px] bg-accent/[0.13] shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]" />
+        <h2 className="px-3 pb-1 pt-3 text-[11.5px] font-semibold text-quiet compact:sr-only">{t('side.overview')}</h2>
+        {items.map((it) => <NavButton key={it.id} it={it} active={page === it.id} count={it.id === 'problems' ? problems : 0} dot={it.id === 'updates' && hasUpdate} onGo={go} />)}
+        {ids.length > 0 && <h2 className="px-3 pb-1 pt-4 text-[11.5px] font-semibold text-quiet compact:sr-only">{t('nav.server')}</h2>}
+        {ids.length > 0 && <div className="my-1.5 hidden h-px w-7 shrink-0 bg-line/10 compact:block" aria-hidden />}
+        {ids.map((id) => <ServerButton key={id} id={id} />)}
+      </div>
+      <div className="shrink-0 border-t border-line/[0.05] px-3 py-2.5 compact:px-2.5"><div className={clsx('rounded-[11px]', page === 'settings' && 'bg-accent/[0.13]')}><NavButton it={settingsItem} active={page === 'settings'} onGo={go} /></div></div>
     </nav>
   )
 })

@@ -224,8 +224,9 @@ impl Inner {
         };
         let mut out = vec![];
         for e in fs::read_dir(&l.abs).map_err(|e| code(&e))?.flatten() {
-            // Verknüpfungen und ungültige Namen bleiben unsichtbar.
-            let Some(name) = e.file_name().to_str().filter(|n| !vfs::bad_name(n)).map(str::to_string) else {
+            // Verknüpfungen, ungültige Namen und interne Ordner bleiben unsichtbar.
+            let hidden = |n: &str| vfs::bad_name(n) || vfs::protected(n);
+            let Some(name) = e.file_name().to_str().filter(|n| !hidden(n)).map(str::to_string) else {
                 continue;
             };
             if let Ok(m) = fs::symlink_metadata(e.path()) {
@@ -275,17 +276,20 @@ impl Inner {
 
     fn close(&self, h: &SftpHandle) -> Res<()> {
         let a = lock(&self.open).remove(h.as_bytes()).ok_or_else(failure)?;
-        if let Any::File(o) = a {
-            // Erst schließen, dann melden: Unter Windows wäre die Datei sonst für den Sicherheitscheck gesperrt.
-            drop(o.file);
-            if o.written > 0 || (o.writing && o.read == 0) {
-                self.note("upload", Some(&o.loc), Some(o.written), None);
-                self.changed(&o.loc, ChangeKind::Write);
-            } else if o.read > 0 {
-                self.note("download", Some(&o.loc), Some(o.read), None);
-            }
-        }
+        self.finish(a);
         Ok(())
+    }
+
+    fn finish(&self, a: Any) {
+        let Any::File(o) = a else { return };
+        // Erst schließen, dann melden: Unter Windows wäre die Datei sonst für den Sicherheitscheck gesperrt.
+        drop(o.file);
+        if o.written > 0 || (o.writing && o.read == 0) {
+            self.note("upload", Some(&o.loc), Some(o.written), None);
+            self.changed(&o.loc, ChangeKind::Write);
+        } else if o.read > 0 {
+            self.note("download", Some(&o.loc), Some(o.read), None);
+        }
     }
 
     fn act(&self, path: &str, kind: &'static str, what: ChangeKind, f: impl FnOnce(&Loc) -> io::Result<()>) -> Res<()> {
@@ -305,6 +309,14 @@ impl Inner {
         self.note("rename", Some(&a), None, Some(format!("→ {}", b.shown)));
         self.changed(&b, ChangeKind::Rename);
         Ok(())
+    }
+}
+
+/// Trennt sich ein Client ohne CLOSE, bleibt das Geschriebene trotzdem liegen: Es zählt wie ein normaler Upload.
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let left: Vec<Any> = lock(&self.open).drain().map(|(_, a)| a).collect();
+        left.into_iter().for_each(|a| self.finish(a));
     }
 }
 

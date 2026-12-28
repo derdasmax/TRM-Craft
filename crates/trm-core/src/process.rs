@@ -1,6 +1,6 @@
 //! Prozess-Manager für Minecraft-Server: Start, Stopp, Kill, Absturz-Erkennung, Spielerliste aus Log und Abfrage.
 //! Kinder laufen in einer eigenen Prozessgruppe (Linux) bzw. werden samt Unterprozessen beendet (Windows),
-//! damit nach „Kill“ oder einem Absturz der App keine Java-Prozesse übrig bleiben.
+//! damit nach „Kill“ keine Java-Prozesse übrig bleiben. Einen harten Abbruch der App überleben sie; darum kümmert sich `trm-app` beim nächsten Öffnen.
 
 use crate::logparse::{is_safe_command, parse_log_line, LogEvent};
 use std::collections::BTreeSet;
@@ -135,18 +135,16 @@ impl ServerProcess {
     }
 
     fn set_status(&self, s: Status) {
-        {
-            let mut st = lock(&self.inner.state);
-            if st.status == s {
-                return;
-            }
+        let mut st = lock(&self.inner.state);
+        if st.status != s {
             st.status = s;
+            self.announce(s);
         }
-        self.announce(s);
     }
 
     /// `send_replace` statt `send`: `send` verwirft den Wert, wenn gerade niemand zuhört. Ein späteres `stop()` sähe dann
     /// noch den alten Zustand „gestoppt“ und käme sofort zurück, obwohl der Server noch läuft.
+    /// Immer unter der Sperre von `state` rufen: Sonst überholen sich zwei Wechsel, und Wartende sehen am Ende den falschen.
     fn announce(&self, s: Status) {
         self.inner.status_tx.send_replace(s);
         let _ = self.inner.events.send(Event::Status(s));
@@ -154,14 +152,11 @@ impl ServerProcess {
 
     /// Wechselt nur, wenn der Zustand noch `from` ist („Done“ darf einen Server, der schon stoppt, nicht wieder auf „läuft“ setzen).
     fn transition(&self, from: Status, to: Status) {
-        {
-            let mut st = lock(&self.inner.state);
-            if st.status != from {
-                return;
-            }
+        let mut st = lock(&self.inner.state);
+        if st.status == from {
             st.status = to;
+            self.announce(to);
         }
-        self.announce(to);
     }
 
     /// Wartet, bis der Status erreicht ist (oder schon ist).
@@ -182,9 +177,15 @@ impl ServerProcess {
     }
 
     pub async fn start(&self, spec: LaunchSpec) -> Result<(), ProcessError> {
+        let on = |s| matches!(s, Status::Starting | Status::Running | Status::Stopping);
+        if on(self.status()) {
+            return Err(ProcessError::AlreadyRunning);
+        }
+        // Bis das Programm läuft: Ein Stoppbefehl wartet so auf die Eingabe des Servers, statt ins Leere zu gehen.
+        let mut stdin = self.inner.stdin.lock().await;
         {
             let mut st = lock(&self.inner.state);
-            if matches!(st.status, Status::Starting | Status::Running | Status::Stopping) {
+            if on(st.status) {
                 return Err(ProcessError::AlreadyRunning);
             }
             // Prüfen und Setzen unter derselben Sperre: Zwei gleichzeitige Starts ergeben nie zwei Prozesse.
@@ -192,8 +193,8 @@ impl ServerProcess {
             st.expected_stop = false;
             st.players.clear();
             st.stop_command = spec.stop_command.unwrap_or("stop");
+            self.announce(Status::Starting);
         }
-        self.announce(Status::Starting);
         let mut cmd = Command::new(&spec.command);
         cmd.args(&spec.args)
             .current_dir(&spec.cwd)
@@ -222,7 +223,8 @@ impl ServerProcess {
         if let Some(pid) = child.id() {
             trm_platform::set_nice(pid, spec.priority);
         }
-        *self.inner.stdin.lock().await = child.stdin.take();
+        *stdin = child.stdin.take();
+        drop(stdin);
         let mut readers = Vec::new();
         if let Some(out) = child.stdout.take() {
             readers.push(self.spawn_reader(BufReader::new(out)));
@@ -332,15 +334,19 @@ impl ServerProcess {
 
     /// Sauberes Stoppen über `stop`, danach hartes Beenden nach der Frist.
     pub async fn stop(&self, limit: Duration) {
-        if matches!(self.status(), Status::Stopped | Status::Crashed) {
-            return;
-        }
         let command = {
+            // Prüfen und Setzen in einem Schritt: Endet der Server gerade von selbst, bliebe er sonst für immer auf „stoppt“.
             let mut st = lock(&self.inner.state);
+            if matches!(st.status, Status::Stopped | Status::Crashed) {
+                return;
+            }
             st.expected_stop = true;
+            if st.status != Status::Stopping {
+                st.status = Status::Stopping;
+                self.announce(Status::Stopping);
+            }
             st.stop_command
         };
-        self.set_status(Status::Stopping);
         if self.send(command).await.is_err() {
             self.kill_tree();
         }

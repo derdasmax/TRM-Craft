@@ -116,8 +116,12 @@ impl App {
         if mc != r.mc_version {
             return Err(format!("Das Modpack ist für Minecraft {mc}, dein Server nutzt {}.", r.mc_version));
         }
+        let _busy = self
+            .servers
+            .reserve(&r.id)
+            .map_err(|_| "Stoppe den Server, bevor du ein Modpack hochlädst.")?;
         // Vorher sichern: Das ist die Grundlage für „Rückgängig“.
-        let b = self.servers.backup(&r.id, Some("vor-modpack")).map_err(|e| e.error)?;
+        let b = self.servers.backup_held(&r.id, "vor-modpack").map_err(|e| e.error)?;
         let warnings = self.modpack_apply(file, &pack, &r.id)?;
         // Modpacks bringen oft eine eigene server.properties mit fremdem Port mit.
         Servers::set_props_at(&self.servers.server_dir(&r.id), &Servers::port_props(r)).map_err(|e| e.error)?;
@@ -189,6 +193,7 @@ impl App {
         let z = zip::ZipArchive::new(BufReader::new(f)).map_err(|_| "Ungültige ZIP-Datei.")?;
         let world = z
             .file_names()
+            .flatten()
             .any(|n| n == "level.dat" || n.split_once('/').is_some_and(|(_, x)| x == "level.dat"));
         let datapack = z.index_for_name("pack.mcmeta").is_some();
         drop(z);

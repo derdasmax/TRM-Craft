@@ -36,16 +36,16 @@ export function useBlankGuard(watch: string, enabled: boolean, onBlank: (stage: 
       document.querySelector<HTMLElement>('main [data-page]')?.setAttribute('data-force-visible', '')
       log('warn', `Seite „${watch}“ war noch unsichtbar (${v.why}): sichtbar erzwungen`)
     }
-    let t1b: ReturnType<typeof setTimeout> | undefined
-    const t1 = setTimeout(() => {
+    let t1b: ReturnType<typeof setTimeout> | undefined, t1: ReturnType<typeof setTimeout> | undefined, t2: ReturnType<typeof setTimeout> | undefined
+    const first = () => {
       const v = checkPageVisible()
       if (v.ok || v.opacity >= 0.99) return
       // Läuft die Einblendung noch (z. B. weil der Start den Rechner kurz auslastet), bekommt sie genau noch ihre eigene Dauer. Sonst sofort erzwingen.
       const running = document.querySelector<HTMLElement>('main [data-page]')?.getAnimations().some((a) => a.playState === 'running')
       if (!running) return force(v)
       t1b = setTimeout(() => { const w = checkPageVisible(); if (!w.ok && w.opacity < 0.99) force(w) }, 220)
-    }, 250)
-    const t2 = setTimeout(() => {
+    }
+    const second = () => {
       const v = checkPageVisible()
       if (v.ok) return
       log('error', `Seite „${watch}“ ist leer (${v.why}). Wird neu aufgebaut. DOM: ${document.querySelector('main')?.innerHTML.slice(0, 300) ?? '(kein main)'}`)
@@ -54,8 +54,12 @@ export function useBlankGuard(watch: string, enabled: boolean, onBlank: (stage: 
         const w = checkPageVisible()
         if (!w.ok) { log('error', `Seite „${watch}“ blieb nach dem Neuaufbau leer (${w.why})`); onBlank('failed', w.why) }
       }, 1200)
-    }, 1200)
-    return () => { clearTimeout(t1); clearTimeout(t2); if (t1b) clearTimeout(t1b) }
+    }
+    const watchNow = () => { t1 = setTimeout(first, 250); t2 = setTimeout(second, 1200) }
+    // Solange das Startbild davor liegt, blendet es die Seite selbst ein. Erst danach zählt, was zu sehen ist.
+    const waits = !!document.getElementById('splash')
+    if (waits) window.addEventListener('trm:splash-done', watchNow, { once: true }); else watchNow()
+    return () => { window.removeEventListener('trm:splash-done', watchNow); clearTimeout(t1); clearTimeout(t2); clearTimeout(t1b) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watch, enabled])
 }

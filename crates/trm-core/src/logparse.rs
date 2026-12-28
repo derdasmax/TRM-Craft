@@ -25,6 +25,8 @@ struct Rx {
     b_join: Regex,
     b_leave: Regex,
     list: Regex,
+    groups: Regex,
+    chat: Regex,
 }
 
 fn rx() -> &'static Rx {
@@ -49,6 +51,8 @@ fn rx() -> &'static Rx {
             b_join: c(r"^Player (?:connected|Spawned): (.+?),? xuid:"),
             b_leave: c(r"^Player disconnected: (.+?),? xuid:"),
             list: c(r"(?is)There are (\d+)(?: of a max(?: of)? |/)(\d+) players online:?\s*(.*)$"),
+            groups: c(r"\[[^\]]*\]|\([^)]*\)|<[^>]*>|\{[^}]*\}"),
+            chat: c(r"^(?:\[Not Secure\]\s*)?(?:<[^>]+>|\[Server\]|\*)\s"),
         }
     })
 }
@@ -77,7 +81,21 @@ pub fn message_of(line: &str) -> String {
 
 fn ok_name(n: &str) -> Option<String> {
     let n = n.trim();
-    rx().valid_name.is_match(n).then(|| n.to_string())
+    // „* Steve joined the game“ schreibt `/me joined the game`.
+    (rx().valid_name.is_match(n) && !n.starts_with("* ")).then(|| n.to_string())
+}
+
+/// Name aus einer `list`-Antwort. Minecraft nennt dort den Anzeigenamen, bei Teams also „[Admin] Steve“.
+fn listed_name(n: &str) -> Option<String> {
+    ok_name(n).or_else(|| {
+        let plain = rx().groups.replace_all(n, " ");
+        plain.split_whitespace().rev().find_map(ok_name)
+    })
+}
+
+/// Von Spielern oder der Konsole geschriebener Text (Chat, `/me`, `/say`), keine Meldung des Servers.
+pub fn is_chat(line: &str) -> bool {
+    rx().chat.is_match(&message_of(&clean_line(line)))
 }
 
 /// Erkennt wichtige Ereignisse in einer Minecraft-Logzeile.
@@ -114,12 +132,7 @@ pub fn parse_list_output(text: &str) -> Option<ListOutput> {
     let c = r.list.captures(&t)?;
     let online = c.get(1)?.as_str().parse().ok()?;
     let rest = c.get(3).map(|m| m.as_str()).unwrap_or("");
-    let names = rest
-        .split([',', '\n', '\r'])
-        .map(str::trim)
-        .filter(|x| !x.is_empty() && r.valid_name.is_match(x))
-        .map(str::to_string)
-        .collect();
+    let names = rest.split([',', '\n', '\r']).filter_map(listed_name).collect();
     Some(ListOutput { online, names })
 }
 
@@ -177,6 +190,9 @@ mod tests {
             None
         );
         assert_eq!(parse_log_line("[12:00:03] [Server thread/INFO]: [Steve] joined the game"), None);
+        // `/me joined the game`
+        assert_eq!(parse_log_line("[12:00:03] [Server thread/INFO]: * Steve joined the game"), None);
+        assert_eq!(parse_log_line("[12:00:03] [Server thread/INFO]: * Steve left the game"), None);
     }
 
     #[test]
@@ -223,6 +239,13 @@ mod tests {
         assert_eq!((b.online, b.names), (2, vec!["Alice".to_string(), "Bob Smith".to_string()]));
         let c = parse_list_output("There are 0 of a max of 20 players online: ").unwrap_or_else(|| panic!("c"));
         assert_eq!((c.online, c.names.len()), (0, 0));
+        // Teams mit Vor- und Nachsilbe: Gezählt und gefunden wird der Spieler trotzdem.
+        let d = parse_list_output("There are 4 of a max of 20 players online: §c[Admin] Steve, [VIP]Alex, Bob [AFK], [??]")
+            .unwrap_or_else(|| panic!("d"));
+        assert_eq!(
+            (d.online, d.names),
+            (4, vec!["Steve".to_string(), "Alex".to_string(), "Bob".to_string()])
+        );
         assert!(parse_list_output("Unknown command").is_none());
         assert!(parse_list_output("There are many players").is_none());
     }

@@ -60,6 +60,8 @@ pub async fn main() {
                         while let Ok(Some(p)) = r.next_packet() {
                             let out = if p.kind == 3 {
                                 encode(if p.body == pw { p.id } else { -1 }, 2, "")
+                            } else if p.body == "stop" {
+                                std::process::exit(0);
                             } else if p.body == "tps" {
                                 encode(p.id, 0, "§6TPS from last 1m, 5m, 15m: §a*20.0§r, §a19.9, §a19.8")
                             } else if let Some(q) = p.body.strip_prefix("data get entity ") {
@@ -92,7 +94,8 @@ pub async fn main() {
     while let Ok(Some(l)) = lines.next_line().await {
         let (cmd, rest) = l.trim().split_once(' ').unwrap_or((l.trim(), ""));
         match cmd {
-            _ if cmd == stop_word => {
+            // Proxys (an ihrer Datei zu erkennen) beendet `end`.
+            _ if cmd == stop_word || cmd == "end" && std::path::Path::new("config.yml").exists() => {
                 println!("{}Stopping the server", stamp());
                 tokio::time::sleep(std::time::Duration::from_millis(stop_ms)).await;
                 std::process::exit(0);

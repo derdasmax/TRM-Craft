@@ -28,11 +28,11 @@ function walk(schema: any, path: string): void {
       rules[path] = { maxLen: num('max'), pattern: checks.find((c) => c.kind === 'regex')?.regex?.source }
       return
     case 'ZodArray': {
-      // Einzige Liste im Schema: remote.allowedOrigins (jede Angabe muss eine gültige Origin sein).
+      // Listen aus Texten. Nur bei remote.allowedOrigins muss jede Angabe zusätzlich eine gültige Origin sein.
       let inner = s._def.type
       while (inner._def.typeName === 'ZodEffects') inner = inner._def.schema
-      if (path !== 'remote.allowedOrigins') throw new Error(`Unbekannte Liste ${path}: Regel in gen-default-settings.ts ergänzen`)
-      rules[path] = { maxItems: s._def.maxLength?.value, maxLen: inner._def.checks.find((c: { kind: string }) => c.kind === 'max')?.value, origin: true }
+      if (inner._def.typeName !== 'ZodString') throw new Error(`Unbekannte Liste ${path}: Regel in gen-default-settings.ts ergänzen`)
+      rules[path] = { maxItems: s._def.maxLength?.value, maxLen: inner._def.checks.find((c: { kind: string }) => c.kind === 'max')?.value, origin: path === 'remote.allowedOrigins' || undefined }
       return
     }
     case 'ZodBoolean':

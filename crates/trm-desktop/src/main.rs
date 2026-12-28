@@ -46,6 +46,7 @@ fn window_command(w: &WebviewWindow, command: &str, args: Option<&Value>) -> Opt
                 if !START_HIDDEN.load(Ordering::SeqCst) {
                     let _ = w.show();
                 }
+                look(w.app_handle());
                 mark("fenster");
             }
             Ok(Value::Null)
@@ -107,6 +108,24 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// Ob irgendein Fenster (Hauptfenster, Tray-Menü, Schnellansicht) zu sehen ist.
+static WATCHED: AtomicBool = AtomicBool::new(false);
+
+/// Prüft die Fenster und sagt Kern und Oberfläche Bescheid, wenn sich etwas geändert hat.
+pub(crate) fn look(h: &AppHandle) {
+    let seen = h
+        .webview_windows()
+        .values()
+        .any(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+    if WATCHED.swap(seen, Ordering::SeqCst) == seen {
+        return;
+    }
+    if let Some(app) = h.try_state::<Arc<App>>() {
+        app.servers.watched.store(seen, Ordering::SeqCst);
+    }
+    let _ = h.emit("trm:event", json!({ "name": "window.visible", "payload": seen }));
+}
+
 /// Ereignisse der App gehen als `trm:event` an die Oberfläche. Das Fenster wird erst nach dem Start bekannt, daher der Zwischenspeicher.
 static HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
@@ -116,6 +135,10 @@ pub(crate) fn options() -> Options {
             if let Some(h) = HANDLE.get() {
                 if name == "settings.changed" {
                     shortcut::apply(h);
+                }
+                // Live-Werte nur, wenn sie jemand sieht. Beim Einblenden lädt die Oberfläche den Stand neu.
+                if !WATCHED.load(Ordering::Relaxed) && matches!(name, "servers.log" | "servers.stats" | "system.usage") {
+                    return;
                 }
                 let _ = h.emit("trm:event", json!({ "name": name, "payload": payload }));
             }
@@ -208,7 +231,7 @@ fn ask(title: &str, text: &str) -> bool {
 }
 
 /// Einstellungen für den Webteil, die vor dem ersten Fenster feststehen müssen.
-fn graphics(data: &std::path::Path) {
+fn graphics(data: &std::path::Path) -> bool {
     let text = std::fs::read_to_string(data.join("settings.json")).unwrap_or_default();
     let set: Value = serde_json::from_str(&text).unwrap_or_default();
     let off = set["hardwareAcceleration"] == false;
@@ -217,23 +240,41 @@ fn graphics(data: &std::path::Path) {
             std::env::set_var(k, v);
         }
     };
-    if WINDOWS && off {
-        set("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu");
-    } else if !WINDOWS {
+    if WINDOWS {
         if off {
-            set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+            set("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu");
         }
-        // Mit dem Treiber von NVIDIA bleibt das Fenster sonst oft leer. Ohne Grafikkarte würde
-        // WebKit OpenGL auf dem Prozessor nachrechnen; das kostet gemessen rund 200 MB RAM.
-        let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
-        let gpu = std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")));
-        if off || nvidia || !gpu {
-            set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-        }
+        return !off;
     }
+    if off {
+        set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    }
+    // Mit dem Treiber von NVIDIA bleibt das Fenster sonst oft leer. Ohne Grafikkarte würde
+    // WebKit OpenGL auf dem Prozessor nachrechnen; das kostet gemessen rund 200 MB RAM.
+    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
+    let gpu = std::fs::read_dir("/dev/dri").is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("renderD")));
+    if off || nvidia || !gpu {
+        set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    gpu && !off
 }
 
-fn setup(a: &tauri::App, dirs: AppDirs) -> Result<(), Box<dyn std::error::Error>> {
+/// Was das Startbild wissen muss, bevor die Oberfläche nachfragen kann.
+fn boot_facts(setting: impl Fn(&str) -> Value, gpu: bool, hidden: bool) -> String {
+    let ui = setting("ui");
+    let motion = if setting("calmMode") == true {
+        json!("reduced")
+    } else {
+        ui["animations"].clone()
+    };
+    let facts = json!({
+        "version": env!("CARGO_PKG_VERSION"), "splash": ui["splash"], "sound": ui["splashSound"], "motion": motion,
+        "theme": setting("theme"), "language": setting("language"), "gpu": gpu, "hidden": hidden,
+    });
+    format!("window.__TRM_BOOT__={facts};")
+}
+
+fn setup(a: &tauri::App, dirs: AppDirs, gpu: bool) -> Result<(), Box<dyn std::error::Error>> {
     let h = a.handle();
     let _ = HANDLE.set(h.clone());
     let with = Services {
@@ -262,7 +303,15 @@ fn setup(a: &tauri::App, dirs: AppDirs) -> Result<(), Box<dyn std::error::Error>
         h.restart();
     }
     let conf = a.config().app.windows.first().ok_or("Fensterbeschreibung fehlt")?;
-    WebviewWindowBuilder::from_config(h, conf)?.build()?;
+    let mut b = WebviewWindowBuilder::from_config(h, conf)?.initialization_script(boot_facts(
+        |k| app.setting(k),
+        gpu,
+        START_HIDDEN.load(Ordering::SeqCst),
+    ));
+    if app.setting("theme") == "light" {
+        b = b.background_color(tauri::window::Color(243, 245, 246, 255));
+    }
+    b.build()?;
     if let Err(e) = tray::start(h) {
         app.warn(&format!("Kein Tray-Symbol: {e}"));
     }
@@ -309,7 +358,7 @@ fn main() {
     if std::env::args().any(|a| a == "--headless") {
         return headless::run(dirs);
     }
-    graphics(&dirs.data);
+    let gpu = graphics(&dirs.data);
     START_HIDDEN.store(std::env::args().any(|a| a == "--hidden"), Ordering::SeqCst);
     let mut b = tauri::Builder::default();
     // Ein zweiter Start holt das offene Fenster nach vorn. Mit eigenem Datenordner (Tests) zählt allein dessen Sperre.
@@ -328,7 +377,7 @@ fn main() {
     let result = b
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .setup(move |a| setup(a, dirs))
+        .setup(move |a| setup(a, dirs, gpu))
         .invoke_handler(tauri::generate_handler![trm_invoke])
         .on_window_event(|window, event| {
             let h = window.app_handle();
@@ -342,12 +391,14 @@ fn main() {
                     if h.state::<Arc<App>>().setting("runInBackground") == true && !CLOSING.load(Ordering::SeqCst) {
                         // Server laufen weiter, das Fenster kommt über das Tray-Symbol oder einen neuen Start zurück.
                         let _ = window.hide();
+                        look(h);
                     } else {
                         quit(h);
                     }
                 }
-                WindowEvent::Focused(false) => {
-                    if let Some(v) = popup {
+                WindowEvent::Focused(on) => {
+                    look(h);
+                    if let (false, Some(v)) = (on, popup) {
                         popups::blurred(h, v);
                     }
                 }
@@ -369,5 +420,26 @@ fn main() {
             }
         }),
         Err(e) => fail(&format!("Das Fenster konnte nicht geöffnet werden: {e}")),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_splash_knows_the_settings_before_the_window_opens() {
+        let set = json!({ "ui": { "splash": "short", "splashSound": true, "animations": "full" }, "calmMode": false, "theme": "light", "language": "de" });
+        let js = boot_facts(|k| set[k].clone(), true, false);
+        let facts: Value = serde_json::from_str(js.trim_start_matches("window.__TRM_BOOT__=").trim_end_matches(';')).unwrap();
+        assert_eq!(facts["splash"], "short");
+        assert_eq!(
+            (&facts["sound"], &facts["gpu"], &facts["hidden"]),
+            (&json!(true), &json!(true), &json!(false))
+        );
+        assert_eq!((facts["motion"].as_str(), facts["theme"].as_str()), (Some("full"), Some("light")));
+        let calm = boot_facts(|k| if k == "calmMode" { json!(true) } else { set[k].clone() }, false, true);
+        assert!(calm.contains(r#""motion":"reduced""#));
     }
 }

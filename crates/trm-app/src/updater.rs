@@ -207,7 +207,8 @@ impl App {
         Ok(found.filter(|f| f.version != self.version && !self.guard.is_bad(&f.version)))
     }
 
-    pub(crate) fn updater_check(&self) {
+    /// `by_hand`: Der Nutzer sucht selbst. Nur dann wird auch eine Version angeboten, die er verlassen hat.
+    pub(crate) fn updater_check(&self, by_hand: bool) {
         if !self.packaged {
             // Im Entwicklungsmodus gibt es keine Update-Quelle.
             return self.updater_set(|s| {
@@ -223,8 +224,10 @@ impl App {
             s.phase = "checking";
             s.error = None;
         });
-        let found = self.updater_find();
-        let auto = self.setting("updates")["autoInstall"] == true;
+        let left = |f: &Found| self.guard.was_left(&f.version);
+        let found = self.updater_find().map(|f| f.filter(|f| by_hand || !left(f)));
+        let known = found.as_ref().is_ok_and(|f| f.as_ref().is_some_and(left));
+        let auto = self.setting("updates")["autoInstall"] == true && !known;
         match found {
             Err(e) => self.updater_fail(&format!("Die Suche nach Updates ist fehlgeschlagen: {e}")),
             Ok(None) => self.updater_set(|s| {
@@ -309,6 +312,13 @@ impl App {
                 std::thread::sleep(self.servers.o.second);
             }
         }
+        // Die App wird beendet: nichts mehr installieren und vor allem nicht neu öffnen. Das übernimmt `install_on_quit`.
+        if self.servers.shutting_down.load(Ordering::SeqCst) {
+            return self.updater_set(|s| {
+                s.phase = "ready";
+                s.seconds_left = None;
+            });
+        }
         self.updater_set(|s| {
             s.phase = "installing";
             s.seconds_left = None;
@@ -338,9 +348,20 @@ impl App {
         });
     }
 
+    /// Ist das gefundene Update eine Version, die der Nutzer verlassen hat? Die installiert nur er selbst wieder.
+    fn updater_left(&self) -> bool {
+        let v = lock(&self.updater.state).version.clone();
+        v.is_some_and(|v| self.guard.was_left(&v))
+    }
+
     /// Beim Beenden, nachdem alle Server gestoppt sind: Ein geladenes Update still installieren.
     pub fn install_on_quit(&self) {
-        let auto = self.setting("updates")["autoInstall"] == true;
+        // Ein laufender Countdown merkt erst beim nächsten Schritt, dass die App endet.
+        let end = Instant::now() + self.servers.o.second * 3;
+        while self.updater.phase() == "countdown" && Instant::now() < end {
+            std::thread::sleep(self.servers.o.second / 20);
+        }
+        let auto = self.setting("updates")["autoInstall"] == true && !self.updater_left();
         if auto && self.updater.phase() == "ready" && self.updater.with.silent() {
             if let Some(_busy) = self.updater_begin() {
                 if let Err(e) = self.updater.with.install(false) {
@@ -352,9 +373,9 @@ impl App {
 
     /// Holt eine andere veröffentlichte Version zurück.
     fn updater_rollback(&self, version: &str) -> Result<(), ApiError> {
-        if Version::parse(version).is_err() {
+        let Ok(target) = Version::parse(version) else {
             return Err(bad("Ungültige Version."));
-        }
+        };
         if !self.packaged {
             return Err(bad("In der Entwicklungsversion lässt sich keine andere Version installieren."));
         }
@@ -368,6 +389,10 @@ impl App {
         drop(busy);
         if !loaded {
             return Err(internal(lock(&self.updater.state).error.clone().unwrap_or_default()));
+        }
+        // Sonst käme die verlassene Version bei der nächsten Suche sofort zurück.
+        if Version::parse(&self.version).is_ok_and(|mine| target < mine) {
+            self.guard.leave();
         }
         self.updater_install_later();
         Ok(())
@@ -437,14 +462,14 @@ impl App {
     fn updater_tick(&self, due: bool) {
         if due {
             let before = self.updater.phase();
-            self.updater_check();
+            self.updater_check(false);
             if before != "ready" && self.updater.phase() == "ready" && self.setting("notifications")["desktop"] == true {
                 let v = lock(&self.updater.state).version.clone().unwrap_or_default();
                 self.host
                     .notify("TRM-Craft", &format!("Version {v} ist geladen und kann installiert werden."));
             }
         }
-        if self.updater.phase() != "ready" {
+        if self.updater.phase() != "ready" || self.updater_left() {
             return;
         }
         let s = self.setting("updates");
@@ -463,7 +488,7 @@ impl App {
         Some(match c.strip_prefix("updater.")? {
             "getState" => Ok(json!(*lock(&self.updater.state))),
             "check" => {
-                self.updater_check();
+                self.updater_check(true);
                 null
             }
             "download" => {

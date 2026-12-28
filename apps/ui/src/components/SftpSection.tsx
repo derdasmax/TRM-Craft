@@ -3,12 +3,14 @@ import { copyText } from '../lib/clipboard'
 import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import type { SftpAddress, SftpAuditView, SftpGrantView, SftpStatus, SftpUserView } from '@trm/core'
-import { Button, Row, Section, Segmented, Switch } from './ui'
+import { Button, IconButton, NumberField, Row, Section, Segmented, Switch } from './ui'
 import { act } from '../lib/act'
+import { askConfirm } from '../lib/ask'
 import { invoke } from '../lib/bridge'
 import { useStore } from '../lib/store'
+import { dateTime, num } from '../lib/format'
 
-const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
+const field = 'field'
 const KIND_TEXT: Record<SftpAuditView['kind'], string> = {
   login: 'Angemeldet', 'login-failed': 'Anmeldung fehlgeschlagen', locked: 'Gesperrt (zu viele Fehlversuche)', logout: 'Abgemeldet', upload: 'Hochgeladen', download: 'Heruntergeladen',
   delete: 'Gelöscht', rename: 'Umbenannt', mkdir: 'Ordner angelegt', rmdir: 'Ordner gelöscht', setstat: 'Geändert', denied: 'Abgelehnt',
@@ -22,7 +24,7 @@ function copy(text: string, what = 'Kopiert.') {
 const ipLabel = (ip: string) => (ip === '127.0.0.1' || ip === '::1' || ip.startsWith('::ffff:127.') ? `${ip} (lokal oder Tunnel)` : ip)
 
 function Pill({ ok, children }: { ok: boolean; children: React.ReactNode }) {
-  return <span className={clsx('rounded-full px-2.5 py-0.5 text-[11.5px]', ok ? 'border border-[#23402F] bg-[#121C16] text-accent' : 'bg-raised text-muted')}>{children}</span>
+  return <span className={clsx('rounded-full px-2.5 py-0.5 text-[11.5px]', ok ? 'bg-accent/15 text-accent' : 'bg-raised text-muted')}>{children}</span>
 }
 
 function UserForm({ existing, onDone }: { existing?: SftpUserView; onDone: () => void }) {
@@ -47,19 +49,19 @@ function UserForm({ existing, onDone }: { existing?: SftpUserView; onDone: () =>
     if (ok) { notify(existing ? 'Benutzer gespeichert.' : password ? 'Benutzer angelegt. Notiere dir das Passwort jetzt: Es wird nicht noch einmal angezeigt.' : 'Benutzer angelegt.'); onDone() }
   }
   return (
-    <div className="glass my-3 space-y-3 rounded-card p-4" data-sftp="user-form">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="well my-3 space-y-3 p-4" data-sftp="user-form">
+      <div className="grid gap-3 c-sm:grid-cols-2">
         <label className="block"><span className="mb-1.5 block text-[12.5px] text-muted">Benutzername</span>
           <input value={name} disabled={!!existing} onChange={(e) => setName(e.target.value.toLowerCase())} maxLength={32} placeholder="z. B. freund1" className={clsx(field, 'w-full disabled:opacity-60')} aria-label="Benutzername" /></label>
         <label className="block"><span className="mb-1.5 block text-[12.5px] text-muted">Passwort {existing ? '(leer = unverändert)' : '(mindestens 12 Zeichen)'}</span>
           <div className="flex gap-2">
             <input value={password} type={show ? 'text' : 'password'} onChange={(e) => setPassword(e.target.value)} maxLength={128} autoComplete="new-password" className={clsx(field, 'min-w-0 flex-1 font-mono')} aria-label="Passwort" />
-            <button type="button" aria-label={show ? 'Passwort verbergen' : 'Passwort zeigen'} onClick={() => setShow((v) => !v)} className="no-drag hairline grid h-9 w-9 place-items-center rounded-ctl bg-raised/60 text-muted hover:text-fg">{show ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+            <IconButton label={show ? 'Passwort verbergen' : 'Passwort zeigen'} icon={show ? EyeOff : Eye} size={36} onClick={() => setShow((v) => !v)} />
             <Button variant="ghost" type="button" onClick={() => void generate()}><Dices size={14} />Erzeugen</Button>
           </div></label>
       </div>
       <label className="block"><span className="mb-1.5 block text-[12.5px] text-muted">Öffentlicher SSH-Schlüssel (optional, nur die .pub-Zeile „ssh-ed25519 AAAA…“)</span>
-        <textarea value={key} onChange={(e) => setKey(e.target.value)} rows={2} spellCheck={false} className={clsx(field, 'h-auto w-full resize-none py-2 font-mono text-[12px]')} aria-label="Öffentlicher SSH-Schlüssel" /></label>
+        <textarea value={key} onChange={(e) => setKey(e.target.value)} rows={2} spellCheck={false} className={clsx(field, '!h-auto w-full resize-none py-2 font-mono text-[12px]')} aria-label="Öffentlicher SSH-Schlüssel" /></label>
       <div>
         <div className="mb-1.5 text-[12.5px] text-muted">Zugriff auf Server</div>
         {servers.length === 0 ? <p className="text-[12.5px] text-muted">Es gibt noch keinen Server.</p> : (
@@ -91,7 +93,7 @@ function UserRow({ u, onEdit }: { u: SftpUserView; onEdit: () => void }) {
       </div>
       <Button variant="ghost" onClick={onEdit}>Bearbeiten</Button>
       <Button variant="ghost" onClick={() => void act(() => invoke('sftp.users.update', { name: u.name, enabled: !u.enabled }))}>{u.enabled ? 'Sperren' : 'Aktivieren'}</Button>
-      <button aria-label={`Benutzer ${u.name} löschen`} title="Löschen" onClick={async () => { if (!window.confirm(`Benutzer „${u.name}“ löschen? Laufende Verbindungen werden getrennt.`)) return; if ((await act(async () => { await invoke('sftp.users.remove', u.name); return true })) ) notify('Benutzer gelöscht.') }} className="no-drag grid h-8 w-8 place-items-center rounded-ctl text-muted hover:bg-danger/10 hover:text-danger"><Trash2 size={15} /></button>
+      <IconButton label={`Benutzer ${u.name} löschen`} icon={Trash2} tone="danger" onClick={async () => { if (!(await askConfirm(`Benutzer „${u.name}“ löschen? Laufende Verbindungen werden getrennt.`, { confirm: "Löschen", danger: true }))) return; if ((await act(async () => { await invoke('sftp.users.remove', u.name); return true })) ) notify('Benutzer gelöscht.') }} />
     </li>
   )
 }
@@ -102,8 +104,8 @@ function ConnectionCard({ st }: { st: SftpStatus }) {
   const u = user || st.users[0]?.name || 'benutzername'
   const url = address ? `sftp://${u}@${address.host}:${address.port}/` : ''
   return (
-    <div className="glass rounded-card p-4" data-sftp="connection">
-      <div className="mb-2 flex items-center gap-2 font-display text-[15px] font-semibold"><Plug size={16} className="text-accent" />Verbindung</div>
+    <div className="well p-4" data-sftp="connection">
+      <div className="mb-2 flex items-center gap-2 text-[15px] font-semibold"><Plug size={16} className="text-accent" />Verbindung</div>
       {!address ? (
         <p className="text-[13px] text-muted">{st.access === 'tailscale' ? 'Tailscale ist nicht verbunden. Siehe die Tailscale-Karte unten.' : 'Für diese Zugangsart gibt es noch keine Adresse.'}</p>
       ) : (
@@ -113,7 +115,7 @@ function ConnectionCard({ st }: { st: SftpStatus }) {
             <dt className="text-muted">Adresse</dt><dd className="select-text font-mono">{address.host}</dd>
             <dt className="text-muted">Port</dt><dd className="select-text font-mono">{address.port}</dd>
             <dt className="text-muted">Benutzer</dt>
-            <dd>{st.users.length > 1 ? <select value={u} onChange={(e) => setUser(e.target.value)} className={clsx(field, 'h-8 w-48')} aria-label="Benutzer für die Verbindungsdaten">{st.users.map((x) => <option key={x.name}>{x.name}</option>)}</select> : <span className="select-text font-mono">{u}</span>}</dd>
+            <dd>{st.users.length > 1 ? <select value={u} onChange={(e) => setUser(e.target.value)} className={clsx(field, '!h-8 w-48')} aria-label="Benutzer für die Verbindungsdaten">{st.users.map((x) => <option key={x.name}>{x.name}</option>)}</select> : <span className="select-text font-mono">{u}</span>}</dd>
           </dl>
           {address.note && <p className="mt-2 text-[12px] text-muted">{address.note}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -131,8 +133,8 @@ function TailscaleCard({ st }: { st: SftpStatus }) {
   const t = st.tailscale
   const [busy, setBusy] = useState(false)
   return (
-    <div className="glass rounded-card p-4" data-sftp="tailscale">
-      <div className="mb-2 flex items-center justify-between gap-2"><div className="font-display text-[15px] font-semibold">Tailscale (kostenlos, ohne Router-Einstellung)</div><Pill ok={t.running}>{t.running ? 'verbunden' : t.installed ? 'nicht verbunden' : 'nicht installiert'}</Pill></div>
+    <div className="well p-4" data-sftp="tailscale">
+      <div className="mb-2 flex items-center justify-between gap-2"><div className="text-[15px] font-semibold">Tailscale (kostenlos, ohne Router-Einstellung)</div><Pill ok={t.running}>{t.running ? 'verbunden' : t.installed ? 'nicht verbunden' : 'nicht installiert'}</Pill></div>
       {t.running ? (
         <p className="text-[13px]">Deine Tailscale-Adresse: <span className="select-text font-mono">{t.dnsName ?? t.ips[0]}</span>{t.ips[0] && t.dnsName ? <span className="text-muted"> ({t.ips[0]})</span> : null}</p>
       ) : (
@@ -144,7 +146,7 @@ function TailscaleCard({ st }: { st: SftpStatus }) {
         <li>Dort die Adresse oben in WinSCP, FileZilla oder TRM-Connect eintragen.</li>
       </ol>
       <div className="mt-3 flex flex-wrap gap-2">
-        {!t.installed && <Button variant="ghost" onClick={() => void invoke('shell.openExternal', 'https://tailscale.com/download')}><ExternalLink size={14} />Tailscale herunterladen</Button>}
+        {!t.installed && <Button variant="ghost" onClick={() => void act(() => invoke('shell.openExternal', 'https://tailscale.com/download'))}><ExternalLink size={14} />Tailscale herunterladen</Button>}
         <Button variant="ghost" disabled={busy} onClick={async () => { setBusy(true); await act(() => invoke('sftp.tailscale')); await act(() => invoke('sftp.status').then((s) => useStore.setState({ sftp: s }))); setBusy(false) }}>Erneut prüfen</Button>
       </div>
     </div>
@@ -154,7 +156,7 @@ function TailscaleCard({ st }: { st: SftpStatus }) {
 function Connections({ st }: { st: SftpStatus }) {
   if (st.connections.length === 0) return <p className="py-3 text-[13px] text-muted">Gerade ist niemand verbunden.</p>
   return (
-    <ul className="divide-y divide-line/[0.08]">
+    <ul className="divide-y divide-line/[0.06]">
       {st.connections.map((c) => (
         <li key={c.id} className="flex items-center gap-3 py-2.5 text-[13px]">
           <div className="min-w-0 flex-1"><span className="font-medium">{c.user}</span> <span className="font-mono text-[12px] text-muted">{ipLabel(c.ip)}</span><div className="text-[12px] text-muted">seit {new Date(c.since).toLocaleTimeString()}</div></div>
@@ -171,12 +173,12 @@ function AuditList({ rows }: { rows: SftpAuditView[] }) {
     <ul className="max-h-80 divide-y divide-line/[0.06] overflow-y-auto text-[12.5px]">
       {rows.map((r, i) => (
         <li key={`${r.ts}${i}`} className="flex flex-wrap gap-x-3 py-1.5">
-          <span className="font-mono text-muted">{new Date(r.ts).toLocaleString()}</span>
+          <span className="font-mono text-muted">{dateTime(r.ts)}</span>
           <span className={clsx(r.kind === 'login-failed' || r.kind === 'locked' || r.kind === 'denied' ? 'text-warn' : '')}>{KIND_TEXT[r.kind]}</span>
           <span className="font-medium">{r.user || '–'}</span>
           <span className="font-mono text-muted">{ipLabel(r.ip)}</span>
           {r.path && <span className="select-text truncate font-mono">{r.path}</span>}
-          {r.bytes ? <span className="text-muted">{(r.bytes / 1024).toFixed(1)} KB</span> : null}
+          {r.bytes ? <span className="text-muted">{num(r.bytes / 1024, 1)} KB</span> : null}
           {r.detail && <span className="text-muted">{r.detail}</span>}
         </li>
       ))}
@@ -212,29 +214,29 @@ export function SftpSection() {
       {st.error && <div className="py-3 text-[13px] text-danger" role="alert" data-state="error">{st.error}</div>}
       <Row title="Port" hint="Standard ist 2022. Ist er belegt, wähle einen anderen.">
         <div className="flex items-center gap-2">
-          <input type="number" min={1024} max={65535} value={port} onChange={(e) => setPort(Number(e.target.value))} className={clsx(field, 'w-28 font-mono tabular-nums')} aria-label="SFTP-Port" />
+          <NumberField min={1024} max={65535} value={port} onCommit={setPort} className="w-28" label="SFTP-Port" />
           <Button variant="ghost" disabled={busy || port === st.port} onClick={async () => { setBusy(true); const r = await act(() => invoke('sftp.setPort', port)); setBusy(false); if (r) { useStore.setState({ sftp: r }); notify(r.error ?? 'Port gespeichert.') } }}>Übernehmen</Button>
         </div>
       </Row>
       <Row title="Host-Schlüssel" hint="Beim ersten Verbinden zeigen WinSCP und FileZilla diesen Fingerabdruck. Vergleiche ihn, bevor du bestätigst.">
-        {st.fingerprint ? <div className="flex items-center gap-2"><span className="max-w-[320px] select-text break-all font-mono text-[11.5px]">{st.fingerprint}</span><button aria-label="Fingerabdruck kopieren" onClick={() => copy(st.fingerprint!, 'Fingerabdruck kopiert.')} className="no-drag grid h-8 w-8 place-items-center rounded-ctl text-muted hover:text-fg"><Copy size={14} /></button></div> : <span className="text-[12.5px] text-muted">Wird beim ersten Einschalten erzeugt.</span>}
+        {st.fingerprint ? <div className="flex items-center gap-2"><span className="max-w-[320px] select-text break-all font-mono text-[11.5px]">{st.fingerprint}</span><IconButton label="Fingerabdruck kopieren" icon={Copy} onClick={() => copy(st.fingerprint!, 'Fingerabdruck kopiert.')} /></div> : <span className="text-[12.5px] text-muted">Wird beim ersten Einschalten erzeugt.</span>}
       </Row>
       <Row title="Zugangsart" hint="Wie du von außen verbindest. Eine Portfreigabe am Router ist nicht nötig.">
         <Segmented id="sftp-access" value={st.access} onChange={(a) => void act(() => invoke('sftp.setAccess', a).then((r) => useStore.setState({ sftp: r })))} options={[{ value: 'local', label: 'Nur Heimnetz' }, { value: 'tailscale', label: 'Tailscale' }]} />
       </Row>
-      <div className="grid gap-4 py-4 lg:grid-cols-2">
+      <div className="grid gap-4 py-4 c-lg:grid-cols-2">
         <ConnectionCard st={st} />
         <TailscaleCard st={st} />
       </div>
       <div className="py-3">
-        <div className="mb-1 flex items-center justify-between"><h3 className="font-display text-[15px] font-semibold">Benutzer</h3>{editing === null && <Button onClick={() => setEditing('new')}><UserPlus size={14} />Benutzer anlegen</Button>}</div>
+        <div className="mb-1 flex items-center justify-between"><h3 className="text-[15px] font-semibold">Benutzer</h3>{editing === null && <Button onClick={() => setEditing('new')}><UserPlus size={14} />Benutzer anlegen</Button>}</div>
         {editing === 'new' && <UserForm onDone={() => setEditing(null)} />}
         {editUser && <UserForm key={editUser.name} existing={editUser} onDone={() => setEditing(null)} />}
-        {st.users.length === 0 ? <p className="py-3 text-[13px] text-muted">Noch kein Benutzer. Ohne Benutzer kann sich niemand verbinden.</p> : <ul className="divide-y divide-line/[0.08]">{st.users.map((u) => <UserRow key={u.name} u={u} onEdit={() => setEditing(u.name)} />)}</ul>}
+        {st.users.length === 0 ? <p className="py-3 text-[13px] text-muted">Noch kein Benutzer. Ohne Benutzer kann sich niemand verbinden.</p> : <ul className="divide-y divide-line/[0.06]">{st.users.map((u) => <UserRow key={u.name} u={u} onEdit={() => setEditing(u.name)} />)}</ul>}
       </div>
-      <div className="py-3"><h3 className="mb-1 font-display text-[15px] font-semibold">Aktive Verbindungen</h3><Connections st={st} /></div>
+      <div className="py-3"><h3 className="mb-1 text-[15px] font-semibold">Aktive Verbindungen</h3><Connections st={st} /></div>
       <div className="py-3" data-sftp="audit">
-        <div className="mb-1 flex items-center justify-between"><h3 className="font-display text-[15px] font-semibold">Verlauf</h3><Button variant="ghost" onClick={async () => setAudit((await act(() => invoke('sftp.audit'))) ?? [])}>{audit ? 'Aktualisieren' : 'Anzeigen'}</Button></div>
+        <div className="mb-1 flex items-center justify-between"><h3 className="text-[15px] font-semibold">Verlauf</h3><Button variant="ghost" onClick={async () => setAudit((await act(() => invoke('sftp.audit'))) ?? [])}>{audit ? 'Aktualisieren' : 'Anzeigen'}</Button></div>
         {audit && <AuditList rows={audit} />}
         <p className="mt-2 flex items-center gap-1.5 text-[12px] text-muted"><Check size={12} />Anmeldungen und Dateiänderungen (wer, was, wann, IP) stehen auch in der Datei logs\sftp-audit.log.</p>
       </div>
@@ -250,7 +252,7 @@ export function SftpServerCard({ serverId }: { serverId: string }) {
   const users = st.users.filter((u) => u.enabled && u.grants.some((g) => g.serverId === serverId))
   const address = st.addresses.find((a) => a.kind === st.access) ?? (st.access === 'local' ? st.addresses[0] : undefined)
   return (
-    <div className="glass mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card px-4 py-3 text-[13px]" data-sftp="server-card">
+    <div className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card px-4 py-3 text-[13px]" data-sftp="server-card">
       <Plug size={16} className="shrink-0 text-accent" />
       <span className="font-medium">SFTP-Zugang</span>
       {!st.enabled ? <span className="text-muted">ist ausgeschaltet.</span> : !st.running ? <span className="text-danger">{st.error ?? 'läuft nicht.'}</span> : (
@@ -258,10 +260,10 @@ export function SftpServerCard({ serverId }: { serverId: string }) {
           <Pill ok>läuft</Pill>
           {address ? <span className="select-text font-mono text-[12.5px]">{address.host}:{address.port}</span> : <span className="text-muted">noch keine Adresse für „{st.access}“</span>}
           <span className="text-muted">{users.length === 0 ? 'Kein Benutzer hat Zugriff auf diesen Server.' : users.map((u) => `${u.name} (${u.grants.find((g) => g.serverId === serverId)?.write ? 'schreiben' : 'lesen'})`).join(', ')}</span>
-          {address && <button aria-label="Adresse kopieren" onClick={() => copy(`${address.host}:${address.port}`, 'Adresse kopiert.')} className="no-drag grid h-7 w-7 place-items-center rounded-ctl text-muted hover:text-fg"><Copy size={13} /></button>}
+          {address && <IconButton label="Adresse kopieren" icon={Copy} size={28} onClick={() => copy(`${address.host}:${address.port}`, 'Adresse kopiert.')} />}
         </>
       )}
-      <button className="no-drag ml-auto text-accent hover:underline" onClick={() => setPage('settings')}>SFTP-Einstellungen</button>
+      <button className="no-drag ml-auto text-accent hover:underline" onClick={() => { useStore.getState().setSettingsSection('netzwerk'); setPage('settings') }}>SFTP-Einstellungen</button>
     </div>
   )
 }

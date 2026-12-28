@@ -37,6 +37,19 @@ pub fn list(java_dir: &Path, os: Os) -> Vec<(u32, PathBuf)> {
     out
 }
 
+fn home(java_dir: &Path, major: u32, jdk: bool) -> PathBuf {
+    if jdk {
+        java_dir.join(format!("jdk-{major}"))
+    } else {
+        java_home(java_dir, major)
+    }
+}
+
+/// Java, wenn es schon da ist. Es kommt erst fertig entpackt an seinen Platz, ist hier also nie halb.
+pub fn present(java_dir: &Path, os: Os, major: u32, jdk: bool) -> Option<PathBuf> {
+    Some(home(java_dir, major, jdk).join(java_binary(os))).filter(|p| p.is_file())
+}
+
 /// Gibt den Pfad zu Java `major` zurück und lädt es bei Bedarf (Adoptium, SHA-256 geprüft).
 pub fn ensure(
     java_dir: &Path,
@@ -84,11 +97,7 @@ fn install(
     http: &dyn Http,
     progress: &mut dyn FnMut(&str, Option<f64>),
 ) -> Result<PathBuf, String> {
-    let home = if jdk {
-        java_dir.join(format!("jdk-{major}"))
-    } else {
-        java_home(java_dir, major)
-    };
+    let home = home(java_dir, major, jdk);
     let bin = home.join(java_binary(os));
     if bin.is_file() {
         return Ok(bin);

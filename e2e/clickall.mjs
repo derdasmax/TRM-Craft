@@ -82,7 +82,16 @@ export async function clickAll(t, server) {
     t.check(`Klicks: ${label}`, bad.length === 0, bad.length ? bad.slice(0, 4).join(" | ") : `${r.clicked}`)
     if (process.env.CLICK_DEBUG) console.log("     ", r.names?.join(" · "))
   }
-  for (const id of ['dashboard', 'problems', 'security', 'diagnose', 'updates']) await sweep(`Seite ${id}`, () => nav(id))
+  for (const id of ['dashboard', 'problems', 'network', 'updates', 'mods']) await sweep(`Seite ${id}`, () => nav(id))
+  // Diese Seiten haben keinen eigenen Eintrag in der Seitenleiste. Die Schnellsuche kennt sie.
+  for (const [id, find] of [['security', 'Sicherheit|Security'], ['diagnose', 'Diagnose|Diagnostics'], ['storage', 'Speicher|Storage']]) {
+    await sweep(`Seite ${id}`, async () => {
+      await t.script("dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))")
+      await t.sleep(500)
+      await t.script("[...document.querySelectorAll('[data-palette] [role=option], [data-palette] button')].find((e) => new RegExp(arguments[0]).test(e.innerText)).click()", [find])
+      await t.sleep(400)
+    })
+  }
   await nav('settings')
   const sections = await t.script("return [...document.querySelectorAll('[data-section]')].map((e) => e.dataset.section)")
   t.check('Einstellungen haben alle Bereiche', sections.length >= 13, sections.join(','))
@@ -96,12 +105,25 @@ export async function clickAll(t, server) {
   if (server) {
     const open = async () => {
       await nav('dashboard')
-      await t.script("[...document.querySelectorAll('main *')].find((e) => e.children.length === 0 && e.textContent.trim() === arguments[0]).click()", [server])
+      await t.script("[...document.querySelectorAll('nav [data-server]')].find((e) => (e.innerText + e.title).includes(arguments[0])).click()", [server])
       await t.sleep(350)
     }
     await open()
     const tabs = await t.script("return [...document.querySelector('main [role=radiogroup]').querySelectorAll('[role=radio]')].map((e) => e.innerText.trim())")
-    t.check('Server-Seite hat alle Reiter', tabs.length >= 9, tabs.join(', '))
+    await t.script("document.querySelector('[data-tab-more]').click()")
+    await t.sleep(300)
+    const more = await t.script("return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())")
+    await t.script("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+    t.check('Server-Seite hat alle Reiter', tabs.length >= 6 && more.length >= 4, [...tabs, ...more].join(', '))
+    for (let i = 0; i < more.length; i++) {
+      await sweep(`Reiter ${more[i]}`, async () => {
+        await open()
+        await t.script("document.querySelector('[data-tab-more]').click()")
+        await t.sleep(300)
+        await t.script("document.querySelectorAll('[role=menu] [role=menuitem]')[arguments[0]].click()", [i])
+        await t.sleep(400)
+      }, true)
+    }
     for (let i = 0; i < tabs.length; i++) {
       await sweep(`Reiter ${tabs[i]}`, async () => {
         await open()

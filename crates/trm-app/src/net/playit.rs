@@ -16,7 +16,7 @@ use trm_platform::quiet_command;
 
 const API: &str = "https://api.playit.gg";
 /// Wartezeiten vor dem Neustart nach einem Absturz, in Sekunden.
-const DELAYS: [u32; 4] = [3, 10, 30, 60];
+pub(super) const DELAYS: [u32; 4] = [3, 10, 30, 60];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct Entry {
@@ -98,6 +98,8 @@ struct St {
     started: Option<Instant>,
     opened: HashSet<String>,
     wanted: Vec<Wanted>,
+    /// Namen, die in dieser Sitzung angelegt wurden: Bis sie bei playit auftauchen, darf keiner doppelt entstehen.
+    made: HashSet<String>,
 }
 
 pub(crate) struct Playit {
@@ -105,6 +107,10 @@ pub(crate) struct Playit {
     d: Deps,
     st: Mutex<St>,
     refreshing: Mutex<()>,
+}
+
+fn listed<'a>(l: &'a Value, name: &str) -> Option<&'a Value> {
+    l.as_array()?.iter().find(|t| t["name"] == name)
 }
 
 fn pending(w: &Wanted) -> Entry {
@@ -429,6 +435,7 @@ impl Playit {
                 let old = st.s.tunnels.take().unwrap_or_default();
                 let keep = |w: &Wanted| old.iter().find(|e| e.key == w.key && e.name == w.name).cloned();
                 st.s.tunnels = Some(list.iter().map(|w| keep(w).unwrap_or_else(|| pending(w))).collect());
+                st.made.retain(|n| list.iter().any(|w| w.name == *n));
                 st.wanted = list;
             });
         }
@@ -437,7 +444,10 @@ impl Playit {
 
     /// Nach einem Fehler erneut versuchen, z. B. nachdem Premium gebucht wurde.
     pub fn retry(&self) {
-        self.change(|st| st.s.tunnels = Some(st.wanted.iter().map(pending).collect()));
+        self.change(|st| {
+            st.made.clear();
+            st.s.tunnels = Some(st.wanted.iter().map(pending).collect());
+        });
         self.in_background(Playit::refresh);
     }
 
@@ -468,20 +478,22 @@ impl Playit {
     /// Fragt die vorhandenen Tunnel ab, legt fehlende an und zeigt die Adressen.
     fn refresh(&self) {
         let _one = lock(&self.refreshing);
-        let (run, wanted, old) = {
+        let (run, wanted, old, mut made) = {
             let st = lock(&self.st);
             if st.pid.is_none() {
                 return;
             }
-            (st.run, st.wanted.clone(), st.s.tunnels.clone().unwrap_or_default())
+            (st.run, st.wanted.clone(), st.s.tunnels.clone().unwrap_or_default(), st.made.clone())
         };
         let Ok(mut data) = self.api("/v1/agents/rundata", &json!({})) else {
             return;
         };
         let find = |d: &Value, name: &str| {
-            let t = d["tunnels"].as_array()?.iter().find(|t| t["name"] == name)?;
-            t["display_address"].as_str().map(str::to_string)
+            let t = listed(&d["tunnels"], name)?;
+            t["display_address"].as_str().filter(|a| !a.is_empty()).map(str::to_string)
         };
+        // Ein neuer Tunnel hat anfangs noch keine Adresse oder steht erst unter `pending`. Es gibt ihn trotzdem schon.
+        let known = |d: &Value, name: &str| ["tunnels", "pending"].iter().any(|k| listed(&d[*k], name).is_some());
         let ok = |w: &Wanted, a: String| Entry {
             status: "ok",
             address: Some(a),
@@ -491,11 +503,20 @@ impl Playit {
         let (mut list, mut created) = (vec![], false);
         for w in &wanted {
             let cur = old.iter().find(|e| e.key == w.key).cloned().unwrap_or_else(|| pending(w));
+            let here = known(&data, &w.name) || made.contains(&w.name);
             list.push(match (find(&data, &w.name), &agent) {
-                (Some(a), _) => ok(w, a),
-                (None, Some(id)) if cur.status == "pending" => match self.create(id, w) {
+                (Some(a), id) => match self.follow_port(listed(&data["tunnels"], &w.name), id.as_deref(), w, &wanted) {
+                    Ok(()) => ok(w, a),
+                    Err(e) => Entry {
+                        status: "error",
+                        message: Some(e),
+                        ..pending(w)
+                    },
+                },
+                (None, Some(id)) if cur.status == "pending" && !here => match self.create(id, w) {
                     Ok(()) => {
                         created = true;
+                        made.insert(w.name.clone());
                         pending(w)
                     }
                     Err(c) => {
@@ -511,6 +532,7 @@ impl Playit {
             });
         }
         if created {
+            lock(&self.st).made.extend(made);
             if let Ok(d) = self.api("/v1/agents/rundata", &json!({})) {
                 data = d;
                 for (w, e) in wanted.iter().zip(&mut list) {
@@ -551,6 +573,30 @@ impl Playit {
                 st.s.claim_url = None;
             }
         });
+    }
+
+    /// Hat der Server einen anderen Port bekommen, muss auch der vorhandene Tunnel dorthin zeigen.
+    fn follow_port(&self, t: Option<&Value>, agent: Option<&str>, w: &Wanted, all: &[Wanted]) -> Result<(), String> {
+        let field = |t: &Value| {
+            let l = t["agent_config"]["fields"].as_array()?;
+            let f = l.iter().find(|f| f["name"] == "local_port")?;
+            f["value"].as_str()?.trim().parse::<u16>().ok()
+        };
+        // Teilen sich zwei Server einen Namen, ist nicht klar, wem der Tunnel gehört.
+        let own = all.iter().filter(|x| x.name == w.name).count() == 1;
+        let Some((t, id)) = t.filter(|t| own && field(t).is_some_and(|p| p != w.port)).zip(agent) else {
+            return Ok(());
+        };
+        let body = json!({
+            "tunnel_id": t["id"], "local_ip": "127.0.0.1", "local_port": w.port, "agent_id": id,
+            "enabled": t["disabled_reason"].is_null(),
+        });
+        self.api("/tunnels/update", &body).map(drop).map_err(|e| {
+            format!(
+                "Der Tunnel zeigt noch auf den alten Port und ließ sich nicht ändern ({e}). Stelle ihn bei playit.gg auf {}.",
+                w.port
+            )
+        })
     }
 
     fn create(&self, agent: &str, w: &Wanted) -> Result<(), String> {

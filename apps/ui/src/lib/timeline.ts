@@ -1,4 +1,5 @@
 import type { BackupInfo } from '@trm/core'
+import { locale } from './format'
 
 export interface TimelineEntry { b: BackupInfo; delta: number | null; kind: 'manuell' | 'sicherheit' | 'zeitplan' | 'normal' }
 export interface TimelineDay { key: string; label: string; entries: TimelineEntry[] }
@@ -10,8 +11,8 @@ export function dayLabel(t: number, now = Date.now()): string {
   const diff = Math.round((startOf(now) - startOf(t)) / DAY)
   if (diff === 0) return 'Heute'
   if (diff === 1) return 'Gestern'
-  if (diff < 7) return new Date(t).toLocaleDateString('de-DE', { weekday: 'long' })
-  return new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
+  if (diff < 7) return new Date(t).toLocaleDateString(locale(), { weekday: 'long' })
+  return new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 export function relative(t: number, now = Date.now()): string {

@@ -507,3 +507,122 @@ fn bedrock_server_of_the_other_system_gets_its_own_program() {
     assert!(fs::read_to_string(dir.join("server.properties")).unwrap().contains("Meine Welt"));
     assert!(!dir.join(".trm/bedrock-programm").exists());
 }
+
+/// Beide suchen ihren Port, bevor einer von ihnen in der Liste steht.
+#[test]
+fn servers_created_together_get_different_ports() {
+    let mut m = all();
+    m.hook = Some(std::sync::Arc::new(|url| {
+        if url.contains("fill-data.papermc.io") {
+            std::thread::sleep(Duration::from_millis(800));
+        }
+    }));
+    let e = env(m);
+    let made: Vec<Value> = std::thread::scope(|s| {
+        let one = |n: &'static str| {
+            let e = &e;
+            s.spawn(move || {
+                let mut i = input(n, "paper", "1.21.4");
+                i["input"]["crossplay"] = json!(true);
+                call(e, "servers.create", i)
+            })
+        };
+        let all = [one("A"), one("B"), one("C")];
+        all.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    for k in ["port", "bedrockPort"] {
+        let mut p: Vec<u64> = made.iter().map(|r| r[k].as_u64().unwrap()).collect();
+        p.sort_unstable();
+        p.dedup();
+        assert_eq!(p.len(), 3, "{k}: {p:?}");
+    }
+    // Ein gescheiterter Versuch gibt seinen Port wieder her.
+    let port = json!(free_port());
+    let mut bad = input("K", "forge", "1.8.9");
+    bad["input"]["port"] = port.clone();
+    fails(&e, "servers.create", bad);
+    let mut good = input("G", "paper", "1.21.4");
+    good["input"]["port"] = port.clone();
+    assert_eq!(call(&e, "servers.create", good)["port"], port);
+}
+
+#[test]
+fn a_restored_bedrock_server_still_starts() {
+    let e = env(all());
+    let (id, _) = make(&e, "bedrock");
+    let b = call(&e, "backups.create", json!({"id":id}));
+    call(&e, "backups.restore", json!({"id":id,"file":b["file"]}));
+    run_and_stop(&e, &id);
+}
+
+/// Ein schlafender Server ist nach dem Ändern des Ports sofort unter dem neuen erreichbar.
+#[test]
+fn sleeping_server_moves_to_its_new_port() {
+    let e = env(all());
+    let (id, _) = make(&e, "paper");
+    call(
+        &e,
+        "servers.update",
+        json!({"id":id,"patch":{"smartStart":{"enabled":true,"idleMinutes":2}}}),
+    );
+    let old = call(&e, "servers.list", Value::Null)[0]["port"].as_u64().unwrap() as u16;
+    let new = free_port();
+    call(
+        &e,
+        "servers.properties.set",
+        json!({"id":id,"values":{"server-port":new.to_string()}}),
+    );
+    let ping = |p| {
+        e.rt.block_on(trm_core::ping::server_list_ping("127.0.0.1", p, Duration::from_secs(3)))
+    };
+    assert!(ping(new).is_ok());
+    assert!(ping(old).is_err());
+    assert_eq!(call(&e, "servers.list", Value::Null)[0]["sleeping"], true);
+}
+
+/// Spieler mit Vorsilbe (Teams) oder ganz unlesbarem Namen zählen: Ihr Server geht nicht schlafen.
+#[test]
+fn smart_start_never_stops_a_server_with_players() {
+    let e = env(all());
+    let (id, _) = make(&e, "paper");
+    call(
+        &e,
+        "servers.update",
+        json!({"id":id,"patch":{"smartStart":{"enabled":true,"idleMinutes":2}}}),
+    );
+    call(&e, "servers.start", json!(id));
+    assert!(wait_status(&e, &id, "running"));
+    let s = e.app.servers.clone();
+    let cmd = |c: &str| call(&e, "servers.command", json!({"id":id,"command":c}));
+    let view = || call(&e, "servers.list", Value::Null)[0].clone();
+    cmd("ghost [Admin] Steve");
+    until("Steve erkannt", || {
+        e.rt.block_on(s.reconcile());
+        view()["players"] == json!(["Steve"])
+    });
+    let start = Instant::now();
+    let idle = |min: u64| s.check_idle(start + Duration::from_secs(min * 60));
+    idle(0);
+    idle(60);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(view()["status"], "running");
+    cmd("leave [Admin] Steve");
+    until("Steve weg", || {
+        e.rt.block_on(s.reconcile());
+        view()["players"] == json!([])
+    });
+    cmd("ghost <<>>");
+    std::thread::sleep(Duration::from_millis(200));
+    e.rt.block_on(s.reconcile());
+    idle(120);
+    idle(180);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(view()["status"], "running");
+    // Wirklich leer: Jetzt darf er schlafen.
+    cmd("leave <<>>");
+    std::thread::sleep(Duration::from_millis(200));
+    e.rt.block_on(s.reconcile());
+    idle(240);
+    idle(300);
+    until("schläft", || view()["sleeping"] == true);
+}

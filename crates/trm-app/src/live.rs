@@ -84,16 +84,16 @@ impl Servers {
         });
         let me = self.clone();
         self.o.rt.spawn(async move {
-            let mut s = System::new();
+            let meter = Arc::new(Mutex::new(crate::usage::Meter::new(&me.dirs.data)));
             while me.pause(2).await {
-                s.refresh_cpu_usage();
-                s.refresh_memory();
-                let mb = |b: u64| b / 1_048_576;
-                let used = s.total_memory().saturating_sub(s.available_memory());
-                me.emit(
-                    "system.usage",
-                    json!({ "cpu": s.global_cpu_usage().round() as u32, "ramUsedMb": mb(used), "ramTotalMb": mb(s.total_memory()) }),
-                );
+                // Schaut niemand hin, wird nichts gemessen und nichts geschickt.
+                let (me, meter) = (me.clone(), meter.clone());
+                let _ = tokio::task::spawn_blocking(move || {
+                    if me.watched.load(Ordering::Relaxed) {
+                        me.emit("system.usage", lock(&meter).read());
+                    }
+                })
+                .await;
             }
         });
         let me = self.clone();
@@ -192,7 +192,7 @@ impl Servers {
                 .unwrap_or_else(|| Duration::from_secs(u64::from(r.smart_start.idle_minutes) * 60));
             let sleep = {
                 let mut l = lock(&rt.live);
-                if !rt.proc.players().is_empty() {
+                if !rt.proc.players().is_empty() || l.online > 0 {
                     l.empty_since = None;
                     false
                 } else {

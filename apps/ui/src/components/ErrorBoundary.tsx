@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { Button } from './ui'
 import { copyDetails } from './LoadState'
 import { resetLazyComponents } from '../lib/lazy'
 import { invoke } from '../lib/bridge'
@@ -29,17 +30,17 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
     if (!error) return this.props.children
     if (this.props.variant === 'inline') return this.props.fallback ?? null
     const body = (
-      <div className="glass w-full max-w-lg rounded-card p-6" role="alert">
-        <h2 className="font-display text-[17px] font-semibold">Hier ist ein Fehler aufgetreten</h2>
+      <div className="card w-full max-w-lg  p-6" role="alert">
+        <h2 className="t-head">Hier ist ein Fehler aufgetreten</h2>
         <p className="mt-1 text-[13px] text-muted">Der Rest der App funktioniert weiter. Menü und Titelleiste bleiben bedienbar.</p>
-        <pre className="mt-3 max-h-48 select-text overflow-auto whitespace-pre-wrap rounded-ctl bg-raised/60 p-3 font-mono text-[12px] text-danger">{error.message}{error.stack ? `\n\n${error.stack.split('\n').slice(0, 4).join('\n')}` : ''}</pre>
+        <pre className="mt-3 max-h-48 select-text overflow-auto whitespace-pre-wrap well p-3 font-mono text-[12px] text-danger">{error.message}{error.stack ? `\n\n${error.stack.split('\n').slice(0, 4).join('\n')}` : ''}</pre>
         <div className="mt-4 flex gap-2">
-          <button className="no-drag rounded-ctl bg-accent px-4 py-2 text-[13px] font-medium text-accent-fg" onClick={() => { resetLazyComponents(); this.setState({ error: null }) }}>Erneut versuchen</button>
-          <button className="no-drag hairline rounded-ctl bg-raised/60 px-4 py-2 text-[13px]" onClick={() => void copyDetails(`${error.message}\n${error.stack ?? ''}`)}>Details kopieren</button>
-          {this.props.onClose && <button className="no-drag hairline rounded-ctl bg-raised/60 px-4 py-2 text-[13px]" onClick={() => { this.setState({ error: null }); this.props.onClose?.() }}>Schließen</button>}
+          <Button onClick={() => { resetLazyComponents(); this.setState({ error: null }) }}>Erneut versuchen</Button>
+          <Button variant="ghost" onClick={() => void copyDetails(`${error.message}\n${error.stack ?? ''}`)}>Details kopieren</Button>
+          {this.props.onClose && <Button variant="ghost" onClick={() => { this.setState({ error: null }); this.props.onClose?.() }}>Schließen</Button>}
         </div>
       </div>
     )
-    return this.props.variant === 'page' ? <div className="grid place-items-center p-10">{body}</div> : <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-6">{body}</div>
+    return this.props.variant === 'page' ? <div className="page-pad grid place-items-center">{body}</div> : <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-6">{body}</div>
   }
 }

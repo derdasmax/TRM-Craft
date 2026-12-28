@@ -3,10 +3,12 @@ import { copyText } from '../lib/clipboard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import type { Problem } from '@trm/core'
+import { Logo } from '../components/Logo'
 import { LiveMap } from '../components/LiveMap'
 import { invoke } from '../lib/bridge'
 import { useStore } from '../lib/store'
 import { PopupRoot } from './PopupRoot'
+import { num } from '../lib/format'
 
 const iconBtn = 'menu-item grid h-7 w-7 place-items-center rounded-[6px] outline-none disabled:opacity-40'
 
@@ -59,8 +61,8 @@ export function FlyoutView() {
     <PopupRoot>
       <div data-flyout className="flex max-h-[664px] flex-col">
         <header className="flex items-center gap-2 border-b border-line/[0.08] px-4 py-3">
-          <img src="./logo.svg" alt="" width={22} height={22} className="rounded-[5px]" draggable={false} />
-          <h1 className="flex-1 font-display text-[14.5px] font-semibold">TRM-Craft</h1>
+          <Logo size={22} id="fly" />
+          <h1 className="flex-1 text-[14.5px] font-semibold">TRM-Craft</h1>
           <button className="menu-item flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12px] outline-none" onClick={() => act({ action: 'open-app' })} data-flyout-open-app><AppWindow size={14} strokeWidth={1.6} />App öffnen</button>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
@@ -83,7 +85,7 @@ export function FlyoutView() {
             const on = s.status === 'running' || s.status === 'starting'
             const last = stats[s.id]?.at(-1)
             return (
-              <section key={s.id} data-flyout-server={s.id} className="rounded-[8px] bg-fg/[0.04] p-3">
+              <section key={s.id} data-flyout-server={s.id} className="rounded-[14px] bg-fg/[0.045] p-3">
                 <div className="flex items-center gap-2">
                   <span className={clsx('h-2 w-2 shrink-0 rounded-full', on ? 'bg-accent' : s.status === 'crashed' ? 'bg-danger' : 'bg-muted/60')} />
                   <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{s.name}</span>
@@ -91,7 +93,7 @@ export function FlyoutView() {
                 </div>
                 <div className="mt-1.5 flex items-center justify-between text-[12px] text-muted">
                   <span>{s.players.length} Spieler{s.players.length > 0 ? `: ${s.players.slice(0, 3).join(', ')}${s.players.length > 3 ? ' …' : ''}` : ''}</span>
-                  {on && last && <span className="font-mono tabular-nums">{Math.round(last.cpu)} % · {(last.ramMb / 1024).toFixed(1)} GB</span>}
+                  {on && last && <span className="font-mono tabular-nums">{Math.round(last.cpu)} % · {num(last.ramMb / 1024, 1)} GB</span>}
                 </div>
                 <div className="mt-2 flex items-center gap-1">
                   {!on && <button className={iconBtn} aria-label={`${s.name} starten`} data-act="start" onClick={() => void invoke('servers.start', s.id).catch(() => {})}><Play size={14} strokeWidth={1.8} /></button>}
@@ -102,7 +104,7 @@ export function FlyoutView() {
               </section>
             )
           })}
-          {active && active.edition === 'java' && <div className="[&_section]:!p-3 [&_svg]:max-w-full"><LiveMap server={active} compact /></div>}
+          {active && active.edition === 'java' && <div className="[&_section]:!p-3 [&_svg]:max-w-full"><LiveMap server={active} /></div>}
           <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void send() }} data-flyout-command>
             {running.length > 1 && <select aria-label="Server für den Befehl" value={target?.id ?? ''} onChange={(e) => setPick(e.target.value)} className="h-8 max-w-[110px] rounded-[6px] bg-fg/[0.06] px-1.5 text-[12px] outline-none">{running.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
             <input value={cmd} onChange={(e) => setCmd(e.target.value)} disabled={!target} placeholder={target ? `Befehl an ${target.name}` : 'Kein Server läuft'} aria-label="Befehl senden" className="h-8 min-w-0 flex-1 select-text rounded-[6px] bg-fg/[0.06] px-2.5 text-[12.5px] outline-none placeholder:text-muted focus-visible:ring-1 focus-visible:ring-accent/60 disabled:opacity-50" />

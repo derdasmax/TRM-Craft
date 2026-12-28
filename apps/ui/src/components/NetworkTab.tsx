@@ -1,4 +1,3 @@
-import { AnimatePresence } from 'framer-motion'
 import { copyText } from '../lib/clipboard'
 import { BookOpen, Copy, Globe, Network, Radar, ShieldCheck, Waypoints } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
@@ -13,16 +12,15 @@ import { useT, type Key } from '../lib/i18n'
 import { useStore } from '../lib/store'
 import { LoadState } from './LoadState'
 import { PlayitServerTunnels } from './PlayitCard'
-import { useLoad } from '../lib/load'
 
-const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
+const field = 'field'
 export const Card = ({ icon: I, title, children, className }: { icon: typeof Globe; title: string; children: React.ReactNode; className?: string }) => (
-  <section className={clsx('hairline rounded-card bg-surface p-5', className)}><h3 className="mb-3 flex items-center gap-2 font-display text-[15px] font-semibold"><I size={16} strokeWidth={1.75} className="text-accent" />{title}</h3>{children}</section>
+  <section className={clsx('card min-w-0 p-5', className)}><h3 className="t-head mb-3 flex items-center gap-2.5"><I size={17} strokeWidth={1.8} className="text-accent" />{title}</h3>{children}</section>
 )
 
 function Addr({ label, address, port, note, copyLabel, udpLabel, portLabel, onCopy }: { label: string; address: string; port?: number; note?: string; copyLabel: string; udpLabel: string; portLabel: string; onCopy: (text: string) => void }) {
   return (
-    <div className="flex items-center gap-3 rounded-ctl bg-raised/50 px-4 py-3">
+    <div className="flex items-center gap-3 well px-4 py-3">
       <div className="min-w-0 flex-1"><div className="text-[12px] text-muted">{label}</div><div className="select-text truncate font-mono text-[15px]">{address}{port ? <span className="text-muted"> · {portLabel} {port} {udpLabel}</span> : null}</div>{note && <div className="text-[12px] text-muted">{note}</div>}</div>
       <Button variant="ghost" aria-label={copyLabel} onClick={() => onCopy(port ? `${address}:${port}` : address)}><Copy size={14} />{copyLabel}</Button>
     </div>
@@ -31,9 +29,9 @@ function Addr({ label, address, port, note, copyLabel, udpLabel, portLabel, onCo
 
 export function Tile({ label, children, ok }: { label: string; children: React.ReactNode; ok?: boolean }) {
   return (
-    <div className={clsx('rounded-card border p-4', ok ? 'border-[#23402F] bg-gradient-to-b from-[#121C16] to-surface' : 'border-line/[0.075] bg-surface')}>
-      <div className="text-[12px] text-muted">{label}</div>
-      <div className={clsx('mt-1.5 select-text truncate font-mono text-[19px] font-medium', ok && 'text-accent')}>{children}</div>
+    <div className="card min-w-0 px-5 py-4">
+      <div className="t-label">{label}</div>
+      <div className={clsx('mt-1 select-text truncate font-mono text-[18px] font-medium', ok && 'text-accent')}>{children}</div>
     </div>
   )
 }
@@ -78,7 +76,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
     void loadAll()
     return ok
   }
-  const copy = (text: string) => { void copyText(text); notify(t('net.copied')) }
+  const copy = (text: string) => void copyText(text).then(() => notify(t('net.copied')), () => notify(t('net.copyFailed')))
   const ports = [{ port: server.port, protocol: server.edition === 'bedrock' ? 'UDP' : 'TCP' }, ...(server.bedrockPort ? [{ port: server.bedrockPort, protocol: 'UDP' }] : [])]
   const qrText = join.java?.address ?? (join.bedrock ? `${join.bedrock.address}:${join.bedrock.port}` : '')
   const mine = upnp?.mapped.some((m) => m.port === server.port)
@@ -86,13 +84,13 @@ export function NetworkTab({ server }: { server: ServerView }) {
   const reachOk = reach?.some((r) => r.online)
   if (boot.status !== 'ready') return <LoadState q={bootQ} />
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <div className="grid gap-4 sm:grid-cols-3 lg:col-span-3">
+    <div className="grid gap-4 c-lg:grid-cols-3">
+      <div className="grid gap-4 c-sm:grid-cols-3 c-lg:col-span-3">
         <Tile label={t('net.public')}>{info?.publicIp ?? t('net.unknown')}</Tile>
         <Tile label={t('net.local')}>{info?.localIps[0] ?? t('net.unknown')}</Tile>
         <Tile label={t('net.reach')} ok={!!reachOk}>{reach === null ? t('net.reach.unchecked') : reachOk ? t('net.reach.yes') : t('net.reach.no')}</Tile>
       </div>
-      <div className="lg:col-span-3"><Card icon={Globe} title={t('net.join')}>
+      <div className="c-lg:col-span-3"><Card icon={Globe} title={t('net.join')}>
         {!join.java && !join.bedrock ? <p className="text-[13px] text-muted">{t('net.join.none')}</p> : (
           <div className="flex flex-wrap items-start gap-4">
             <div className="min-w-[260px] flex-1 space-y-2.5">
@@ -102,10 +100,9 @@ export function NetworkTab({ server }: { server: ServerView }) {
             {qrText && <QrCode text={qrText} />}
           </div>
         )}
-        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[12px] text-muted"><span>{t('net.public')}: {info?.publicIp ?? t('net.unknown')}</span><span>{t('net.local')}: {info?.localIps[0] ?? t('net.unknown')}</span></div>
       </Card></div>
 
-      <Card icon={Network} title={t('net.dom')} className="lg:col-span-2 lg:row-span-2">
+      <Card icon={Network} title={t('net.dom')} className="c-lg:col-span-2">
         {!hasToken ? (
           <div className="space-y-2"><p className="text-[12.5px] text-muted">{t('net.dom.token.hint')}</p>
             <div className="flex gap-2"><input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} aria-label={t('net.dom.token')} placeholder={t('net.dom.token')} className={clsx(field, 'flex-1 font-mono')} />
@@ -117,7 +114,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
             <div className="grid grid-cols-[1fr_auto] gap-2"><input value={dom.domain} onChange={(e) => setDom({ ...dom, domain: e.target.value })} placeholder="meinname.net" aria-label={t('net.dom.domain')} className={field} /><input value={dom.sub} onChange={(e) => setDom({ ...dom, sub: e.target.value })} placeholder="play" aria-label={t('net.dom.sub')} className={clsx(field, 'w-28')} /></div>
             {server.edition === 'java' && <label className="flex items-center justify-between gap-3 text-[13px]">{t('net.dom.srv')}<Switch label={t('net.dom.srv')} checked={dom.srv} onChange={(srv) => setDom({ ...dom, srv })} /></label>}
             <div className="flex gap-2"><Button disabled={!!busy || !dom.domain.trim()} onClick={() => run('ds', () => invoke('net.domain.set', { id: server.id, domain: dom.domain, sub: dom.sub, srv: server.edition === 'java' && dom.srv }), t('net.dom.done'))}>{t('net.dom.setup')}</Button>
-              <Button variant="ghost" onClick={async () => { const r = await invoke('net.cf.verify'); notify(r.ok ? t('net.dom.verified') : (r.message ?? '')) }}>{t('net.dom.verify')}</Button></div>
+              <Button variant="ghost" onClick={async () => { const r = await act(() => invoke('net.cf.verify')); if (r) notify(r.ok ? t('net.dom.verified') : (r.message ?? '')) }}>{t('net.dom.verify')}</Button></div>
           </div>
         )}
       </Card>
@@ -125,7 +122,7 @@ export function NetworkTab({ server }: { server: ServerView }) {
       <Card icon={Radar} title={t('net.reach')}>
         <div className="flex items-center gap-3"><Button disabled={busy === 'reach' || server.status !== 'running'} onClick={async () => { setBusy('reach'); const r = await act(() => invoke('net.reach', server.id)); setBusy(null); if (r) setReach(r) }}>{t('net.reach.check')}</Button></div>
         <p className="mt-2 text-[12px] text-muted">{t('net.reach.privacy')}</p>
-        {reach?.map((r) => <div key={r.address} role="status" className={clsx('mt-3 rounded-ctl px-3 py-2 text-[13px]', r.online ? 'bg-accent/10 text-accent' : 'bg-danger/10')}><span className="font-mono">{r.address}</span>: {r.online ? t('net.reach.ok') : r.hint}</div>)}
+        {reach?.map((r) => <div key={r.address} role="status" className={clsx('mt-3 rounded-ctl px-3 py-2 text-[13px]', r.online ? 'bg-accent/10 text-accent' : 'bg-[rgb(var(--danger-fill)/0.14)]')}><span className="font-mono">{r.address}</span>: {r.online ? t('net.reach.ok') : r.hint}</div>)}
       </Card>
 
       <Card icon={Waypoints} title={t('net.upnp')}>
@@ -138,27 +135,27 @@ export function NetworkTab({ server }: { server: ServerView }) {
         <ul className="mt-3 font-mono text-[12px] text-muted">{ports.map((p) => <li key={p.port}>{p.protocol} {p.port}</li>)}</ul>
       </Card>
 
-      <Card icon={ShieldCheck} title={t('net.fw')}>
+      <Card icon={ShieldCheck} title={t('net.fw')} className="c-lg:col-span-2">
         {fw && !fw.supported ? <p className="text-[13px] text-muted">{fw.note ?? t('net.fw.unsupported')}</p> : <>
           <ul className="mb-3 space-y-1 font-mono text-[12.5px]">{fw?.rules.map((r) => <li key={`${r.protocol}${r.port}`} className="flex justify-between"><span>{r.protocol} {r.port}</span><span className={r.present ? 'text-accent' : 'text-warn'}>{r.present ? t('net.fw.present') : t('net.fw.missing')}</span></li>)}</ul>
           <div className="flex flex-wrap gap-2"><Button disabled={!!busy} onClick={() => run('fa', () => invoke('net.firewall.add', server.id), t('net.fw.done'))}>{t('net.fw.add')}</Button><Button variant="ghost" disabled={!!busy} onClick={() => run('fr', () => invoke('net.firewall.remove', server.id), t('net.fw.done'))}>{t('net.fw.remove')}</Button></div>
           <p className="mt-2 text-[12px] text-muted">{t('net.fw.admin')}</p></>}
       </Card>
 
-      <Card icon={Waypoints} title={t('net.tun')} className="lg:col-span-3">
+      <Card icon={Waypoints} title={t('net.tun')} className="c-lg:col-span-3">
         <p className="mb-3 text-[12.5px] text-muted">{t('net.tun.hint')}</p>
         <div className="flex flex-wrap items-center gap-2">
           {tunnel.status === 'stopped' || tunnel.status === 'error' ? <Button onClick={() => act(() => invoke('net.tunnel.start'))}>{t('net.tun.start')}</Button> : <Button variant="ghost" onClick={() => act(() => invoke('net.tunnel.stop'))}>{t('net.tun.stop')}</Button>}
           <span className="text-[12.5px] text-muted">{t(`net.tun.status.${tunnel.status}` as Key)}</span>
-          {tunnel.claimUrl && <Button variant="ghost" onClick={() => invoke('shell.openExternal', tunnel.claimUrl!)}>{t('net.tun.claim')}</Button>}
+          {tunnel.claimUrl && <Button variant="ghost" onClick={() => void act(() => invoke('shell.openExternal', tunnel.claimUrl!))}>{t('net.tun.claim')}</Button>}
         </div>
         {tunnel.error && <p className="mt-2 text-[12.5px] text-danger">{tunnel.error}</p>}
         <PlayitServerTunnels server={server} />
         {tunnel.status === 'running' && !!tunnel.addresses?.length && (
           <div className="mt-3 space-y-2"><p className="text-[12.5px] text-muted">Alle Tunnel deines playit.gg-Kontos:</p>
-            {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => { void copyText(a.address) }}>Kopieren</Button></div>)}</div>
+            {tunnel.addresses.map((a) => <div key={a.address} className="flex flex-wrap items-center gap-2 well px-3 py-2"><span className="select-text font-mono text-[14px] text-accent">{a.address}</span><span className="text-[12px] text-muted">{a.name ?? ''} {a.proto.toUpperCase()}</span><Button variant="ghost" onClick={() => copy(a.address)}>Kopieren</Button></div>)}</div>
         )}
-        {tunnel.lines.length > 0 && <pre className="mt-3 max-h-32 select-text overflow-auto rounded-ctl bg-black/40 p-3 font-mono text-[11.5px] leading-relaxed text-muted">{tunnel.lines.slice(-8).join('\n')}</pre>}
+        {tunnel.lines.length > 0 && <pre className="mt-3 max-h-32 select-text overflow-auto well p-3 font-mono text-[11.5px] leading-relaxed text-muted">{tunnel.lines.slice(-8).join('\n')}</pre>}
       </Card>
 
       {guide && <PortGuide ports={ports} localIp={info?.localIps[0] ?? '192.168.x.x'} onClose={() => setGuide(false)} />}

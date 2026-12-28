@@ -15,6 +15,8 @@ pub struct State {
     pub failed_starts: u32,
     /// Zurückgerollte Versionen: Sie werden nicht noch einmal installiert.
     pub bad_versions: Vec<String>,
+    /// Von Hand verlassene Versionen: Sie kommen nicht von selbst wieder, lassen sich aber auswählen.
+    pub left_versions: Vec<String>,
     /// Wird beim nächsten Start einmal gemeldet.
     pub rollback_notice: Option<String>,
 }
@@ -47,6 +49,8 @@ impl Guard {
         let mut s = self.load();
         s.failed_starts = if s.version == self.version { s.failed_starts + 1 } else { 1 };
         s.version.clone_from(&self.version);
+        // Wer eine verlassene Version wieder installiert, will sie behalten.
+        s.left_versions.retain(|v| *v != self.version);
         let target = s
             .last_good_version
             .clone()
@@ -78,6 +82,19 @@ impl Guard {
             self.save(&s);
         }
         n
+    }
+
+    /// Der Nutzer holt eine ältere Version zurück und lässt diese hinter sich.
+    pub fn leave(&self) {
+        let mut s = self.load();
+        if !s.left_versions.contains(&self.version) {
+            s.left_versions.push(self.version.clone());
+            self.save(&s);
+        }
+    }
+
+    pub fn was_left(&self, version: &str) -> bool {
+        self.load().left_versions.iter().any(|v| v == version)
     }
 
     pub fn is_bad(&self, version: &str) -> bool {

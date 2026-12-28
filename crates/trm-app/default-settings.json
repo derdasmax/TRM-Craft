@@ -22,7 +22,11 @@
     "expert": false,
     "compact": false,
     "fontScale": 1,
-    "animations": "full"
+    "animations": "full",
+    "sidebar": "auto",
+    "splash": "full",
+    "splashSound": false,
+    "tiles": []
   },
   "tray": {
     "shortcut": "CommandOrControl+Alt+M"

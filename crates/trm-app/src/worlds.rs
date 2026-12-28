@@ -22,7 +22,7 @@ pub fn root(dir: &Path, bedrock: bool) -> PathBuf {
 }
 
 pub fn active(dir: &Path, bedrock: bool) -> String {
-    let t = fs::read_to_string(dir.join("server.properties")).unwrap_or_default();
+    let t = properties::read(&dir.join("server.properties")).unwrap_or_default();
     properties::parse(&t)
         .remove("level-name")
         .filter(|n| !n.is_empty())
@@ -209,7 +209,15 @@ pub fn export(dir: &Path, bedrock: bool, name: &str, dest: &Path) -> Result<(), 
         only: Some(&only),
         skip: None,
     };
-    ziputil::pack(&root(dir, bedrock), dest, &p).map_err(|e| format!("Die Welt konnte nicht exportiert werden: {e}"))
+    let missing = ziputil::pack(&root(dir, bedrock), dest, &p).map_err(|e| format!("Die Welt konnte nicht exportiert werden: {e}"))?;
+    if !missing.is_empty() {
+        let _ = fs::remove_file(dest);
+        return Err(format!(
+            "Die Welt konnte nicht exportiert werden, gesperrt sind: {}",
+            missing.join(", ")
+        ));
+    }
+    Ok(())
 }
 
 fn find_world(d: &Path, depth: u8) -> Option<PathBuf> {

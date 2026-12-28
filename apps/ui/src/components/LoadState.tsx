@@ -1,4 +1,5 @@
 import { TriangleAlert } from 'lucide-react'
+import { Button } from './ui'
 import { copyText } from '../lib/clipboard'
 import { useStore } from '../lib/store'
 import type { Loaded } from '../lib/load'
@@ -25,14 +26,14 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
 /** Fehlerzustand: verständliche Meldung, „Erneut versuchen“ und „Details kopieren“. */
 export function ErrorState({ title = 'Das konnte nicht geladen werden', message, details, onRetry }: { title?: string; message: string; details?: string; onRetry?: () => void }) {
   return (
-    <div className="glass mx-auto flex max-w-xl gap-3 rounded-card p-5" role="alert" data-state="error">
+    <div className="card mx-auto flex max-w-xl gap-3  p-5" role="alert" data-state="error">
       <TriangleAlert size={20} className="mt-0.5 shrink-0 text-danger" strokeWidth={1.75} />
       <div className="min-w-0 flex-1">
-        <h3 className="font-display text-[15px] font-semibold">{title}</h3>
+        <h3 className="text-[15px] font-semibold">{title}</h3>
         <p className="mt-1 break-words text-[13px] text-muted">{message}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {onRetry && <button className="no-drag rounded-ctl bg-accent px-4 py-2 text-[13px] font-medium text-accent-fg" onClick={onRetry}>Erneut versuchen</button>}
-          <button className="no-drag hairline rounded-ctl bg-raised/60 px-4 py-2 text-[13px]" onClick={() => void copyDetails(`${title}\n${message}${details ? `\n\n${details}` : ''}\nTRM-Craft ${useStore.getState().info?.version ?? ''}`)}>Details kopieren</button>
+          {onRetry && <Button onClick={onRetry}>Erneut versuchen</Button>}
+          <Button variant="ghost" onClick={() => void copyDetails(`${title}\n${message}${details ? `\n\n${details}` : ''}\nTRM-Craft ${useStore.getState().info?.version ?? ''}`)}>Details kopieren</Button>
         </div>
       </div>
     </div>

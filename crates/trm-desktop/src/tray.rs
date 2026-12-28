@@ -63,34 +63,24 @@ impl Status {
 }
 
 macro_rules! icons {
-    ($t:literal, $s:literal) => {
+    ($s:literal) => {
         [
-            include_bytes!(concat!("../icons/tray/", $t, "-", $s, "-16.png")).as_slice(),
-            include_bytes!(concat!("../icons/tray/", $t, "-", $s, "-32.png")).as_slice(),
-            include_bytes!(concat!("../icons/tray/", $t, "-", $s, "-48.png")).as_slice(),
+            include_bytes!(concat!("../icons/tray/", $s, "-16.png")).as_slice(),
+            include_bytes!(concat!("../icons/tray/", $s, "-32.png")).as_slice(),
+            include_bytes!(concat!("../icons/tray/", $s, "-48.png")).as_slice(),
         ]
     };
 }
 
-/// `size`: 0 = 16, 1 = 32, 2 = 48 Pixel.
-fn icon(dark: bool, state: &str, size: usize) -> tauri::Result<Image<'static>> {
-    let set = match (dark, state) {
-        (true, "ok") => icons!("dark", "ok"),
-        (true, "warn") => icons!("dark", "warn"),
-        (true, _) => icons!("dark", "none"),
-        (false, "ok") => icons!("light", "ok"),
-        (false, "warn") => icons!("light", "warn"),
-        (false, _) => icons!("light", "none"),
+/// Das Zeichen mit Punkt nach Zustand (aus `scripts/icons.mjs`). `size`: 0 = 16, 1 = 32, 2 = 48 Pixel.
+/// Die Kachel ist auf hellen und dunklen Leisten gleich gut zu sehen.
+fn icon(state: &str, size: usize) -> tauri::Result<Image<'static>> {
+    let set = match state {
+        "ok" => icons!("ok"),
+        "warn" => icons!("warn"),
+        _ => icons!("none"),
     };
     Image::from_bytes(set[size.min(2)])
-}
-
-/// Ist die Leiste dunkel? Wo das System es nicht verrät, zählt das Aussehen des Fensters.
-fn dark_bar(app: &AppHandle) -> bool {
-    trm_platform::desktop::dark_taskbar().unwrap_or_else(|| {
-        let t = app.get_webview_window("main").and_then(|w| w.theme().ok());
-        t.is_none_or(|t| t == tauri::Theme::Dark)
-    })
 }
 
 fn size(app: &AppHandle) -> usize {
@@ -104,7 +94,7 @@ fn size(app: &AppHandle) -> usize {
     }
 }
 
-static NOW: Mutex<Option<(Status, bool)>> = Mutex::new(None);
+static NOW: Mutex<Option<Status>> = Mutex::new(None);
 
 pub fn state(app: &AppHandle) -> Value {
     let s = Status::read(app.state::<Arc<App>>().inner());
@@ -113,7 +103,7 @@ pub fn state(app: &AppHandle) -> Value {
 
 fn update(app: &AppHandle) {
     let core = app.state::<Arc<App>>().inner().clone();
-    let now = (Status::read(&core), dark_bar(app));
+    let now = Status::read(&core);
     {
         let mut last = NOW.lock().unwrap_or_else(PoisonError::into_inner);
         if last.as_ref() == Some(&now) {
@@ -122,8 +112,8 @@ fn update(app: &AppHandle) {
         *last = Some(now.clone());
     }
     let Some(t) = app.tray_by_id(ID) else { return };
-    let _ = t.set_tooltip(Some(now.0.tooltip()));
-    if let Ok(i) = icon(now.1, now.0.state(), size(app)) {
+    let _ = t.set_tooltip(Some(now.tooltip()));
+    if let Ok(i) = icon(now.state(), size(app)) {
         let _ = t.set_icon(Some(i));
     }
     if !WINDOWS {
@@ -241,7 +231,7 @@ fn area(rect: tauri::Rect, click: tauri::PhysicalPosition<f64>) -> Option<Rect> 
 
 pub fn start(app: &AppHandle) -> tauri::Result<()> {
     let b = TrayIconBuilder::with_id(ID)
-        .icon(icon(dark_bar(app), "none", size(app))?)
+        .icon(icon("none", size(app))?)
         .tooltip("TRM-Craft")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| {
@@ -311,11 +301,9 @@ mod tests {
 
     #[test]
     fn every_icon_can_be_read() {
-        for dark in [true, false] {
-            for st in ["none", "ok", "warn"] {
-                for (i, px) in [16, 32, 48].into_iter().enumerate() {
-                    assert_eq!(icon(dark, st, i).unwrap().width(), px);
-                }
+        for st in ["none", "ok", "warn"] {
+            for (i, px) in [16, 32, 48].into_iter().enumerate() {
+                assert_eq!(icon(st, i).unwrap().width(), px);
             }
         }
     }

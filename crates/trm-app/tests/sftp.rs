@@ -8,10 +8,12 @@ use russh::client;
 use russh::keys::PublicKeyOrCertificate;
 use russh_sftp::client::SftpSession;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use trm_app::sys::testing::MockSys;
+use trm_app::vault::{MemVault, Vault};
 use trm_platform::Os;
 
 struct Client(String);
@@ -106,10 +108,18 @@ fn upload_over_sftp_reaches_the_app() {
         let l = call(&e, "security.list", json!({ "serverId": id }));
         l.as_array().unwrap().iter().any(|v| v["file"] == "test.jar")
     });
+    // Erst unter einem Zwischennamen hochladen, dann umbenennen: genauso prüfen.
+    put(&s, "/Mein-Server/mods/zwei.jar.part").unwrap();
+    e.rt.block_on(s.rename("/Mein-Server/mods/zwei.jar.part", "/Mein-Server/mods/zwei.jar"))
+        .unwrap();
+    until("Sicherheitscheck nach dem Umbenennen", || {
+        let l = call(&e, "security.list", json!({ "serverId": id }));
+        l.as_array().unwrap().iter().any(|v| v["file"] == "zwei.jar")
+    });
     until("Verbindung sichtbar", || {
         call(&e, "sftp.status", Value::Null)["connections"][0]["user"] == "max"
     });
-    assert_eq!(call(&e, "sftp.audit", Value::Null)[0]["kind"], "upload");
+    assert_eq!(call(&e, "sftp.audit", Value::Null)[0]["kind"], "rename");
 
     // Rechte ändern trennt die Verbindung.
     let less = json!({ "name": "max", "grants": [{ "serverId": id, "write": false }] });
@@ -151,5 +161,45 @@ fn upload_over_sftp_reaches_the_app() {
     assert_eq!(now["fingerprint"], st["fingerprint"]);
     call(&e, "sftp.users.remove", json!("max"));
     assert_eq!(call(&e, "sftp.status", Value::Null)["users"], json!([]));
+    e.app.shutdown(false);
+}
+
+/// Ein Schlüsselbund, der sich sperren lässt.
+#[derive(Default)]
+struct Lockable(MemVault, AtomicBool);
+
+impl Vault for Lockable {
+    fn get(&self, name: &str) -> Option<String> {
+        self.look(name).ok().flatten()
+    }
+    fn look(&self, name: &str) -> Result<Option<String>, String> {
+        if self.1.load(Ordering::SeqCst) {
+            return Err("Der Schlüsselbund ist gesperrt.".into());
+        }
+        Ok(self.0.get(name))
+    }
+    fn set(&self, name: &str, value: &str) -> Result<(), String> {
+        self.0.set(name, value)
+    }
+    fn delete(&self, name: &str) -> Result<(), String> {
+        self.0.delete(name)
+    }
+}
+
+#[test]
+fn a_locked_keyring_does_not_replace_the_host_key() {
+    let v = Arc::new(Lockable::default());
+    let old = trm_sftp::keys::generate_host_key().unwrap();
+    v.set("sftp-hostkey", &old).unwrap();
+    v.1.store(true, Ordering::SeqCst);
+    let e = build(http(true), Arc::default(), v.clone());
+    call(&e, "sftp.setPort", json!(free_port()));
+    let st = call(&e, "sftp.setEnabled", json!(true));
+    assert_eq!(st["running"], false);
+    assert!(st["error"].as_str().unwrap().contains("gesperrt"), "{st}");
+    v.1.store(false, Ordering::SeqCst);
+    let st = call(&e, "sftp.setEnabled", json!(true));
+    assert_eq!(st["running"], true, "{st}");
+    assert_eq!(st["fingerprint"], trm_sftp::keys::fingerprint(&old).unwrap());
     e.app.shutdown(false);
 }

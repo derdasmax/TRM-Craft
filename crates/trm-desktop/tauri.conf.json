@@ -17,6 +17,7 @@
         "minHeight": 600,
         "center": true,
         "decorations": false,
+        "backgroundColor": "#0B0E11",
         "create": false,
         "visible": false
       }
@@ -40,8 +41,14 @@
     "shortDescription": "Minecraft-Server auf dem eigenen PC",
     "longDescription": "Minecraft-Server (Java und Bedrock) auf dem eigenen PC erstellen, starten und verwalten.",
     "icon": [
+      "icons/16x16.png",
+      "icons/24x24.png",
       "icons/32x32.png",
+      "icons/48x48.png",
+      "icons/64x64.png",
       "icons/128x128.png",
+      "icons/256x256.png",
+      "icons/512x512.png",
       "icons/128x128@2x.png",
       "icons/icon.png",
       "icons/icon.ico"

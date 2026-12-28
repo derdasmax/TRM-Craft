@@ -3,6 +3,7 @@ name = "trm-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 description = "TRM-Craft: Minecraft-Server verwalten (Tauri-Anwendung)"
 
 [build-dependencies]

@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 export const { chromium } = createRequire(import.meta.url)('playwright')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' }
 
-export async function serve(dist = join(here, '../../apps/ui/dist')) {
+export async function serve(dist = process.env.TRM_DIST ?? join(here, '../../apps/ui/dist')) {
   const root = resolve(dist)
   const s = createServer((q, r) => {
     const f = join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'))
@@ -28,7 +28,8 @@ export async function open(browser, url, { width = 1280, height = 800, scale = 1
   page.on('pageerror', (e) => page.errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()) })
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort())
-  await page.addInitScript((t) => { window.__trmTest = t }, test)
+  // Das Startbild hat eigene Tests (ablauf.mjs) und bleibt sonst aus.
+  await page.addInitScript((t) => { window.__trmTest = t; window.__TRM_BOOT__ = { version: '2.1.0', splash: 'off', theme: t.settings?.theme ?? 'dark', gpu: true } }, test)
   await page.addInitScript({ path: join(here, 'attrappe.js') })
   await page.goto(url + query)
   await page.waitForSelector('nav [data-nav=dashboard]')

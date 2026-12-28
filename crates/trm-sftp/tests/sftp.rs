@@ -4,6 +4,7 @@
 use russh::client;
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh_sftp::client::SftpSession;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -17,6 +18,7 @@ const PW: &str = "sehr-geheimes-Passwort";
 struct App {
     dirs: Vec<(String, String, std::path::PathBuf)>,
     changes: Mutex<Vec<(String, String)>>,
+    closed: AtomicBool,
 }
 
 impl Host for App {
@@ -33,6 +35,10 @@ impl Host for App {
         self.changes.lock().unwrap().push((k, format!("{}:{}", c.server_id, c.rel)));
     }
     fn connections(&self) {}
+    fn allowed(&self, peer: std::net::IpAddr) -> bool {
+        assert!(peer.is_loopback(), "gefragt wird nach der echten Gegenstelle");
+        !self.closed.load(Ordering::SeqCst)
+    }
 }
 
 struct T {
@@ -56,6 +62,7 @@ impl T {
         let app = Arc::new(App {
             dirs,
             changes: Mutex::default(),
+            closed: AtomicBool::new(false),
         });
         let srv = Server::new(d.path().join("sftp-users.json"), d.path().join("logs/sftp-audit.log"), app.clone());
         let key = keys::generate_host_key().unwrap();
@@ -284,4 +291,70 @@ async fn too_many_connections_from_one_address() {
     let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut [0; 64])).await.unwrap();
     assert_eq!(n.unwrap_or(0), 0, "die sechste Verbindung wird sofort beendet");
     assert_eq!(open.len(), 5);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn internal_folders_are_out_of_reach() {
+    let t = T::new();
+    let q = t.path("a1/.trm/quarantine");
+    std::fs::create_dir_all(&q).unwrap();
+    std::fs::write(q.join("boese.jar"), "x").unwrap();
+    std::fs::write(t.path("a1/.trm/security.json"), "{}").unwrap();
+    std::fs::create_dir_all(t.path("a1/.world-import")).unwrap();
+    let (_c, s) = t.login().await;
+    assert_eq!(names(&s, "/Survival").await, ["mods", "server.properties"]);
+    assert!(s.read_dir("/Survival/.trm").await.is_err());
+    assert!(s.read("/Survival/.trm/security.json").await.is_err());
+    assert!(!put(&s, "/Survival/.trm/security.json", b"{\"ok\":1}").await);
+    assert!(s
+        .rename("/Survival/.trm/quarantine/boese.jar", "/Survival/mods/lieb.jar")
+        .await
+        .is_err());
+    assert!(s.rename("/Survival/.trm", "/Survival/weg").await.is_err());
+    assert!(s.create_dir("/Survival/.TRM").await.is_err());
+    assert_eq!(std::fs::read(t.path("a1/.trm/security.json")).unwrap(), b"{}");
+    assert!(q.join("boese.jar").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_without_close_is_still_reported() {
+    let t = T::new();
+    let (c, s) = t.login().await;
+    let mut f = s.create("/Survival/mods/halb.jar").await.unwrap();
+    f.write_all(b"halbe Datei").await.unwrap();
+    f.flush().await.unwrap();
+    // Die Verbindung reißt ab; ein CLOSE kommt nie an.
+    c.disconnect(russh::Disconnect::ByApplication, "", "").await.unwrap();
+    let want = ("write".to_string(), "a1:mods/halb.jar".to_string());
+    for _ in 0..200 {
+        if t.app.changes.lock().unwrap().contains(&want) {
+            assert!(t.audit().iter().any(|e| e.kind == "upload" && e.bytes == Some(11)));
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("der Upload wurde nicht gemeldet");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_kind_of_access_decides_who_gets_in() {
+    let t = T::new();
+    let (c, _s) = t.login().await;
+    t.srv.shared.recheck();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!c.is_closed(), "wer hereindarf, bleibt verbunden");
+    t.app.closed.store(true, Ordering::SeqCst);
+    t.srv.shared.recheck();
+    for _ in 0..200 {
+        if c.is_closed() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(c.is_closed());
+    // Auch ein PROXY-Kopf mit einer Heimnetz-Adresse hilft nicht.
+    let mut s = TcpStream::connect(("127.0.0.1", t.port)).await.unwrap();
+    let _ = s.write_all(b"PROXY TCP4 192.168.1.5 10.0.0.1 5000 2022\r\n").await;
+    let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut [0; 64])).await.unwrap();
+    assert_eq!(n.unwrap_or(0), 0, "abgewiesen ohne Banner");
 }

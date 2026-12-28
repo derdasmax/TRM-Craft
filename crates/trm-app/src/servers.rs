@@ -3,9 +3,10 @@
 use crate::create::{new_record, write_eula, CreateInput};
 use crate::http::{Http, HttpFetch};
 use crate::live::Sample;
+use crate::ops::Reserved;
 use crate::players::Tracker;
 use crate::schedule::Schedules;
-use crate::{install, javamgr, phpmgr, properties, proxy, trash};
+use crate::{install, javamgr, orphans, phpmgr, properties, proxy, trash};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -75,6 +76,8 @@ pub(crate) struct Runtime {
     pub(crate) live: Mutex<Live>,
     /// Immer nur ein Backup gleichzeitig: Es schaltet das Speichern des Servers aus und wieder ein.
     pub(crate) save_lock: Mutex<()>,
+    /// Ein geplantes Backup läuft oder wartet. Weitere fallen aus, sonst stauen sie sich.
+    pub(crate) planned: Mutex<()>,
     pub(crate) sleeper: tokio::sync::Mutex<Option<SleepServer>>,
     pub(crate) sleeping: AtomicBool,
 }
@@ -85,8 +88,15 @@ pub(crate) struct Live {
     /// Messungen in Folge mit zu niedrigen TPS.
     pub(crate) low: u32,
     pub(crate) empty_since: Option<Instant>,
+    /// Spielerzahl aus der letzten Abfrage. Sie stimmt auch, wenn sich Namen nicht lesen ließen.
+    pub(crate) online: u32,
+    /// Plätze des laufenden Servers (`max-players`). Während des Starts bei jeder Ansicht neu gelesen, danach gemerkt.
+    max_players: Option<u32>,
     /// Ein Start läuft: Der Schlaf-Wächter darf den Port jetzt nicht (wieder) belegen.
     pub(crate) starting: bool,
+    /// Während des Starts kam ein Stopp, und danach (`again`) vielleicht doch wieder ein Start.
+    cancelled: bool,
+    again: bool,
 }
 
 impl Runtime {
@@ -115,14 +125,44 @@ pub struct Servers {
     pub(crate) runtimes: Mutex<HashMap<String, Arc<Runtime>>>,
     /// Server, deren Dateien gerade geändert werden (Wiederherstellen, Update, Klonen …).
     pub(crate) busy: Mutex<HashSet<String>>,
+    /// Ports und IDs von Servern, die gerade entstehen und noch nicht in der Liste stehen.
+    /// Wird immer vor `file` gesperrt.
+    pending: Mutex<Vec<Taken>>,
     pub(crate) schedules: Mutex<Schedules>,
     /// Zwei Server dürfen dieselbe Java-Version nicht gleichzeitig installieren.
     pub(crate) java_lock: Mutex<()>,
     pub(crate) shutting_down: AtomicBool,
+    /// Ob gerade ein Fenster zu sehen ist. Sonst entfallen Messungen, die nur der Anzeige dienen.
+    pub watched: AtomicBool,
     /// RCON-Port suchen und belegen in einem Schritt: Gleichzeitig startende Server bekommen nie denselben.
     rcon_lock: Mutex<()>,
     /// Wird vor jedem Start gerufen, auch beim Autostart, Aufwecken und bei Zeitplänen.
     pub(crate) guard: std::sync::OnceLock<Hook>,
+}
+
+#[derive(Clone, PartialEq)]
+enum Taken {
+    Port(u16),
+    Id(String),
+}
+
+/// Hält einen Port oder eine ID frei, bis der neue Server in der Liste steht.
+pub(crate) struct Claim<'a>(&'a Servers, Taken);
+impl Claim<'_> {
+    pub(crate) fn port(&self) -> u16 {
+        match self.1 {
+            Taken::Port(p) => p,
+            Taken::Id(_) => 0,
+        }
+    }
+}
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut p = lock(&self.0.pending);
+        if let Some(i) = p.iter().position(|t| *t == self.1) {
+            p.swap_remove(i);
+        }
+    }
 }
 
 pub(crate) type Hook = Box<dyn Fn(&str) + Send + Sync>;
@@ -298,9 +338,11 @@ impl Servers {
             file: Mutex::new(file),
             runtimes: Mutex::new(HashMap::new()),
             busy: Mutex::new(HashSet::new()),
+            pending: Mutex::default(),
             schedules,
             java_lock: Mutex::new(()),
             shutting_down: AtomicBool::new(false),
+            watched: AtomicBool::new(true),
             rcon_lock: Mutex::new(()),
             guard: std::sync::OnceLock::new(),
         })
@@ -341,6 +383,7 @@ impl Servers {
             stats: Mutex::new(VecDeque::new()),
             live: Mutex::new(Live::default()),
             save_lock: Mutex::new(()),
+            planned: Mutex::new(()),
             sleeper: tokio::sync::Mutex::new(None),
             sleeping: AtomicBool::new(false),
         });
@@ -357,6 +400,7 @@ impl Servers {
                         }
                     }
                     Ok(Event::Exit(e)) => {
+                        orphans::forget(&me.server_dir(&id));
                         me.sync_players(&r);
                         if e.crashed {
                             me.emit("servers.crashed", json!(id));
@@ -496,13 +540,22 @@ impl Servers {
         let (me, id, rt) = (self.clone(), id.to_string(), rt.clone());
         self.o.rt.spawn(async move {
             tokio::time::sleep(delay).await;
+            me.until_free(&id).await;
             if lock(&rt.st).generation == generation && !me.shutting_down.load(Ordering::SeqCst) {
                 me.start_in_background(id, "Automatischer Neustart fehlgeschlagen").await;
             }
         });
     }
 
+    /// Wartet, solange an den Dateien gearbeitet wird (z. B. ein Backup): Ein Start von selbst fällt deshalb nicht aus.
+    async fn until_free(&self, id: &str) {
+        while lock(&self.busy).contains(id) && !self.shutting_down.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
     pub(crate) async fn start_in_background(self: &Arc<Self>, id: String, failure: &str) {
+        self.until_free(&id).await;
         let (me, i) = (self.clone(), id.clone());
         let result = tokio::task::spawn_blocking(move || me.start(&i)).await;
         if let Ok(Err(e)) = result {
@@ -524,6 +577,15 @@ impl Servers {
             None => (Status::Stopped, vec![], None),
         };
         let sleeping = rt.as_ref().is_some_and(|r| r.sleeping.load(Ordering::SeqCst));
+        let max = rt
+            .as_ref()
+            .filter(|_| matches!(status, Status::Starting | Status::Running))
+            .and_then(|r| {
+                let known = lock(&r.live).max_players.filter(|_| status == Status::Running);
+                let max = known.or_else(|| self.max_players(id));
+                lock(&r.live).max_players = max;
+                max
+            });
         let (restarts, crash) = rt.map_or((0, None), |r| {
             let st = lock(&r.st);
             (st.restarts, st.last_crash.clone())
@@ -534,10 +596,18 @@ impl Servers {
         o.insert("startedAt".into(), json!(started));
         o.insert("restarts".into(), json!(restarts));
         o.insert("sleeping".into(), json!(sleeping));
+        if let Some(m) = max {
+            o.insert("maxPlayers".into(), json!(m));
+        }
         if let Some(c) = crash {
             o.insert("lastCrash".into(), json!(c));
         }
         Some(v)
+    }
+
+    fn max_players(&self, id: &str) -> Option<u32> {
+        let text = crate::properties::read(&self.server_dir(id).join("server.properties")).ok()?;
+        crate::properties::parse(&text).get("max-players")?.trim().parse().ok()
     }
 
     pub fn list(&self) -> Vec<Value> {
@@ -578,14 +648,59 @@ impl Servers {
         serde_json::to_value(list).map_err(internal)
     }
 
-    /// Alle vergebenen Ports, auch die Bedrock-Ports von Crossplay-Servern.
+    /// Alle vergebenen Ports, auch die Bedrock-Ports von Crossplay-Servern und die gerade entstehender Server.
     pub(crate) fn used_ports(&self) -> Vec<u16> {
+        self.ports_with(&lock(&self.pending))
+    }
+
+    fn ports_with(&self, pending: &[Taken]) -> Vec<u16> {
+        let new = pending.iter().filter_map(|t| match t {
+            Taken::Port(p) => Some(*p),
+            Taken::Id(_) => None,
+        });
         lock(&self.file)
             .servers
             .iter()
             .flat_map(|r| [Some(r.port), bedrock_port(r)])
             .flatten()
+            .chain(new)
             .collect()
+    }
+
+    /// Sucht einen freien Port und hält ihn frei.
+    pub(crate) fn claim_port(&self, start: u16, udp: bool) -> Result<Claim<'_>, ApiError> {
+        let mut p = lock(&self.pending);
+        let port = self.find_port(start, &self.ports_with(&p), udp)?;
+        p.push(Taken::Port(port));
+        Ok(Claim(self, Taken::Port(port)))
+    }
+
+    /// Hält genau diesen Port frei.
+    fn claim_exact(&self, port: u16) -> Result<Claim<'_>, ApiError> {
+        self.port_unassigned("", port)?;
+        let mut p = lock(&self.pending);
+        if self.ports_with(&p).contains(&port) {
+            return Err(port_pending(port));
+        }
+        p.push(Taken::Port(port));
+        Ok(Claim(self, Taken::Port(port)))
+    }
+
+    /// Eine ID, die weder ein Server noch ein übrig gebliebener Ordner benutzt.
+    pub(crate) fn claim_id(&self, name: &str) -> (String, Claim<'_>) {
+        let mut p = lock(&self.pending);
+        let mut n = 2;
+        let id = loop {
+            let id = format!("{}-{}", slug(name), random_hex(n));
+            let known = lock(&self.file).servers.iter().any(|r| r.id == id);
+            if !known && !p.contains(&Taken::Id(id.clone())) && !self.server_dir(&id).exists() {
+                break id;
+            }
+            // Bei vielen gleichnamigen Servern wird die ID länger, damit die Suche sicher endet.
+            n = (n + 1).min(16);
+        };
+        p.push(Taken::Id(id.clone()));
+        (id.clone(), Claim(self, Taken::Id(id)))
     }
 
     pub(crate) fn find_port(&self, start: u16, taken: &[u16], udp: bool) -> Result<u16, ApiError> {
@@ -599,29 +714,40 @@ impl Servers {
     }
 
     pub(crate) fn create(self: &Arc<Self>, args: &Value) -> Result<Value, ApiError> {
+        self.create_held(args).map(|(rec, _)| rec)
+    }
+
+    /// Wie [`Self::create`]. Solange die Reservierung lebt, lässt sich der neue Server noch nicht starten.
+    pub(crate) fn create_held(self: &Arc<Self>, args: &Value) -> Result<(Value, Reserved<'_>), ApiError> {
         let token = args.get("token").and_then(Value::as_str).unwrap_or("").to_string();
         let i = args.get("input").ok_or_else(|| bad("Es fehlen die Angaben zum Server."))?;
         let input = CreateInput::parse(i)?;
         let info = input.info;
         let port = match input.port {
             Some(p) => {
-                self.port_unassigned("", p)?;
+                let c = self.claim_exact(p)?;
                 if !port_free(p, info.bedrock) {
                     return Err(err(ErrorCode::Conflict, format!("Port {p} ist auf diesem PC bereits belegt.")));
                 }
-                p
+                c
             }
-            None => self.find_port(info.default_port, &self.used_ports(), info.bedrock)?,
+            None => self.claim_port(info.default_port, info.bedrock)?,
         };
-        let id = self.new_id(&input.name);
+        let crossplay = input.crossplay && info.crossplay && !info.proxy && !info.bedrock;
+        let bedrock = crossplay.then(|| self.claim_port(19132, true)).transpose()?;
+        let bedrock = bedrock.as_ref().map(Claim::port);
+        let (id, _id) = self.claim_id(&input.name);
+        let held = self.hold(&id);
         let dir = self.server_dir(&id);
         fs::create_dir_all(&dir).map_err(internal)?;
-        let built = self.build(&token, &id, &dir, &input, port).and_then(|rec| self.add_record(rec));
+        let built = self
+            .build(&token, &id, &dir, &input, port.port(), bedrock)
+            .and_then(|rec| self.add_record(rec));
         match built {
             Ok(rec) => {
                 self.progress(&token, "Fertig", Some(100.0));
                 self.push_status(&id);
-                serde_json::to_value(rec).map_err(internal)
+                Ok((serde_json::to_value(rec).map_err(internal)?, held))
             }
             Err(e) => {
                 let _ = install::remove_tree(&dir);
@@ -630,13 +756,12 @@ impl Servers {
         }
     }
 
-    pub(crate) fn new_id(&self, name: &str) -> String {
-        format!("{}-{}", slug(name), random_hex(2))
-    }
-
     pub(crate) fn add_record(&self, rec: ServerRecord) -> Result<ServerRecord, ApiError> {
         rec.validate().map_err(|e| bad(e.to_string()))?;
         let mut f = lock(&self.file);
+        if f.servers.iter().any(|r| r.id == rec.id) {
+            return Err(err(ErrorCode::Conflict, "Diesen Server gibt es schon."));
+        }
         f.servers.push(rec.clone());
         if let Err(e) = self.save(&f) {
             f.servers.pop();
@@ -645,7 +770,7 @@ impl Servers {
         Ok(rec)
     }
 
-    fn build(&self, token: &str, id: &str, dir: &Path, i: &CreateInput, port: u16) -> Result<ServerRecord, ApiError> {
+    fn build(&self, token: &str, id: &str, dir: &Path, i: &CreateInput, port: u16, bedrock: Option<u16>) -> Result<ServerRecord, ApiError> {
         let (http, info) = (self.o.http.as_ref(), i.info);
         let p = |l: &str, pc: Option<f64>| self.progress(token, l, pc);
         p("Version wird gesucht …", None);
@@ -669,24 +794,18 @@ impl Servers {
             fs::create_dir_all(dir.join(e)).map_err(internal)?;
         }
         let accepted = chrono_now();
-        let mut crossplay_port = None;
         if !info.proxy {
             if !info.bedrock {
                 write_eula(dir, &accepted)?;
             }
             let file = dir.join("server.properties");
-            let old = fs::read_to_string(&file).unwrap_or_default();
-            fs::write(&file, properties::update(&old, &i.properties(port)).map_err(bad)?).map_err(internal)?;
+            properties::set(&file, &i.properties(port)).map_err(bad)?;
             if let Some(zip) = &i.world_zip {
                 p("Welt wird importiert …", None);
                 crate::worlds::import(zip, &crate::worlds::root(dir, info.bedrock), i.world_name(), true).map_err(bad)?;
             }
-            if i.crossplay && info.crossplay {
-                let mut taken = self.used_ports();
-                taken.push(port);
-                let b = self.find_port(19132, &taken, true)?;
+            if let Some(b) = bedrock {
                 install::crossplay(dir, http, port, b, &p)?;
-                crossplay_port = Some(b);
             }
         }
         let mut extra = Map::new();
@@ -694,8 +813,8 @@ impl Servers {
         if let Some(m) = major {
             extra.insert("javaMajor".into(), m.into());
         }
-        extra.insert("crossplay".into(), crossplay_port.is_some().into());
-        if let Some(b) = crossplay_port {
+        extra.insert("crossplay".into(), bedrock.is_some().into());
+        if let Some(b) = bedrock {
             extra.insert("bedrockPort".into(), b.into());
         }
         extra.insert(
@@ -721,6 +840,10 @@ impl Servers {
     pub(crate) fn ensure_java(&self, major: u32, jdk: bool, token: &str) -> Result<PathBuf, ApiError> {
         if let Some(j) = &self.o.java_override {
             return Ok(j.clone());
+        }
+        // Ist es schon da, muss der Start nicht warten, bis ein anderer Server seine Version geladen hat.
+        if let Some(j) = javamgr::present(&self.dirs.java(), self.dirs.os, major, jdk) {
+            return Ok(j);
         }
         let mut p = |l: &str, pc: Option<f64>| self.progress(token, l, pc);
         let _one = lock(&self.java_lock);
@@ -760,23 +883,36 @@ impl Servers {
             _ => pocketmine::resolve(&HttpFetch(http)).map_err(internal)?,
         };
         let token = format!("start-{}", r.id);
+        let home = self.dirs.tools.join("php");
+        if let Some(b) = phpmgr::present(&home, self.dirs.os, &release) {
+            return Ok(b);
+        }
         let _one = lock(&self.java_lock);
-        phpmgr::ensure(&self.dirs.tools.join("php"), self.dirs.os, &release, http, &|l, p| {
-            self.progress(&token, l, p)
-        })
-        .map_err(internal)
+        phpmgr::ensure(&home, self.dirs.os, &release, http, &|l, p| self.progress(&token, l, p)).map_err(internal)
     }
 
     pub(crate) fn start(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
         self.record(id)?;
         let rt = self.runtime(id);
         // Zwei Starts gleichzeitig (Doppelklick, Zeitplan): Der zweite hat nichts mehr zu tun.
-        if std::mem::replace(&mut lock(&rt.live).starting, true) {
-            return Ok(());
+        {
+            let mut l = lock(&rt.live);
+            if l.starting {
+                l.again = l.cancelled;
+                return Ok(());
+            }
+            (l.starting, l.cancelled, l.again) = (true, false, false);
         }
         self.o.rt.block_on(Self::disarm_sleep(&rt));
-        let result = self.start_now(id, &rt);
-        lock(&rt.live).starting = false;
+        let result = loop {
+            let result = self.start_now(id, &rt);
+            let mut l = lock(&rt.live);
+            l.starting = l.again;
+            if !l.again {
+                break result;
+            }
+            (l.cancelled, l.again) = (false, false);
+        };
         if result.is_err() {
             self.o.rt.block_on(self.arm_sleep(id));
         }
@@ -815,6 +951,10 @@ impl Servers {
                 progress: &|l, p| self.progress(&token, l, p),
             }
             .bedrock_program(r.extra.get("build").and_then(Value::as_str))?;
+        }
+        // Nach dem Wiederherstellen eines älteren Backups fehlt unter Linux das Recht zum Ausführen.
+        if r.loader == "bedrock" && path.is_file() {
+            let _ = install::make_executable(&path);
         }
         Ok(path)
     }
@@ -912,15 +1052,40 @@ impl Servers {
         }
         lock(&rt.logs).clear();
         let (tps, stats) = (&rt.live, &rt.stats);
-        lock(tps).tps = None;
+        {
+            let mut l = lock(tps);
+            (l.tps, l.online) = (None, 0);
+        }
         lock(stats).clear();
         // Die Sperre bleibt bis zum Start: So kann sich dazwischen kein Eingriff in die Dateien schieben.
         let busy = lock(&self.busy);
         self.not_busy(id, &busy)?;
+        if lock(&rt.live).cancelled {
+            return Err(err(
+                ErrorCode::Conflict,
+                "Der Start wurde abgebrochen, weil der Server gestoppt wurde.",
+            ));
+        }
         match self.o.rt.block_on(rt.proc.start(spec)) {
-            Ok(()) | Err(ProcessError::AlreadyRunning) => Ok(()),
+            Ok(()) => {
+                drop(busy);
+                if let Some(pid) = rt.proc.pid() {
+                    orphans::remember(&dir, pid);
+                }
+                Ok(())
+            }
+            Err(ProcessError::AlreadyRunning) => Ok(()),
             Err(e) => Err(internal(e)),
         }
+    }
+
+    /// Bricht einen laufenden oder geplanten Start ab. Die Sperre macht es eindeutig: Entweder läuft der Prozess danach
+    /// schon (und lässt sich stoppen), oder er startet nicht mehr.
+    fn cancel_start(&self, rt: &Runtime) {
+        let _busy = lock(&self.busy);
+        rt.cancel_restart();
+        let mut l = lock(&rt.live);
+        (l.cancelled, l.again) = (l.starting, false);
     }
 
     /// Schaltet RCON nur für diese App ein (bei jedem Start neues Zufallspasswort). Darüber fragt sie die echten Spieler ab.
@@ -939,11 +1104,6 @@ impl Servers {
         getrandom::fill(&mut secret).ok()?;
         let password = hex::encode(secret);
         let file = dir.join("server.properties");
-        let text = match fs::read_to_string(&file) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(_) => return None,
-        };
         let kv = [
             ("enable-rcon", "true".to_string()),
             ("rcon.port", port.to_string()),
@@ -951,7 +1111,7 @@ impl Servers {
             ("broadcast-rcon-to-ops", "false".to_string()),
         ]
         .map(|(k, v)| (k.to_string(), v));
-        fs::write(&file, properties::update(&text, &kv).ok()?).ok()?;
+        properties::set(&file, &kv).ok()?;
         Some((port, password))
     }
 
@@ -971,12 +1131,15 @@ impl Servers {
 
     /// Startet nach dem Öffnen der App alles mit „Autostart“ und was für die Fortsetzung vorgemerkt war.
     pub fn resume(self: &Arc<Self>) -> Result<(), ApiError> {
+        // Ab sofort gesperrt: Bis sie beendet sind, darf niemand diese Server starten oder ihre Dateien ändern.
+        let old = self.orphans();
+        lock(&self.busy).extend(old.iter().cloned());
         let ids: Vec<String> = {
             let mut f = lock(&self.file);
             let ids = f
                 .servers
                 .iter()
-                .filter(|r| r.autostart || f.resume.contains(&r.id))
+                .filter(|r| r.autostart || f.resume.contains(&r.id) || old.contains(&r.id))
                 .map(|r| r.id.clone())
                 .collect();
             if !f.resume.is_empty() {
@@ -986,7 +1149,20 @@ impl Servers {
             ids
         };
         let me = self.clone();
+        let ends: Vec<_> = old
+            .into_iter()
+            .map(|id| {
+                let me = me.clone();
+                self.o.rt.spawn_blocking(move || {
+                    let _free = me.release_later(&id);
+                    me.end_orphan(&id)
+                })
+            })
+            .collect();
         self.o.rt.spawn(async move {
+            for e in ends {
+                let _ = e.await;
+            }
             for id in ids {
                 me.start_in_background(id, "Autostart fehlgeschlagen").await;
             }
@@ -1005,7 +1181,7 @@ impl Servers {
     pub(crate) fn stop(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
         self.record(id)?;
         let rt = self.runtime(id);
-        rt.cancel_restart();
+        self.cancel_start(&rt);
         self.o.rt.block_on(rt.proc.stop(Duration::from_secs(60)));
         Ok(())
     }
@@ -1013,7 +1189,7 @@ impl Servers {
     fn kill(self: &Arc<Self>, id: &str) -> Result<(), ApiError> {
         self.record(id)?;
         let rt = self.runtime(id);
-        rt.cancel_restart();
+        self.cancel_start(&rt);
         self.o.rt.block_on(rt.proc.kill());
         Ok(())
     }
@@ -1088,7 +1264,7 @@ impl Servers {
     }
 
     fn props_get(&self, id: &str) -> Result<Value, ApiError> {
-        let t = fs::read_to_string(self.props_path(id)?).unwrap_or_default();
+        let t = properties::read(&self.props_path(id)?).map_err(internal)?;
         let mut all = properties::parse(&t);
         all.retain(|k, _| !is_rcon_key(k));
         if self.record(id)?.loader == "pocketmine" {
@@ -1099,7 +1275,7 @@ impl Servers {
         serde_json::to_value(all).map_err(internal)
     }
 
-    pub(crate) fn props_set(&self, args: &Value) -> Result<(), ApiError> {
+    pub(crate) fn props_set(self: &Arc<Self>, args: &Value) -> Result<(), ApiError> {
         let id = args
             .get("id")
             .and_then(Value::as_str)
@@ -1133,15 +1309,14 @@ impl Servers {
                 Some(p)
             }
         };
-        let next = properties::update(&fs::read_to_string(&path).unwrap_or_default(), &kv).map_err(bad)?;
-        fs::write(&path, next).map_err(internal)?;
+        properties::set(&path, &kv).map_err(bad)?;
         if let Some(p) = port {
-            let mut f = lock(&self.file);
-            if let Some(r) = f.servers.iter_mut().find(|r| r.id == id) {
-                r.port = p;
+            let mut old = p;
+            self.change(id, |r| old = std::mem::replace(&mut r.port, p))?;
+            if old != p {
+                // Der Schlaf-Wächter muss auf den neuen Port umziehen.
+                self.o.rt.block_on(self.arm_sleep(id));
             }
-            self.save(&f)?;
-            drop(f);
             self.push_status(id);
         }
         Ok(())
@@ -1149,6 +1324,9 @@ impl Servers {
 
     /// Fehler, wenn der Port schon einem anderen Server gehört.
     pub(crate) fn port_unassigned(&self, id: &str, port: u16) -> Result<(), ApiError> {
+        if lock(&self.pending).contains(&Taken::Port(port)) {
+            return Err(port_pending(port));
+        }
         match lock(&self.file)
             .servers
             .iter()
@@ -1185,6 +1363,11 @@ impl Servers {
         ];
         if let Some(k) = patch.keys().find(|k| !ALLOWED.contains(&k.as_str())) {
             return Err(bad(format!("„{k}“ lässt sich nicht ändern.")));
+        }
+        if let Some(p) = patch.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()) {
+            if lock(&self.pending).contains(&Taken::Port(p)) {
+                return Err(port_pending(p));
+            }
         }
         let mut f = lock(&self.file);
         let idx = f
@@ -1224,9 +1407,7 @@ impl Servers {
         if new_port != old_port {
             let path = self.server_dir(id).join("server.properties");
             if path.is_file() {
-                let t = fs::read_to_string(&path).map_err(internal)?;
-                let n = properties::update(&t, &[("server-port".into(), new_port.to_string())]).map_err(internal)?;
-                fs::write(&path, n).map_err(internal)?;
+                properties::set(&path, &[("server-port".into(), new_port.to_string())]).map_err(internal)?;
             }
         }
         if patch.contains_key("smartStart") || new_port != old_port {
@@ -1254,22 +1435,33 @@ impl Servers {
                 eprintln!("TRM-Craft: Fortsetzung konnte nicht vorgemerkt werden: {}", e.error);
             }
         }
+        for (_, r) in &rts {
+            self.cancel_start(r);
+        }
+        let dirs: Vec<PathBuf> = rts.iter().map(|(id, _)| self.server_dir(id)).collect();
         self.o.rt.block_on(async {
             for (_, r) in &rts {
                 Self::disarm_sleep(r).await;
             }
             let stops: Vec<_> = rts
                 .into_iter()
-                .map(|(_, r)| {
-                    r.cancel_restart();
-                    tokio::spawn(async move { r.proc.stop(Duration::from_secs(60)).await })
-                })
+                .map(|(_, r)| tokio::spawn(async move { r.proc.stop(Duration::from_secs(60)).await }))
                 .collect();
             for s in stops {
                 let _ = s.await;
             }
         });
+        for d in dirs.iter().filter(|d| d.is_dir()) {
+            orphans::forget(d);
+        }
     }
+}
+
+fn port_pending(port: u16) -> ApiError {
+    err(
+        ErrorCode::Conflict,
+        format!("Port {port} ist für einen Server vorgesehen, der gerade angelegt wird."),
+    )
 }
 
 fn priority(r: &ServerRecord) -> Priority {
@@ -1290,8 +1482,12 @@ async fn reconcile_one(rec: &ServerRecord, rt: &Runtime) {
     if let Some((port, password)) = access {
         if let Ok(answer) = rcon::command(port, &password, "list", limit).await {
             lock(&rt.st).rcon_fails = 0;
-            if let Some(l) = parse_list_output(&answer).filter(|_| settled(rt)) {
-                rt.proc.set_players(&l.names);
+            if let Some(l) = parse_list_output(&answer) {
+                lock(&rt.live).online = l.online;
+                // Sind alle Namen unlesbar, ist trotzdem jemand da: Dann bleibt die bisherige Liste.
+                if settled(rt) && (l.online == 0 || !l.names.is_empty()) {
+                    rt.proc.set_players(&l.names);
+                }
             }
             return;
         }
@@ -1310,6 +1506,7 @@ async fn reconcile_one(rec: &ServerRecord, rt: &Runtime) {
         return;
     }
     if let Ok(p) = ping::server_list_ping("127.0.0.1", rec.port, limit).await {
+        lock(&rt.live).online = p.online;
         if p.online == 0 && settled(rt) {
             rt.proc.set_players(&[]);
         }
@@ -1413,5 +1610,31 @@ mod tests {
         let big = aikar_flags(16384);
         assert!(big.contains(&"-XX:G1NewSizePercent=40".to_string()) && big.contains(&"-XX:InitiatingHeapOccupancyPercent=20".to_string()));
         assert_eq!(small.len(), 20);
+    }
+
+    #[test]
+    fn ids_are_unique_even_for_servers_being_created() {
+        let (d, rt) = (tempfile::tempdir().unwrap(), tokio::runtime::Runtime::new().unwrap());
+        let a = crate::tests::app_with(d.path(), &rt, crate::http::testing::MockHttp::default());
+        // Bei 65 536 Möglichkeiten gäbe es unter so vielen sonst fast sicher Doppelte.
+        let ids: Vec<_> = (0..1500).map(|_| a.servers.claim_id("Mein Server")).collect();
+        assert_eq!(ids.iter().map(|(i, _)| i).collect::<HashSet<_>>().len(), 1500);
+        drop(ids);
+        assert!(lock(&a.servers.pending).is_empty());
+    }
+
+    /// Lädt ein anderer Server gerade stundenlang seine Version, startet dieser trotzdem.
+    #[test]
+    fn present_java_does_not_wait_for_a_download() {
+        let (d, rt) = (tempfile::tempdir().unwrap(), tokio::runtime::Runtime::new().unwrap());
+        let a = crate::tests::app_with(d.path(), &rt, crate::http::testing::MockHttp::default());
+        let bin = javamgr::java_path(&a.dirs.java(), a.dirs.os, 21);
+        fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        fs::write(&bin, "").unwrap();
+        let _download = lock(&a.servers.java_lock);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let s = a.servers.clone();
+        std::thread::spawn(move || tx.send(s.ensure_java(21, false, "t").ok()));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Some(bin)));
     }
 }

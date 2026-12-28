@@ -1,11 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
-/** Esc schließt einen Dialog. `enabled = false` sperrt es (z. B. während etwas läuft). */
+/** Offene Ebenen von unten nach oben. Esc schließt immer nur die oberste, nie mehrere auf einmal. */
+const layers: { close: () => void }[] = []
+let listening = false
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented) return
+  const top = layers.at(-1)
+  if (top) { e.preventDefault(); top.close() }
+}
+
+/** Esc schließt einen Dialog. `enabled = false`: Die Ebene ist gerade nicht offen. */
 export function useEscape(onClose: () => void, enabled = true): void {
+  const fn = useRef(onClose)
+  fn.current = onClose
   useEffect(() => {
     if (!enabled) return
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose, enabled])
+    if (!listening) { listening = true; window.addEventListener('keydown', onKey) }
+    const layer = { close: () => fn.current() }
+    layers.push(layer)
+    return () => { const i = layers.indexOf(layer); if (i >= 0) layers.splice(i, 1) }
+  }, [enabled])
 }

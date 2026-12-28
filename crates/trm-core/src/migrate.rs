@@ -69,6 +69,17 @@ pub fn backup_metadata(data_dir: &Path, backup_root: &Path, stamp: &str) -> Resu
     Ok((dest, n))
 }
 
+/// Kopiert erst unter anderem Namen: Bricht es mittendrin ab, hält der nächste Versuch die halbe Datei nicht für fertig.
+fn copy_file(from: &Path, to: &Path) -> std::io::Result<u64> {
+    let mut part = to.file_name().unwrap_or_default().to_os_string();
+    part.push(".trm-part");
+    let part = to.with_file_name(part);
+    let n = fs::copy(from, &part).and_then(|n| fs::rename(&part, to).map(|()| n));
+    n.inspect_err(|_| {
+        let _ = fs::remove_file(&part);
+    })
+}
+
 fn copy_tree(
     src: &Path,
     dst: &Path,
@@ -92,7 +103,7 @@ fn copy_tree(
         } else if to.exists() {
             report.skipped.push(format!("{} (existiert schon)", to.display()));
         } else {
-            report.bytes_copied += fs::copy(e.path(), &to)?;
+            report.bytes_copied += copy_file(&e.path(), &to)?;
             report.files_copied += 1;
             progress(report.bytes_copied);
         }
@@ -185,7 +196,7 @@ pub fn import_legacy(
         if to.exists() {
             report.skipped.push(format!("{f} (existiert schon)"));
         } else {
-            report.bytes_copied += fs::copy(&from, &to)?;
+            report.bytes_copied += copy_file(&from, &to)?;
             report.files_copied += 1;
         }
     }
@@ -227,6 +238,23 @@ mod tests {
         fs::create_dir_all(&empty).unwrap_or_else(|e| panic!("{e}"));
         let found = find_legacy(&[l.clone(), empty, d.path().join("gibt-es-nicht"), l.clone()]);
         assert_eq!(found, vec![LegacyCandidate { path: l, servers: 1 }]);
+    }
+
+    /// Ein harter Abbruch beim ersten Versuch: Der zweite kopiert die angefangene Datei vollständig und räumt den Rest weg.
+    #[test]
+    fn interrupted_copy_is_finished_by_the_next_try() {
+        let d = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let src = legacy(d.path());
+        let world = d.path().join("neu/servers/a1/world");
+        fs::create_dir_all(&world).unwrap_or_else(|e| panic!("{e}"));
+        fs::write(world.join("level.dat.trm-part"), [1u8; 10]).unwrap_or_else(|e| panic!("{e}"));
+        import_legacy(&src, &d.path().join("neu"), &d.path().join("b"), "t", &mut |_| ()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(fs::read(world.join("level.dat")).unwrap_or_else(|e| panic!("{e}")).len(), 100);
+        assert!(!world.join("level.dat.trm-part").exists());
+        // Während des Kopierens steht nie eine halbe Datei unter dem endgültigen Namen, auch nicht nach einem Fehler.
+        let to = d.path().join("x");
+        assert!(copy_file(&d.path().join("fehlt"), &to).is_err());
+        assert!(!to.exists());
     }
 
     #[test]

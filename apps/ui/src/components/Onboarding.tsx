@@ -1,7 +1,7 @@
-import { usePresenceGuard } from '../lib/presence'
-import { motion } from 'framer-motion'
-import { Segmented, Button } from './ui'
-import { accents } from '../pages/Settings'
+import { accents } from '../lib/accents'
+import { Button, Dialog, Segmented } from './ui'
+import { CheckBox } from './Check'
+import { Logo } from './Logo'
 import { useStore } from '../lib/store'
 import { useT, type Key } from '../lib/i18n'
 import clsx from 'clsx'
@@ -11,7 +11,6 @@ import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 
 export function Onboarding() {
-  const guard = usePresenceGuard()
   const t = useT()
   const s = useStore((x) => x.settings)
   const update = useStore((x) => x.update)
@@ -31,16 +30,17 @@ export function Onboarding() {
     if (dual && !setup?.shared) { st.setSettingsSection('system'); st.setPage('settings') } else if (Object.keys(st.servers).length === 0) st.setWizard(true)
   }
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-      <motion.div role="dialog" aria-modal="true" aria-labelledby="onb-title" className="glass w-full max-w-lg rounded-card p-8" initial={{ opacity: 0, scale: 0.96, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
-        <h2 id="onb-title" className="font-display text-[22px] font-semibold tracking-tight">{t('onb.title')}</h2>
+    <Dialog label={t('onb.title')} onClose={() => {}} locked width={540} data-onboarding="">
+      <div className="overflow-y-auto p-8">
+        <Logo size={52} id="onb" />
+        <h2 className="mt-5 text-[28px] font-bold leading-tight tracking-[-0.025em]">{t('onb.title')}</h2>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{t('onb.body')}</p>
         <p className="mt-2 text-[12.5px] text-muted" data-onb-next>{t('onb.next')}</p>
         <div className="mt-6 flex flex-col gap-4">
           <Segmented id="onb-lang" value={s.language} onChange={(language) => update({ language })} options={[{ value: 'de', label: 'Deutsch' }, { value: 'en', label: 'English' }]} />
           <div className="no-drag flex gap-2">
             {accents.map((a) => (
-              <button key={a} data-accent={a} aria-label={t(`accent.${a}` as Key)} aria-pressed={s.accent === a} onClick={() => update({ accent: a })} className={clsx('h-7 w-7 rounded-full bg-accent transition-transform duration-150 active:scale-90', s.accent === a && 'ring-2 ring-fg ring-offset-2 ring-offset-surface')} />
+              <button key={a} data-accent={a} aria-label={t(`accent.${a}` as Key)} aria-pressed={s.accent === a} onClick={() => update({ accent: a })} className={clsx('h-7 w-7 rounded-full bg-accent transition-transform duration-150 active:scale-90', s.accent === a && 'ring-2 ring-fg ring-offset-2 ring-offset-[rgb(var(--surface))]')} />
             ))}
           </div>
         </div>
@@ -49,19 +49,19 @@ export function Onboarding() {
             <div className="mb-2 text-[13px] font-medium" id="onb-os">{t('onb.os')}</div>
             <div role="radiogroup" aria-labelledby="onb-os" className="grid grid-cols-2 gap-3">
               {(['windows', 'linux'] as const).map((x) => (
-                <button key={x} role="radio" aria-checked={os === x} data-os={x} onClick={() => { setOs(x); setWrong(null) }} className={clsx('no-drag hairline rounded-card p-4 text-left transition-colors', os === x ? 'bg-accent/10 ring-1 ring-accent' : 'bg-surface hover:bg-raised/60')}>
-                  <span className="block font-display text-[15px] font-semibold">{x === 'windows' ? 'Windows' : 'Linux – WildOS'}</span>
+                <button key={x} role="radio" aria-checked={os === x} data-os={x} onClick={() => { setOs(x); setWrong(null) }} className={clsx('press no-drag rounded-tile border p-4 text-left', os === x ? 'border-accent bg-accent/[0.12]' : 'border-line/10 bg-line/[0.04] hover:bg-line/[0.08]')}>
+                  <span className="block text-[15px] font-semibold">{x === 'windows' ? 'Windows' : 'Linux – WildOS'}</span>
                   <span className="mt-0.5 block text-[12px] text-muted">{t(x === 'windows' ? 'onb.os.windows' : 'onb.os.linux')}</span>
                   {setup.os === x && <span className="mt-2 block text-[11.5px] text-accent">{t('onb.os.detected')}{setup.distro ? `: ${setup.distro.pretty_name}` : ''}</span>}
                 </button>
               ))}
             </div>
             {wrong && <div role="alert" data-os-mismatch className="mt-3 rounded-card bg-warn/10 p-3 text-[13px] leading-relaxed">{wrong}<div className="mt-2"><Button variant="ghost" onClick={() => void invoke('shell.openExternal', 'https://github.com/derdasmax/TRM-Craft/releases/latest')}>{t('onb.download')}</Button></div></div>}
-            <label className="no-drag mt-4 flex items-start gap-3 text-[13px]"><input type="checkbox" checked={dual} onChange={(e) => setDual(e.target.checked)} data-dual-check className="mt-0.5 accent-[rgb(var(--accent))]" /><span>{t('onb.dual')}{dual && !setup.shared && <span className="block text-[12px] text-muted">{t('onb.dual.hint')}</span>}</span></label>
+            <CheckBox className="mt-4" checked={dual} onChange={setDual} data-dual-check="">{t('onb.dual')}{dual && !setup.shared && <span className="block text-[12px] text-muted">{t('onb.dual.hint')}</span>}</CheckBox>
           </div>
         )}
-        <Button className="mt-8 w-full" onClick={() => void start()}>{t('onb.start')}</Button>
-      </motion.div>
-    </motion.div>
+        <Button size="lg" data-autofocus className="mt-8 w-full" onClick={() => void start()}>{t('onb.start')}</Button>
+      </div>
+    </Dialog>
   )
 }

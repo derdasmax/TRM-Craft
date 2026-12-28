@@ -16,19 +16,6 @@ pub fn notify(title: &str, body: &str, installed: bool) -> Result<(), String> {
     n.show().map(drop).map_err(|e| e.to_string())
 }
 
-/// Ist die Taskleiste dunkel? Windows trennt das von den Farben der Programme; auf anderen Systemen `None`.
-pub fn dark_taskbar() -> Option<bool> {
-    #[cfg(windows)]
-    return {
-        let k = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
-            .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        let light = k.and_then(|k| k.get_value::<u32, _>("SystemUsesLightTheme"));
-        Some(light.map_or(true, |v| v == 0))
-    };
-    #[cfg(not(windows))]
-    None
-}
-
 /// Zeichnet das System selbst einen durchscheinenden Hintergrund (Acrylic)? Das kann Windows 11 ab Build 22621.
 pub fn acrylic() -> bool {
     #[cfg(windows)]

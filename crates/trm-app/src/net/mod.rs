@@ -29,6 +29,10 @@ type Ports = Vec<(u16, Proto)>;
 
 pub(crate) struct Net {
     domains: Mutex<Domains>,
+    /// Hält Änderungen an DNS-Einträgen auseinander, damit keiner doppelt entsteht.
+    dns: Mutex<()>,
+    /// Zuletzt gemeldete Ports je Server (Haupt- und Bedrock-Port).
+    ports: Mutex<BTreeMap<String, (Value, Value)>>,
     router: Mutex<Option<upnp::Control>>,
     /// Weiterleitungen, die in dieser Sitzung im Router angelegt wurden.
     mapped: Mutex<BTreeMap<String, Ports>>,
@@ -71,6 +75,8 @@ impl Net {
         });
         Net {
             domains: Mutex::new(Domains::open(&dirs.data.join("domains.json"))),
+            dns: Mutex::default(),
+            ports: Mutex::default(),
             router: Mutex::default(),
             mapped: Mutex::default(),
             playit,
@@ -438,6 +444,7 @@ impl App {
     // ---------- Lebenslauf ----------
 
     pub(crate) fn net_start(&self) {
+        self.net_seed_ports();
         self.sync_playit();
         let (me, sec) = (self.me.clone(), self.servers.o.second);
         std::thread::spawn(move || loop {
@@ -448,8 +455,32 @@ impl App {
         });
     }
 
+    /// Hat ein Server einen neuen Port, müssen Tunnel und SRV-Eintrag folgen. Läuft auf dem Faden des Absenders.
+    pub(crate) fn net_status(&self, p: &Value) {
+        let Some(id) = p["id"].as_str() else { return };
+        let now = (p["port"].clone(), p["bedrockPort"].clone());
+        let old = lock(&self.net.ports).insert(id.into(), now.clone());
+        if old == Some(now) {
+            return;
+        }
+        let me = self.me.clone();
+        self.servers.o.rt.spawn_blocking(move || {
+            if let Some(a) = me.upgrade() {
+                a.sync_playit();
+                a.srv_follow();
+            }
+        });
+    }
+
+    fn net_seed_ports(&self) {
+        let list = self.servers.list();
+        let ids = list.iter().filter_map(|s| Some((s["id"].as_str()?.to_string(), s)));
+        lock(&self.net.ports).extend(ids.map(|(id, s)| (id, (s["port"].clone(), s["bedrockPort"].clone()))));
+    }
+
     /// Räumt auf, was außerhalb der App zu einem gelöschten Server gehört.
     pub(crate) fn net_forget(&self, id: &str) {
+        lock(&self.net.ports).remove(id);
         let list = lock(&self.net.mapped).remove(id).unwrap_or_default();
         self.upnp_drop(&list);
         if let Err(e) = self.domain_remove(id) {

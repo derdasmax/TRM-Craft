@@ -167,6 +167,13 @@ fn domain_is_created_updated_and_removed() {
         .unwrap()
         .iter()
         .any(|l| l.contains("SRV") && l.contains(&format!("\"port\":{port}"))));
+    // Neuer Port: Der SRV-Eintrag folgt.
+    let port = free_port();
+    e.app.handle("servers.update", json!({"id": id, "patch": {"port": port}})).unwrap();
+    until("SRV zeigt auf den neuen Port", || {
+        let to = format!("\"port\":{port}");
+        log.lock().unwrap().iter().any(|l| l.contains("SRV") && l.contains(&to))
+    });
     // Mit dem Server verschwindet auch seine Adresse.
     e.app.handle("servers.delete", json!(id)).unwrap();
     until("DNS-Eintrag gelöscht", || {
@@ -244,4 +251,60 @@ fn playit_connects_creates_tunnels_and_restarts() {
     e.app.handle("settings.update", json!({"ui": {"compact": true}})).unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(state()["status"], "stopped");
+}
+
+#[test]
+fn playit_creates_each_tunnel_once_and_follows_the_port() {
+    let mut h = http(true);
+    let name = "TRM-Craft Java Mein Server";
+    let run = |tunnels: Value, pending: Value| {
+        let d = json!({"agent_id": "ag1", "tunnels": tunnels, "pending": pending});
+        (200, json!({"status": "success", "data": d}).to_string())
+    };
+    let ready = |port: u16| {
+        let conf = json!({"fields": [{"name": "local_ip", "value": "127.0.0.1"}, {"name": "local_port", "value": port.to_string()}]});
+        json!([{"id": "t1", "name": name, "display_address": "x.joinmc.link", "port_type": "tcp", "agent_config": conf, "disabled_reason": null}])
+    };
+    let data = "POST https://api.playit.gg/v1/agents/rundata";
+    // Erst nichts, dann noch ohne Adresse, dann wartend: Der Tunnel entsteht bei playit in Schritten.
+    let steps = vec![
+        run(json!([]), json!([])),
+        run(json!([]), json!([])),
+        run(json!([{"id": "t1", "name": name, "display_address": ""}]), json!([])),
+        run(json!([]), json!([{"id": "t1", "name": name, "status_msg": "wartet"}])),
+        run(ready(1), json!([])),
+    ];
+    h.queue.lock().unwrap().insert(data.into(), steps);
+    let fine = json!({"status": "success", "data": {"id": "t1"}}).to_string();
+    for p in ["create", "update"] {
+        h.texts.insert(format!("POST https://api.playit.gg/tunnels/{p}"), fine.clone());
+    }
+    let log = h.log.clone();
+    let sys = MockSys::default();
+    let agent = ("playit".into(), env!("CARGO_BIN_EXE_fake-java").into(), vec!["--agent".into()]);
+    sys.stand_ins.lock().unwrap().push(agent);
+    let e = env_with(h, Arc::new(sys));
+    let dir = e.app.dirs.tools.join("playit");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("playit.toml"), "secret_key = \"k1\"\n").unwrap();
+    std::fs::write(dir.join("weiter"), "").unwrap();
+    let (id, port) = server(&e);
+    let sent = |what: &str, port: u16| {
+        let to = format!("\"local_port\":{port}");
+        log.lock().unwrap().iter().filter(|l| l.contains(what) && l.contains(&to)).count()
+    };
+    e.app
+        .handle("net.tunnel.server", json!({"id": id, "java": true, "bedrock": false}))
+        .unwrap();
+    let state = || e.app.handle("net.tunnel.state", Value::Null).unwrap();
+    until("Tunnel", || state()["tunnels"][0]["address"] == "x.joinmc.link");
+    assert_eq!(sent("tunnels/create", port), 1);
+    // playit nennt einen anderen Port als den des Servers: anpassen.
+    until("Port angepasst", || sent("tunnels/update", port) > 0);
+    // Neuer Port am Server: Der Tunnel folgt, ohne dass ein zweiter entsteht.
+    let new = free_port();
+    e.app.handle("servers.update", json!({"id": id, "patch": {"port": new}})).unwrap();
+    until("Tunnel folgt", || sent("tunnels/update", new) > 0);
+    let creates = log.lock().unwrap().iter().filter(|l| l.contains("tunnels/create")).count();
+    assert_eq!(creates, 1);
 }

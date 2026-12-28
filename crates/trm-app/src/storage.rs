@@ -323,7 +323,7 @@ impl App {
 
     /// Gelöschte Server erscheinen danach wieder in der Liste.
     fn restore_trash(&self, id: &str) -> Result<Value, ApiError> {
-        let Some(rec) = trash::restore(&self.dirs.trash(), id).map_err(internal)? else {
+        let Some(rec) = trash::restore(&self.dirs.trash(), &self.dirs.servers(), id).map_err(internal)? else {
             return Ok(false.into());
         };
         if let Some(r) = rec {

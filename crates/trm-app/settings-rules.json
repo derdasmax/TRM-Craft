@@ -50,6 +50,24 @@
       "off"
     ]
   },
+  "ui.sidebar": {
+    "enum": [
+      "auto",
+      "large",
+      "compact"
+    ]
+  },
+  "ui.splash": {
+    "enum": [
+      "full",
+      "short",
+      "off"
+    ]
+  },
+  "ui.tiles": {
+    "maxItems": 20,
+    "maxLen": 40
+  },
   "tray.shortcut": {
     "maxLen": 40
   },

@@ -1,0 +1,20 @@
+/* Startbild. Bewegt wird nur `transform` und `opacity`, die Grafikkarte übernimmt also alles. */
+#splash { position: fixed; inset: 0; z-index: 100; overflow: hidden; color: rgb(var(--fg)); user-select: none; cursor: default; }
+#splash[data-open] { pointer-events: none; }
+#splash .sp-bg { position: absolute; inset: 0; background: rgb(var(--bg)); }
+#splash .sp-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 55% at 50% 44%, rgb(61 220 132 / 0.13), transparent 70%); }
+[data-theme='light'] #splash .sp-bg::after { background: radial-gradient(60% 55% at 50% 44%, rgb(4 120 74 / 0.12), transparent 70%); }
+#splash .sp-logo { position: absolute; left: 50%; top: calc(50% - 38px); width: 152px; height: 152px; margin: -76px 0 0 -76px; transform-origin: 0 0; will-change: transform; }
+#splash .sp-logo > * { position: absolute; inset: 0; }
+#splash .sp-soft { filter: blur(14px); }
+#splash .sp-clip { overflow: hidden; inset: auto; }
+#splash .sp-clip svg { position: absolute; display: block; }
+#splash .sp-sheen { overflow: hidden; border-radius: 23%; }
+#splash .sp-sheen i { position: absolute; top: -40%; left: -20%; width: 46%; height: 180%; opacity: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.3), transparent); }
+#splash .sp-text { position: absolute; left: 0; right: 0; top: calc(50% + 62px); text-align: center; font-weight: 700; font-size: 34px; line-height: 1.1; letter-spacing: -0.028em; }
+#splash .sp-text span { display: inline-block; }
+#splash .sp-by { margin-top: 9px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: rgb(var(--muted)); }
+#splash .sp-wait { position: absolute; left: 50%; bottom: 11%; width: 220px; margin-left: -110px; text-align: center; font-size: 13px; color: rgb(var(--muted)); opacity: 0; transition: opacity 240ms ease; }
+#splash .sp-wait[data-on] { opacity: 1; }
+#splash .sp-wait div { height: 3px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: rgb(var(--line) / 0.1); }
+#splash .sp-wait b { display: block; height: 100%; border-radius: 3px; background: rgb(var(--accent)); transform-origin: 0 50%; transform: scaleX(0.08); transition: transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1); }

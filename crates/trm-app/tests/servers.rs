@@ -350,3 +350,113 @@ fn unknown_version_and_offline_are_clear_errors() {
     bad["input"]["mcVersion"] = json!("../../etc");
     assert_eq!(e.app.handle("servers.create", bad).unwrap_err().code, ErrorCode::InvalidArgs);
 }
+
+/// Stoppen, während der Start noch vorbereitet wird (Prüfung, Java-Download), bricht ihn ab. Ein neuer Wunsch danach gilt.
+#[test]
+fn stop_cancels_a_start_in_preparation() {
+    for again in [false, true] {
+        let mut m = http(true);
+        fabric(&mut m);
+        let gate = Gate::on(&mut m, "api.modrinth.com");
+        let e = env(m);
+        let mut i = create_input("Abbruch", Some(free_port()));
+        i["input"]["loader"] = json!("fabric");
+        let id = e.app.handle("servers.create", i).unwrap()["id"].clone();
+        let mods = e.app.dirs.servers().join(id.as_str().unwrap()).join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("a.jar"), "kein zip").unwrap();
+        let started = std::thread::scope(|s| {
+            let t = s.spawn(|| e.app.handle("servers.start", id.clone()));
+            gate.reached();
+            e.app.handle("servers.stop", id.clone()).unwrap();
+            if again {
+                e.app.handle("servers.start", id.clone()).unwrap();
+            }
+            gate.open();
+            t.join().unwrap()
+        });
+        if again {
+            started.unwrap();
+            assert!(wait_status(&e, id.as_str().unwrap(), "running"));
+        } else {
+            assert_eq!(started.unwrap_err().code, ErrorCode::Conflict);
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(view(&e, id.as_str().unwrap())["status"], "stopped");
+        }
+        e.app.shutdown(false);
+    }
+}
+
+/// TRM-Craft ist abgestürzt, sein Server läuft weiter: Beim nächsten Öffnen endet er, und derselbe Server läuft neu.
+#[test]
+fn orphaned_servers_are_ended_and_continued() {
+    let e = env(http(true));
+    let id = new_running(&e, "Verwaist");
+    let dir = e.app.dirs.servers().join(&id);
+    let note = dir.join(".trm/process.json");
+    let text = std::fs::read_to_string(&note).unwrap();
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["app"]["pid"], std::process::id());
+    e.app.handle("servers.stop", json!(id)).unwrap();
+    wait("Vermerk weg", || !note.exists());
+
+    let props = std::fs::read_to_string(dir.join("server.properties")).unwrap();
+    // Einmal über RCON, einmal ohne: Dann hilft nur das Signal (oder unter Windows das harte Ende).
+    for rcon in [true, false] {
+        if !rcon {
+            let t: Vec<&str> = props.lines().filter(|l| !l.contains("rcon")).collect();
+            std::fs::write(dir.join("server.properties"), t.join("\n")).unwrap();
+        }
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_fake-java"))
+            .current_dir(&dir)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let _stdin = child.stdin.take();
+        std::thread::sleep(Duration::from_millis(500));
+        let pid = sysinfo::Pid::from_u32(child.id());
+        let mut sys = sysinfo::System::new();
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+        let mut s = saved.clone();
+        s["server"]["pid"] = json!(child.id());
+        s["server"]["started"] = json!(sys.process(pid).unwrap().start_time());
+        // Solange das TRM-Craft dazu noch lebt (Hintergrunddienst), bleibt der Server unberührt.
+        std::fs::write(&note, s.to_string()).unwrap();
+        e.app.servers.resume().unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(child.try_wait().unwrap().is_none(), "fremden Server beendet");
+        assert_eq!(view(&e, &id)["status"], "stopped");
+
+        s["app"]["started"] = json!(1);
+        std::fs::write(&note, s.to_string()).unwrap();
+        // Während er endet, darf niemand den Server starten.
+        e.app.servers.resume().unwrap();
+        // Als Elternprozess räumt der Test ihn ab; sonst bliebe er unter Linux als Zombie sichtbar.
+        let end = Instant::now() + Duration::from_secs(15);
+        let code = loop {
+            if let Some(c) = child.try_wait().unwrap() {
+                break c;
+            }
+            assert!(Instant::now() < end, "verwaister Server läuft noch");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(!rcon || code.success(), "über RCON endet er sauber: {code}");
+        assert!(wait_status(&e, &id, "running"), "{}", view(&e, &id));
+        let now: Value = serde_json::from_str(&std::fs::read_to_string(&note).unwrap()).unwrap();
+        assert_ne!(now["server"]["pid"], json!(child.id()));
+        e.app.handle("servers.stop", json!(id)).unwrap();
+        wait("Vermerk weg", || !note.exists());
+    }
+}
+
+/// Die Oberfläche zeigt „3 von 8 Spielern“. Die Grenze steht nur dabei, solange der Server läuft.
+#[test]
+fn player_limit_is_shown_while_running() {
+    let e = env(http(true));
+    let id = new_running(&e, "Grenze");
+    assert_eq!(view(&e, &id)["maxPlayers"], 8);
+    e.app.handle("servers.stop", json!(id)).unwrap();
+    assert!(wait_status(&e, &id, "stopped"));
+    assert!(view(&e, &id).get("maxPlayers").is_none_or(Value::is_null));
+}

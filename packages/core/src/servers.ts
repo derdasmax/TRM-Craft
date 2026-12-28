@@ -112,6 +112,8 @@ export interface ServerView extends ServerRecord {
   status: ServerStatus
   players: string[]
   startedAt: number | null
+  /** Plätze laut server.properties, solange der Server läuft. */
+  maxPlayers?: number
   /** Anzahl automatischer Neustarts im aktuellen Fenster. */
   restarts: number
   lastCrash?: CrashReport
@@ -150,6 +152,13 @@ export interface SystemUsage {
   cpu: number
   ramUsedMb: number
   ramTotalMb: number
+  /** Frei auf dem Laufwerk mit den Servern. */
+  diskFreeGb?: number
+  /** Was der PC gerade sendet, in Mbit/s. */
+  uploadMbit?: number
+  battery?: { percent: number; plugged: boolean }
+  /** Prozessortemperatur in °C, falls das System sie verrät. */
+  temperature?: number
 }
 
 export interface SystemMemory {

@@ -1,7 +1,7 @@
 //! Der API-Server: REST und WebSocket. Im Tunnel-Modus lauscht er nur auf 127.0.0.1, im Direktmodus mit TLS auf allen Adressen.
 
 use crate::devices::{sha_hex, Attempt, Device, Devices, Pairing, Session, Sessions};
-use crate::guard::{authorize_remote, GuardConfig, Role};
+use crate::guard::{authorize_remote, event_role, GuardConfig, Role};
 use crate::protocol::{ApiError, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION};
 use crate::uploads::{Begin, End, UploadHost, Uploads};
 use axum::body::Bytes;
@@ -29,6 +29,11 @@ const MAX_CHUNK: usize = 8 * CHUNK;
 const MAX_JSON: usize = 4 * CHUNK;
 /// So viele Nachrichten dürfen auf einen langsamen Browser warten. Danach wird er getrennt und verbindet sich neu.
 const QUEUE: usize = 2048;
+/// Befehle je WebSocket: So viele laufen gleichzeitig, und so viele dürfen insgesamt offen sein.
+const RUNNING: usize = 16;
+const OPEN: usize = 64;
+/// So lange darf der eigene, gerade beendete Server seinen Port noch festhalten.
+const PORT_WAIT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -71,6 +76,8 @@ enum Out {
 struct Conn {
     tx: mpsc::Sender<Out>,
     device: String,
+    session: String,
+    role: Role,
     events: HashSet<String>,
     servers: Option<HashSet<String>>,
 }
@@ -93,6 +100,8 @@ pub struct Server {
     next: AtomicU64,
     buckets: Mutex<HashMap<String, (u32, Instant)>>,
     live: Mutex<Option<Live>>,
+    /// Zuletzt freigegebener Port und wann das war.
+    freed: Mutex<Option<(u16, Instant)>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -188,6 +197,7 @@ impl Server {
             next: AtomicU64::new(1),
             buckets: Mutex::default(),
             live: Mutex::default(),
+            freed: Mutex::default(),
         })
     }
 
@@ -220,7 +230,7 @@ impl Server {
             (false, _) => None,
         };
         let ip = if c.direct { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
-        let l = std::net::TcpListener::bind((ip, c.port)).map_err(|e| {
+        let l = self.bind(ip, c.port).map_err(|e| {
             if e.kind() == std::io::ErrorKind::AddrInUse {
                 format!("Port {} ist schon belegt. Wähle einen anderen Port.", c.port)
             } else {
@@ -268,8 +278,22 @@ impl Server {
         Ok(port)
     }
 
+    /// Der alte Server schließt seinen Port erst kurz nach `stop`. Bei einem Neustart auf demselben Port darauf warten.
+    fn bind(&self, ip: Ipv4Addr, port: u16) -> std::io::Result<std::net::TcpListener> {
+        let own = |at: Instant| at.elapsed() < PORT_WAIT;
+        loop {
+            match std::net::TcpListener::bind((ip, port)) {
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && lock(&self.freed).is_some_and(|(p, at)| p == port && own(at)) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                r => return r,
+            }
+        }
+    }
+
     pub fn stop(&self) {
         let Some(l) = lock(&self.live).take() else { return };
+        *lock(&self.freed) = Some((l.port, Instant::now()));
         l.ticker.abort();
         for (_, c) in lock(&self.conns).drain() {
             let _ = c.tx.try_send(Out::Close(1001));
@@ -376,6 +400,14 @@ impl Server {
 
     /// Leitet Ereignisse der App an die Browser weiter, die sie abonniert haben (`servers.event` bekommen alle).
     pub fn forward(&self, event: &str, p: &Value) {
+        if lock(&self.conns).is_empty() {
+            return;
+        }
+        let min = event_role(event);
+        // Eine nachträglich gesenkte Obergrenze gilt auch hier. Für Logzeilen und Status spart das die Abfrage.
+        if min > Role::Viewer && min > self.b.config().max_role {
+            return;
+        }
         let all = lock(&self.conns);
         if all.is_empty() {
             return;
@@ -386,7 +418,7 @@ impl Server {
         let mut text = None;
         for (i, c) in &*all {
             let other = c.servers.as_ref().zip(sid).is_some_and(|(s, id)| !s.contains(id));
-            if !basic && (!c.events.contains(event) || other) {
+            if c.role < min || (!basic && (!c.events.contains(event) || other)) {
                 continue;
             }
             let o = if event == "servers.log" {
@@ -404,7 +436,11 @@ impl Server {
     /// Beendet alle Sitzungen und Verbindungen eines Geräts.
     pub fn close_device(&self, id: &str) {
         self.sessions().revoke_device(id);
-        for c in lock(&self.conns).values().filter(|c| c.device == id) {
+        self.close_conns(|c| c.device == id);
+    }
+
+    fn close_conns(&self, which: impl Fn(&Conn) -> bool) {
+        for c in lock(&self.conns).values().filter(|c| which(c)) {
             let _ = c.tx.try_send(Out::Close(4401));
         }
     }
@@ -553,6 +589,11 @@ async fn sessions(State(s): S, h: HeaderMap, b: Body) -> Reply {
     let max = s.b.config().max_role;
     let made = s.sessions().mint(&d, &r.user, r.role, max, ttl, now());
     let (token, x) = made.map_err(|e| err(ErrorCode::Internal, &e))?;
+    // Wurde das Gerät inzwischen widerrufen, darf keine Sitzung übrig bleiben.
+    if s.devices().name(&d.id).is_none() {
+        s.sessions().revoke(&token);
+        return Err(err(ErrorCode::Unauthorized, "Geräte-Token fehlt oder ist ungültig."));
+    }
     s.b.changed();
     Ok(Json(
         json!({ "sessionToken": token, "expiresAt": x.expires_at, "role": x.role, "perms": x.perms }),
@@ -573,9 +614,10 @@ async fn me(State(s): S, h: HeaderMap) -> Reply {
 }
 
 async fn logout(State(s): S, h: HeaderMap) -> Reply {
-    let t = bearer(&h).filter(|t| s.sessions().verify(t, now()).is_some());
-    let t = t.ok_or_else(|| err(ErrorCode::Unauthorized, "Sitzung fehlt oder ist abgelaufen."))?;
+    let t = bearer(&h).and_then(|t| Some((t, s.sessions().verify(t, now())?)));
+    let (t, x) = t.ok_or_else(|| err(ErrorCode::Unauthorized, "Sitzung fehlt oder ist abgelaufen."))?;
     s.sessions().revoke(t);
+    s.close_conns(|c| c.session == x.id);
     s.b.changed();
     Ok(Json(json!({ "ok": true })))
 }
@@ -745,13 +787,27 @@ async fn ws(State(s): S, up: Result<WebSocketUpgrade, axum::extract::ws::rejecti
     }
 }
 
-async fn close(w: &mut WebSocket, code: u16) {
+/// Sendet mit Frist: Ein Browser, der nichts mehr annimmt, darf die Verbindung nicht ewig festhalten.
+async fn push(s: &Server, w: &mut WebSocket, m: Message) -> bool {
+    matches!(tokio::time::timeout(s.second * 30, w.send(m)).await, Ok(Ok(())))
+}
+
+async fn close(s: &Server, w: &mut WebSocket, code: u16) {
     let f = CloseFrame { code, reason: "".into() };
-    let _ = w.send(Message::Close(Some(f))).await;
+    push(s, w, Message::Close(Some(f))).await;
 }
 
 fn ws_error(code: ErrorCode, m: &str) -> Message {
     Message::Text(json!({ "type": "error", "error": m, "code": code }).to_string().into())
+}
+
+/// Antwort auf einen Befehl.
+fn res(id: &str, r: Result<Value, Fail>) -> String {
+    match r {
+        Ok(v) => json!({ "type": "res", "id": id, "ok": true, "result": v }),
+        Err(e) => json!({ "type": "res", "id": id, "ok": false, "error": e.0.error, "code": e.0.code }),
+    }
+    .to_string()
 }
 
 /// Liest die nächste sinnvolle Nachricht. `None`: Verbindung zu Ende.
@@ -793,8 +849,8 @@ async fn login(s: &Server, w: &mut WebSocket) -> Option<(String, Session)> {
         }
         Ok(Some(_)) => "Zuerst anmelden.",
     };
-    let _ = w.send(ws_error(ErrorCode::Unauthorized, why)).await;
-    close(w, 4401).await;
+    push(s, w, ws_error(ErrorCode::Unauthorized, why)).await;
+    close(s, w, 4401).await;
     None
 }
 
@@ -805,24 +861,31 @@ async fn socket(s: &Arc<Server>, mut w: WebSocket) {
     let conn = Conn {
         tx: tx.clone(),
         device: x.device_id.clone(),
+        session: x.id.clone(),
+        role: x.role,
         events: HashSet::new(),
         servers: None,
     };
     lock(&s.conns).insert(id, conn);
+    // Zwischen Anmeldung und Eintrag widerrufen: Dann hat niemand diese Verbindung geschlossen.
+    if s.sessions().verify(&token, now()).is_none() {
+        lock(&s.conns).remove(&id);
+        return close(s, &mut w, 4401).await;
+    }
     s.b.changed();
     let b = s.b.clone();
     let summaries = tokio::task::spawn_blocking(move || b.summaries()).await.unwrap_or_default();
     let i = s.b.info();
     let hello = json!({ "type": "hello", "protocolVersion": PROTOCOL_VERSION, "minProtocolVersion": MIN_PROTOCOL_VERSION, "appVersion": i.app_version, "deviceName": i.device_name, "role": x.role, "perms": x.perms, "user": x.user, "servers": summaries });
-    if w.send(Message::Text(hello.to_string().into())).await.is_ok() {
-        talk(s, &mut w, id, &token, x.role, tx, &mut rx).await;
+    if push(s, &mut w, Message::Text(hello.to_string().into())).await {
+        talk(s, &mut w, id, &token, &x, tx, &mut rx).await;
     }
     lock(&s.conns).remove(&id);
     s.b.changed();
 }
 
-async fn talk(s: &Arc<Server>, w: &mut WebSocket, id: u64, token: &str, role: Role, tx: mpsc::Sender<Out>, rx: &mut mpsc::Receiver<Out>) {
-    let busy = Arc::new(Semaphore::new(16));
+async fn talk(s: &Arc<Server>, w: &mut WebSocket, id: u64, token: &str, x: &Session, tx: mpsc::Sender<Out>, rx: &mut mpsc::Receiver<Out>) {
+    let (busy, open) = (Arc::new(Semaphore::new(RUNNING)), Arc::new(Semaphore::new(OPEN)));
     let mut beat = tokio::time::interval(s.second * 30);
     beat.tick().await;
     let mut alive = Instant::now();
@@ -852,24 +915,37 @@ async fn talk(s: &Arc<Server>, w: &mut WebSocket, id: u64, token: &str, role: Ro
                         continue;
                     }
                     Some(Ok(In::Cmd { id, command, args })) => {
-                        let (s, tx, busy) = (s.clone(), tx.clone(), busy.clone());
-                        tokio::spawn(async move {
-                            let Ok(_one) = busy.acquire_owned().await else { return };
-                            let r = blocking(move || s.exec(role, &command, args)).await;
-                            let m = match r {
-                                Ok(v) => json!({ "type": "res", "id": id, "ok": true, "result": v }),
-                                Err(e) => json!({ "type": "res", "id": id, "ok": false, "error": e.0.error, "code": e.0.code }),
-                            };
-                            let _ = tx.send(Out::Text(m.to_string())).await;
-                        });
-                        continue;
+                        // Abgemeldet oder abgelaufen: ab sofort kein Befehl mehr, nicht erst beim nächsten Herzschlag.
+                        if s.sessions().verify(token, now()).is_none() {
+                            return close(s, w, 4401).await;
+                        }
+                        let slot = open.clone().try_acquire_owned();
+                        let slot = slot.map_err(|_| err(ErrorCode::RateLimited, "Zu viele offene Befehle."));
+                        match slot.and_then(|o| s.limit(format!("s:{}", x.id), 1500).map(|()| o)) {
+                            Err(e) => Message::Text(res(&id, Err(e)).into()),
+                            Ok(slot) => {
+                                let (s, tx, busy, role, token) = (s.clone(), tx.clone(), busy.clone(), x.role, token.to_string());
+                                tokio::spawn(async move {
+                                    let _slot = slot;
+                                    let Ok(_one) = busy.acquire_owned().await else { return };
+                                    let live = s.sessions().verify(&token, now()).is_some();
+                                    let r = if live {
+                                        blocking(move || s.exec(role, &command, args)).await
+                                    } else {
+                                        Err(err(ErrorCode::Unauthorized, "Sitzung fehlt oder ist abgelaufen."))
+                                    };
+                                    let _ = tx.send(Out::Text(res(&id, r))).await;
+                                });
+                                continue;
+                            }
+                        }
                     }
                 }
             }
             // Getrennt, weil der Browser zu langsam liest, oder die App stoppt.
             o = rx.recv() => match o {
                 None => return,
-                Some(Out::Close(c)) => return close(w, c).await,
+                Some(Out::Close(c)) => return close(s, w, c).await,
                 Some(Out::Text(t)) => Message::Text(t.into()),
                 Some(Out::Log(id, line)) => {
                     let l = logs.entry(id).or_default();
@@ -884,7 +960,7 @@ async fn talk(s: &Arc<Server>, w: &mut WebSocket, id: u64, token: &str, role: Ro
                 flush = None;
                 for (id, lines) in std::mem::take(&mut logs) {
                     let m = json!({ "type": "event", "event": "servers.log", "payload": { "id": id, "lines": lines } });
-                    if w.send(Message::Text(m.to_string().into())).await.is_err() {
+                    if !push(s, w, Message::Text(m.to_string().into())).await {
                         return;
                     }
                 }
@@ -892,19 +968,18 @@ async fn talk(s: &Arc<Server>, w: &mut WebSocket, id: u64, token: &str, role: Ro
             }
             _ = beat.tick() => {
                 if s.sessions().verify(token, now()).is_none() {
-                    return close(w, 4401).await;
+                    return close(s, w, 4401).await;
                 }
                 if alive.elapsed() > s.second * 90 {
-                    return close(w, 1001).await;
+                    return close(s, w, 1001).await;
                 }
                 if !lock(&s.conns).contains_key(&id) {
-                    return close(w, 1001).await;
+                    return close(s, w, 1001).await;
                 }
                 Message::Ping(Bytes::new())
             }
         };
-        // Ein Browser, der nichts mehr annimmt, darf die Verbindung nicht ewig festhalten.
-        if !matches!(tokio::time::timeout(s.second * 30, w.send(out)).await, Ok(Ok(()))) {
+        if !push(s, w, out).await {
             return;
         }
     }

@@ -45,6 +45,16 @@ pub fn is_remote_allowed(command: &str) -> bool {
     !LOCAL_ONLY.contains(&command) && !LOCAL_ONLY_PREFIX.iter().any(|p| command.starts_with(p))
 }
 
+/// Mindestrolle, um ein Ereignis zu abonnieren. Passend zu den Befehlen, die dieselben Daten liefern: Was nicht als harmlos
+/// bekannt ist (SFTP-Benutzer, Tunnel, Probleme, Messungen), bekommt nur ein Admin.
+pub fn event_role(event: &str) -> Role {
+    if event.starts_with("servers.") || event.starts_with("system.") || ["remote.upload", "updater.state"].contains(&event) {
+        Role::Viewer
+    } else {
+        Role::Admin
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct GuardConfig {
     pub enabled: bool,

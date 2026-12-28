@@ -1,22 +1,13 @@
-import { usePresenceGuard } from '../lib/presence'
-import { useEscape } from '../lib/useEscape'
-import { motion } from 'framer-motion'
-import { X } from 'lucide-react'
+import { Dialog } from './ui'
 import { useT } from '../lib/i18n'
 
 /** Bebilderte Anleitung für die Portweiterleitung im Router. */
 export function PortGuide({ ports, localIp, onClose }: { ports: { port: number; protocol: string }[]; localIp: string; onClose: () => void }) {
-  useEscape(onClose)
-  const guard = usePresenceGuard()
   const t = useT()
   return (
-    <motion.div className="fixed inset-0 z-40 grid place-items-center bg-bg/75 p-6 backdrop-blur-sm" style={guard} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-      <motion.div role="dialog" aria-modal="true" aria-labelledby="guide-title" className="glass max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-card p-7" initial={{ opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }}>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="guide-title" className="font-display text-[19px] font-semibold">{t('net.guide.title')}</h2>
-          <button onClick={onClose} aria-label={t('fi.close')} className="no-drag grid h-8 w-8 place-items-center rounded-ctl text-muted hover:bg-raised hover:text-fg"><X size={16} strokeWidth={1.75} /></button>
-        </div>
-
+    <Dialog label={t('net.guide.title')} onClose={onClose} width={680}>
+      <div className="overflow-y-auto p-7">
+        <h2 className="mb-5 pr-10 text-[21px] font-bold tracking-[-0.02em]">{t('net.guide.title')}</h2>
         {/* Schema: Internet, Router, PC */}
         <svg viewBox="0 0 560 120" role="img" aria-label={`${t('net.guide.internet')} → ${t('net.guide.router')} → ${t('net.guide.pc')}`} className="mb-5 w-full">
           <defs><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="rgb(var(--accent))" /></marker></defs>
@@ -38,7 +29,7 @@ export function PortGuide({ ports, localIp, onClose }: { ports: { port: number; 
           {ports.map((p) => <tr key={`${p.protocol}${p.port}`} className="border-t border-line/[0.08]"><td className="py-2 font-mono tabular-nums">{p.port}</td><td className="py-2 text-muted">{p.protocol}</td><td className="py-2 text-right font-mono text-muted">{localIp}</td></tr>)}
         </tbody></table>
         <p className="mt-4 text-[12.5px] text-muted">{t('net.guide.cgnat')}</p>
-      </motion.div>
-    </motion.div>
+      </div>
+    </Dialog>
   )
 }

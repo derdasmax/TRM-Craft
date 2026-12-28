@@ -44,7 +44,7 @@ fn extract(z: &mut Zip, prefix: &str, dest: &Path) -> Result<(), String> {
     let mut left = MAX_TOTAL;
     for i in 0..z.len() {
         let f = z.by_index(i).map_err(|e| e.to_string())?;
-        let name = f.name().replace('\\', "/");
+        let name = f.name().map_err(|e| e.to_string())?.replace('\\', "/");
         let Some(rel) = name.strip_prefix(&pre).filter(|r| !r.is_empty() && !r.ends_with('/')) else {
             continue;
         };
@@ -184,7 +184,8 @@ impl App {
         }
         let given = a["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&t.name);
         let name: String = given.chars().take(40).collect();
-        let rec = self.servers.create(&json!({ "token": token, "input": {
+        // Erst wenn alles da ist, darf er starten: Sonst entstünde eine Welt ohne die Mods.
+        let (rec, held) = self.servers.create_held(&json!({ "token": token, "input": {
             "name": name, "loader": t.loader, "mcVersion": t.mc, "loaderVersion": t.loader_version, "ramMb": a["ramMb"], "acceptEula": true } }))?;
         let id = rec["id"].as_str().unwrap_or("").to_string();
         let dir = self.servers.server_dir(&id);
@@ -197,6 +198,7 @@ impl App {
                 Ok(json!({ "record": rec, "warnings": warnings }))
             }
             Err(e) => {
+                drop(held);
                 let _ = self.servers.delete(&id);
                 Err(net(e))
             }

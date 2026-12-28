@@ -3,12 +3,13 @@
 use crate::servers::{bad, err, internal, lock};
 use crate::{net::tailscale, App};
 use serde_json::{json, Value};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use trm_platform::AppDirs;
 use trm_remote::protocol::{ApiError, ErrorCode};
-use trm_sftp::server::{Change, ChangeKind, Host, Server, ServerDir};
+use trm_sftp::server::{is_near, Change, ChangeKind, Host, Server, ServerDir};
 use trm_sftp::{keys, users};
 
 const HOST_KEY: &str = "sftp-hostkey";
@@ -56,6 +57,15 @@ impl Host for Side {
             a.sftp_changed();
         }
     }
+
+    fn allowed(&self, peer: IpAddr) -> bool {
+        self.app().is_some_and(|a| may_enter(&a.setting("sftp")["access"], peer))
+    }
+}
+
+/// „Nur Heimnetz“ oder „Heimnetz und Tailscale“. Aus dem Internet kommt so oder so niemand direkt herein.
+fn may_enter(access: &Value, peer: IpAddr) -> bool {
+    is_near(peer, access == "tailscale")
 }
 
 impl Sftp {
@@ -85,6 +95,11 @@ fn is_mod(rel: &str) -> bool {
     name.is_some_and(|n| n.ends_with(".jar") && !n.contains('/'))
 }
 
+/// Wurde ein ganzer Ordner zu `mods` oder `plugins`?
+fn is_mod_dir(rel: &str) -> bool {
+    ["mods", "plugins"].contains(&rel.to_lowercase().as_str())
+}
+
 /// Dateien, die der Server nur beim Start liest.
 fn is_config(rel: &str) -> bool {
     let r = rel.to_lowercase();
@@ -97,16 +112,20 @@ impl App {
     fn sftp_file_changed(&self, c: &Change) {
         let Some(s) = self.servers.view(&c.server_id) else { return };
         let running = matches!(s["status"].as_str(), Some("running" | "starting"));
-        let written = c.kind == ChangeKind::Write;
+        // Umbenennen bringt genauso neuen Inhalt an seinen Platz: Viele Programme laden erst unter einem Zwischennamen hoch.
+        let written = matches!(c.kind, ChangeKind::Write | ChangeKind::Rename);
         let jar = written && is_mod(&c.rel);
+        let folder = c.kind == ChangeKind::Rename && is_mod_dir(&c.rel);
         self.servers.emit(
             "sftp.change",
             json!({
                 "serverId": c.server_id, "serverName": s["name"], "rel": c.rel, "kind": c.kind, "user": c.user,
-                "running": running, "isMod": jar, "needsRestart": running && written && (jar || is_config(&c.rel)),
+                "running": running, "isMod": jar, "needsRestart": running && written && (jar || folder || is_config(&c.rel)),
             }),
         );
-        if jar {
+        if folder {
+            self.scan_later(&c.server_id);
+        } else if jar {
             let (me, id) = (self.me.clone(), c.server_id.clone());
             let file = c.rel.split('/').fold(self.servers.server_dir(&id), |p, s| p.join(s));
             self.servers.o.rt.spawn_blocking(move || {
@@ -123,7 +142,8 @@ impl App {
     fn sftp_key(&self, create: bool) -> Result<Option<String>, String> {
         let mut have = lock(&self.sftp.key);
         if have.is_none() {
-            *have = self.vault.get(HOST_KEY);
+            // Ist der Schlüsselbund nur gesperrt, darf kein neuer Schlüssel entstehen: Alle Clients würden vor einem Angriff warnen.
+            *have = self.vault.look(HOST_KEY)?;
         }
         if have.is_none() && create {
             let k = keys::generate_host_key()?;
@@ -154,6 +174,7 @@ impl App {
             .as_u64()
             .and_then(|p| u16::try_from(p).ok())
             .filter(|_| s["enabled"] == true);
+        srv.shared.recheck();
         if srv.port() == want && error.is_none() {
             return;
         }
@@ -342,6 +363,14 @@ mod tests {
     fn knows_mods_and_configs() {
         assert!(is_mod("mods/A.JAR") && is_mod("plugins/x.jar") && !is_mod("mods/sub/x.jar") && !is_mod("x.jar"));
         assert!(is_config("server.properties") && is_config("config/a/b.json") && is_config("plugins/X/config.yml"));
+        assert!(is_mod_dir("Mods") && !is_mod_dir("mods/x") && !is_mod_dir("config"));
         assert!(!is_config("world/level.dat") && !is_config("logs/latest.log"));
+    }
+
+    #[test]
+    fn the_setting_decides_who_may_enter() {
+        let ok = |access: &str, ip: &str| may_enter(&json!(access), ip.parse().unwrap());
+        assert!(ok("local", "192.168.1.5") && !ok("local", "100.101.1.2") && !ok("local", "8.8.8.8"));
+        assert!(ok("tailscale", "192.168.1.5") && ok("tailscale", "100.101.1.2") && !ok("tailscale", "8.8.8.8"));
     }
 }

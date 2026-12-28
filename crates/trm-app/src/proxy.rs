@@ -25,7 +25,7 @@ pub fn apply_port(r: &ServerRecord, dir: &Path) -> Result<Vec<String>, ApiError>
     };
     let next = with_port(&text, r.port);
     if next != text {
-        fs::write(&f, next).map_err(internal)?;
+        crate::files::write_atomic(&f, next.as_bytes()).map_err(internal)?;
     }
     Ok(vec![])
 }

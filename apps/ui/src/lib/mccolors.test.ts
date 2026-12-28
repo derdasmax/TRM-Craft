@@ -19,4 +19,15 @@ describe('lineLevel', () => {
     expect(lineLevel('\tat net.minecraft.Foo.bar(Foo.java:1)')).toBe('error')
     expect(lineLevel('[12:00:00] [Server thread/INFO]: ok')).toBe('info')
   })
+  it('kennt die Zeilen von Paper und Bedrock', () => {
+    expect(lineLevel("[18:05:02 WARN]: Can't keep up!")).toBe('warn')
+    expect(lineLevel('[18:07:03 ERROR]: Could not pass event')).toBe('error')
+    expect(lineLevel('[2026-01-01 12:00:00:123 WARN] Auto-compaction')).toBe('warn')
+    expect(lineLevel('[18:04:12 INFO]: ok')).toBe('info')
+  })
+  it('meldet gute eigene Nachrichten nicht als Fehler', () => {
+    expect(lineLevel('[TRM-Craft] Automatisch behoben: Port frei')).toBe('info')
+    expect(lineLevel('[TRM-Craft] Warnung: Die TPS liegen unter 15')).toBe('warn')
+    expect(lineLevel('[TRM-Craft] Start fehlgeschlagen: x')).toBe('error')
+  })
 })

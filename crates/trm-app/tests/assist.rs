@@ -159,6 +159,57 @@ fn modpacks_from_file() {
     assert!(!e.dir.path().join("boese.txt").exists());
 }
 
+/// Solange die Mods noch laden, startet der neue Server nicht: Sonst entstünde seine Welt ohne sie.
+#[test]
+fn a_server_can_not_start_while_its_modpack_installs() {
+    let mut m = http(true);
+    fabric(&mut m);
+    m.files.insert("https://cdn.modrinth.com/a.jar".into(), b"A".to_vec());
+    let gate = Gate::on(&mut m, "cdn.modrinth.com/a.jar");
+    let e = env(m);
+    let p = e.dir.path().join("p.mrpack");
+    let index = json!({"name":"Pack","dependencies":{"minecraft":"1.21.4","fabric-loader":"0.16.9"},"files":[
+        {"path":"mods/a.jar","downloads":["https://cdn.modrinth.com/a.jar"],"hashes":{"sha512":hex::encode(Sha512::digest(b"A"))}}]});
+    fs::write(&p, jar(&[("modrinth.index.json", index.to_string().as_bytes())])).unwrap();
+    let id = std::thread::scope(|s| {
+        let t = s.spawn(|| {
+            call(
+                &e,
+                "modpacks.install",
+                json!({"token":"p","source":{"type":"file","path":p},"ramMb":2048,"acceptEula":true}),
+            )
+        });
+        gate.reached();
+        let l = call(&e, "servers.list", Value::Null);
+        let started = e.app.handle("servers.start", l[0]["id"].clone());
+        gate.open();
+        assert_eq!(started.unwrap_err().code, ErrorCode::Conflict);
+        t.join().unwrap()["record"]["id"].clone()
+    });
+    // Danach ist er frei.
+    call(&e, "servers.start", id.clone());
+    assert!(wait_status(&e, id.as_str().unwrap(), "running"));
+}
+
+/// Wer eine bekannte gefährliche Datei noch einmal in den Ordner legt, ist trotzdem geschützt.
+#[test]
+fn dangerous_files_are_caught_again() {
+    let mut m = http(true);
+    fabric(&mut m);
+    let e = env(m);
+    let (id, dir) = make(&e, "fabric");
+    let bad = jar(&[("a/A.class", b"files-8ie.pages.dev")]);
+    fs::create_dir_all(dir.join("mods")).unwrap();
+    for name in ["boese.jar", "boese.jar", "umbenannt.jar"] {
+        fs::write(dir.join("mods").join(name), &bad).unwrap();
+        call(&e, "servers.start", json!(id));
+        assert!(wait_status(&e, &id, "running"));
+        assert!(files(&dir.join("mods")).is_empty(), "{name} liegt noch im Ordner");
+        call(&e, "servers.stop", json!(id));
+        assert!(wait_status(&e, &id, "stopped"));
+    }
+}
+
 #[test]
 fn dangerous_files_are_quarantined_before_the_start() {
     let mut m = http(true);

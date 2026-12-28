@@ -13,7 +13,7 @@
       id: `s${i}`, name: i < 3 ? NAMES[i] : `Testserver Nummer ${i + 1} mit einem recht langen Namen`, edition, loader, mcVersion, port: 25565 + i, ramMb: i === 1 ? 10240 : 6144,
       createdAt: new Date(now - (400 - i) * H).toISOString(), jvmPreset: 'aikar', autoRestart: true, autostart: false, smartStart: { enabled: false, idleMinutes: 10 }, launch: { type: 'jar', file: 'server.jar' },
       backup: { keep: 10 }, notify: { desktop: true, discord: false, joins: false }, limits: { priority: 'normal' }, crossplay: i === 0, bedrockPort: i === 0 ? 19132 : undefined,
-      status: on ? 'running' : 'stopped', players: on ? PLAYERS.slice(0, i === 0 ? 9 : 5) : [], startedAt: on ? now - 3.2 * H : null, restarts: 0,
+      maxPlayers: on ? 20 : undefined, status: on ? 'running' : 'stopped', players: on ? PLAYERS.slice(0, i === 0 ? 9 : 5) : [], startedAt: on ? now - 3.2 * H : null, restarts: 0,
     }
   }
   const servers = Array.from({ length: opt.servers ?? 3 }, (_, i) => mk(i))
@@ -36,7 +36,7 @@
   const hits = [['GeyserMC', 'Bedrock-Spieler joinen auf deinen Java-Server', 4.1e6], ['LuckPerms', 'Rechte und Rollen für Spieler verwalten', 9.8e6], ['BlueMap', '3D-Weltkarte im Browser', 2.3e6], ['Chunky', 'Welt vorab generieren, weniger Lag beim Erkunden', 1.9e6], ['EssentialsX', 'Grundbefehle wie /home, /spawn und /tpa', 12e6], ['ViaVersion', 'Neuere Spielversionen auf älteren Servern', 7.4e6]].map(([title, description, downloads], i) => ({ source: 'modrinth', id: `m${i}`, slug: title.toLowerCase(), title, description, downloads, author: 'Team', categories: [] }))
   const installed = Array.from({ length: opt.mods ?? 6 }, (_, i) => i === 5 ? { file: 'CustomJoin.jar', enabled: true, size: 51200, source: 'manual' } : { file: `${(hits[i % 6].slug)}${i > 5 ? i : ''}.jar`, enabled: i !== 3, size: 2e6, source: 'modrinth', projectId: `m${i}`, title: hits[i % 6].title + (i > 5 ? ` ${i}` : ''), version: `2.${i}.0` })
   const verdicts = installed.map((m, i) => i === 5 ? { file: m.file, sha1: 'x', verdict: 'red', origin: { kind: 'unbekannt' }, findings: [{ id: 'a', title: 'Startet ein fremdes Programm', critical: true }], summary: 'Per SFTP hochgeladen, Herkunft unbekannt', scannedAt: now } : { file: m.file, sha1: `${i}`, verdict: i === 4 ? 'yellow' : 'green', origin: { kind: 'modrinth' }, findings: [], summary: 'Bekannt bei Modrinth', scannedAt: now })
-  const remote = { enabled: true, listening: true, mode: 'tunnel', port: 47821, publicUrl: 'https://craft.example.net', tunnel: { phase: 'connected', host: 'craft.example.net', serviceInstalled: false, lines: [] }, devices: 1, sessions: [] }
+  const remote = { enabled: true, listening: true, mode: 'tunnel', port: 47821, publicUrl: 'https://craft.example.net', tunnel: { phase: 'connected', host: 'craft.example.net', serviceInstalled: false, lines: [] }, devices: 1, sessions: [{ id: 'x1', user: 'max', role: 'admin', device: 'TRM-Seite', since: now - H }] }
   const usage = () => ({ cpu: 28, ramUsedMb: 11469, ramTotalMb: 32768, diskFreeGb: 182, uploadMbit: 4.8, battery: { percent: 86, plugged: true }, temperature: 52 })
   const cmd = {
     'app.info': () => ({ name: 'TRM-Craft', version: '2.0.0', platform: 'win32', dataDir: 'C:\\Users\\Max\\AppData\\Roaming\\TRM-Craft', isPackaged: true, userName: 'max', ...opt.info }),
@@ -46,6 +46,7 @@
     'servers.list': () => servers, 'servers.logs': (id) => logs[id] ?? [], 'stats.history': (id) => { const i = servers.findIndex((s) => s.id === id); return servers[i]?.status === 'running' ? stats(i % 3) : [] },
     'servers.start': (id) => set(id, { status: 'running', startedAt: Date.now() }), 'servers.stop': (id) => set(id, { status: 'stopped', startedAt: null, players: [] }), 'servers.restart': (id) => set(id, { status: 'running', startedAt: Date.now() }),
     'servers.command': ({ id, command }) => emit('servers.log', { id, line: `[18:08:00 INFO]: > ${command}` }),
+    'servers.create': async ({ token, input }) => { for (let i = 1; i <= 3; i++) { emit('servers.progress', { token, label: 'Paper wird geladen', done: i, total: 3 }); await new Promise((r) => setTimeout(r, 40)) } const s = { ...mk(0), ...input, id: `neu${servers.length}`, status: 'stopped', players: [], startedAt: null }; servers.push(s); emit('servers.status', { ...s }); return s },
     'servers.delete': (id) => { servers.splice(servers.findIndex((s) => s.id === id), 1); emit('servers.removed', id) },
     'servers.update': ({ id, patch }) => set(id, patch), 'servers.properties.get': () => ({ motd: 'Willkommen', 'max-players': '20', difficulty: 'normal', gamemode: 'survival', pvp: 'true', 'view-distance': '10', 'online-mode': 'true', 'white-list': 'false' }),
     'servers.getIcon': () => null, 'servers.softwareStatus': () => ({ supported: true, current: '1.21.4-232', latest: '1.21.4-240', available: true }), 'system.memory': () => ({ totalMb: 32768, freeMb: 20000 }),
@@ -78,9 +79,11 @@
     async invoke(name, args) {
       window.__calls.push([name, args])
       if (opt.slow) await new Promise((r) => setTimeout(r, opt.slow))
+      const wait = window.__delay?.(name, args)
+      if (wait) await new Promise((r) => setTimeout(r, wait))
       if (opt.fail?.includes(name)) throw new Error('Absichtlicher Testfehler')
       const f = cmd[name]
-      return structuredClone(f ? f(args) : null) ?? null
+      return structuredClone(f ? await f(args) : null) ?? null
     },
     on(name, cb) { const e = [name, cb]; on.add(e); return () => on.delete(e) },
   }

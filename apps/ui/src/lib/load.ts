@@ -45,7 +45,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], what = 'Daten 
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
-  useEffect(() => { run(true); return () => { seq.current++ } }, [run])
+  useEffect(() => { const latest = seq; run(true); return () => { latest.current++ } }, [run])
   const reload = useCallback(() => run(false), [run])
   const retry = useCallback(() => run(true), [run])
   return { ...state, reload: state.status === 'error' ? retry : reload }

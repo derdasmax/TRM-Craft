@@ -15,7 +15,7 @@ export function parseColored(input: string): Seg[] {
   let cur: Omit<Seg, 'text'> = {}
   let buf = ''
   const flush = () => { if (buf) { out.push({ text: buf, ...cur }); buf = '' } }
-  // eslint-disable-next-line no-control-regex
+   
   const re = /\x1b\[([\d;]*)m|§([0-9a-fk-or])/gi
   let last = 0
   let m: RegExpExecArray | null
@@ -48,7 +48,10 @@ export function parseColored(input: string): Seg[] {
 
 export type Level = 'info' | 'warn' | 'error'
 export function lineLevel(line: string): Level {
-  if (/\/(ERROR|FATAL)\]|\bException\b|^\s+at\s|\[TRM-Craft\]/.test(line)) return 'error'
-  if (/\/WARN\]/.test(line)) return 'warn'
+  const own = /^\[TRM-Craft\] (.*)/.exec(line)?.[1]
+  if (own !== undefined) return /^(Automatisch behoben|Smart-Start)|sauber beendet/.test(own) ? 'info' : /^(Warnung|Backup ohne)|nicht bestätigt/.test(own) ? 'warn' : 'error'
+  // Vanilla, Fabric und Forge schreiben „[Server thread/WARN]“, Paper „[12:00:00 WARN]“, Bedrock „[2026-01-01 12:00:00:123 WARN]“.
+  if (/[/ ](ERROR|FATAL|SEVERE)\]|\bException\b|^\s+at\s/.test(line)) return 'error'
+  if (/[/ ]WARN(ING)?\]/.test(line)) return 'warn'
   return 'info'
 }

@@ -396,7 +396,9 @@ export const IPC_CHANNEL = 'trm:invoke'
 export const IPC_EVENT_CHANNEL = 'trm:event'
 
 export interface AppEvents {
-  'app.navigate': { page: 'settings' | 'server' | 'dashboard'; id?: string }
+  'app.navigate': { page: 'settings' | 'server' | 'dashboard' | 'network' | 'mods' | 'updates' | 'problems' | 'diagnose' | 'storage' | 'security'; id?: string }
+  /** Ob gerade ein Fenster zu sehen ist. Versteckt fragt die Oberfläche nichts ab und bekommt keine Live-Werte. */
+  'window.visible': boolean
   'popup.shown': { view: 'menu' | 'flyout' }
   'window.maximized': boolean
   'settings.changed': Settings

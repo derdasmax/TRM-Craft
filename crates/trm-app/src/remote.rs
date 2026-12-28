@@ -26,6 +26,8 @@ pub(crate) struct Remote {
     error: Mutex<Option<String>>,
     /// Einstellungen, mit denen der Server gerade läuft. Die Sperre hält zwei Abgleiche auseinander.
     applied: Mutex<Value>,
+    /// Nur einer ändert den Port des Tunnels bei Cloudflare.
+    route: Mutex<()>,
     pending: AtomicBool,
 }
 
@@ -38,6 +40,7 @@ impl Side {
     }
 }
 
+const ROUTE: &str = "Der Cloudflare-Tunnel zeigt noch auf den alten Port";
 const CLOSED: &str = "Die App wird beendet.";
 
 impl UploadHost for Side {
@@ -117,13 +120,14 @@ impl Remote {
             }
         };
         let dir = dirs.tools.join("cloudflared");
-        let tunnel = Runner::new(dir, o.http.clone(), with.sys.clone(), Box::new(changed));
+        let tunnel = Runner::new(dir, o.http.clone(), with.sys.clone(), Box::new(changed), o.second);
         let r = Remote {
             server,
             tunnel,
             meta_file: dirs.data.join("remote-tunnel.json"),
             error: Mutex::default(),
             applied: Mutex::default(),
+            route: Mutex::default(),
             pending: AtomicBool::new(false),
         };
         let m = r.meta();
@@ -318,6 +322,7 @@ impl App {
         *applied = key;
         drop(applied);
         if on && s["mode"] == "tunnel" {
+            self.tunnel_follow();
             self.tunnel_run();
         } else if r.tunnel.running() {
             r.tunnel.stop();
@@ -337,6 +342,41 @@ impl App {
             return Err("Für den Direktmodus fehlen Zertifikat und Schlüssel (PEM-Dateien).".into());
         };
         Ok(Some(Tls { cert, key }))
+    }
+
+    /// Der Tunnel zeigt bei Cloudflare auf einen festen lokalen Port. Nach einer Änderung muss er mit umziehen.
+    fn tunnel_follow(&self) {
+        let r = &self.remote;
+        let _one = lock(&r.route);
+        let port = self.setting("remote")["port"].as_u64().and_then(|p| u16::try_from(p).ok());
+        let (Some(mut m), Some(port)) = (r.meta(), port) else { return };
+        if m.port == Some(port) {
+            return;
+        }
+        let done = self
+            .cloudflare()
+            .map_err(|e| e.error)
+            .and_then(|c| cftunnel::point_to(&c, &m, port));
+        let known = m.port.is_some();
+        let done = done.and_then(|()| {
+            m.port = Some(port);
+            r.save_meta(&m).map_err(|e| e.error)
+        });
+        let mut shown = lock(&r.error);
+        match done {
+            Ok(()) => {
+                if shown.as_ref().is_some_and(|e| e.starts_with(ROUTE)) {
+                    *shown = None;
+                }
+            }
+            Err(e) => {
+                self.warn(&format!("{ROUTE}: {e}"));
+                // Ältere Einrichtungen kennen ihren Port nicht; dort stimmt er meistens.
+                if known && shown.is_none() {
+                    *shown = Some(format!("{ROUTE}: {e}"));
+                }
+            }
+        }
     }
 
     fn tunnel_run(&self) {
@@ -387,8 +427,9 @@ impl App {
                 Ok(Value::from(r.server.devices().list(count)))
             }
             "revoke" => id().and_then(|i| {
-                r.server.close_device(i);
+                // Erst das Gerät, dann seine Sitzungen: Umgekehrt könnte dazwischen eine neue Sitzung entstehen.
                 let gone = r.server.devices().revoke(i);
+                r.server.close_device(i);
                 gone.map(|_| Value::Null).map_err(internal)
             }),
             "tunnel.setup" => self.tunnel_setup(&text("domain"), &text("sub")),
@@ -500,7 +541,8 @@ impl App {
             let done = self.cloudflare().map_err(|e| e.error).and_then(|c| cftunnel::remove(&c, &m));
             problem = done.err().map(|e| format!("Cloudflare-Eintrag nicht gelöscht: {e}")).or(problem);
         }
-        self.vault.delete("cftunnel").map_err(internal)?;
+        // Der Token gehört zu einem gelöschten Tunnel. Bleibt er liegen, ist das nur ein Hinweis wert.
+        problem = problem.or(self.vault.delete("cftunnel").err());
         let _ = std::fs::remove_file(&r.meta_file);
         r.tunnel.configured(None, false);
         self.patch_settings(json!({ "remote": { "publicHost": "" } }))?;

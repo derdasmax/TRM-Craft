@@ -88,7 +88,7 @@ try {
   if (maxBtn) { await click(maxBtn); await sleep(800); const m = await script('return window.__TAURI__.core.invoke("trm_invoke",{command:"window.isMaximized",args:null})'); check('Fenster wurde maximiert', m === true, String(m)) }
 
   // 4. Dashboard: keine Server, kein Absturz.
-  const dash = await tryFind("//*[contains(text(),'Your servers') or contains(text(),'Deine Server')]")
+  const dash = await tryFind("//*[@data-page='dashboard']//button[contains(.,'Create server')]")
   check('Dashboard sichtbar', !!dash)
 
   // 5. Unbekannte Befehle liefern einen deutlichen Fehler statt erfundener Daten.

@@ -401,6 +401,13 @@ fn mods_go_through_the_mod_manager() {
         zip(&[("modrinth.index.json", &idx.to_string()), ("overrides/config/a.txt", mc)])
     };
     assert_eq!(upload(&a, &id, "p.mrpack", &pack("1.20.1")).1["code"], "wrong_loader");
+    // Bei laufendem Server würden Mods unter ihm ausgetauscht.
+    e.app.handle("servers.start", json!(id)).unwrap();
+    assert!(wait_status(&e, &id, "running"));
+    let (c, r) = upload(&a, &id, "p.mrpack", &pack("1.21.4"));
+    assert!(c >= 400 && r.to_string().contains("Stoppe den Server"), "{c} {r}");
+    e.app.handle("servers.stop", json!(id)).unwrap();
+    assert!(wait_status(&e, &id, "stopped"));
     let (c, r) = upload(&a, &id, "p.mrpack", &pack("1.21.4"));
     assert_eq!((c, r["kind"].clone()), (200, json!("modpack")), "{r}");
     let cfg = e.app.dirs.servers().join(&id).join("config/a.txt");
@@ -488,7 +495,29 @@ fn claim_and_tunnel() {
     assert_eq!(count(), 1);
     claim(SITE).unwrap();
     assert_eq!(count(), 2);
+    // Absturz: cloudflared startet von selbst wieder.
+    std::fs::write(dir.join("ende"), "").unwrap();
+    until("Absturz bemerkt", || !dir.join("ende").exists());
+    until("wieder verbunden", || {
+        let t = &status(&e)["tunnel"];
+        t["phase"] == "connected" && t["reachable"] == true
+    });
+    // Anderer Port: Der Tunnel bei Cloudflare zieht mit um.
+    let port = free_port();
+    set(&e, json!({ "port": port }));
+    until("Tunnel zeigt auf den neuen Port", || {
+        let to = format!("\"service\":\"http://127.0.0.1:{port}\"");
+        log.lock()
+            .unwrap()
+            .iter()
+            .any(|l| l.starts_with("PUT ") && l.contains("/configurations") && l.contains(&to))
+    });
+    until("API lauscht dort", || status(&e)["listening"] == true && status(&e)["port"] == port);
+    // Gestoppt bleibt gestoppt, auch mitten in der Wartezeit vor einem Neustart.
+    std::fs::write(dir.join("ende"), "").unwrap();
+    until("Absturz bemerkt", || !dir.join("ende").exists());
     e.app.handle("remote.tunnel.stop", Value::Null).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
     assert_eq!(status(&e)["tunnel"]["phase"], "stopped");
     e.app.handle("remote.tunnel.remove", Value::Null).unwrap();
     assert_eq!(status(&e)["tunnel"]["phase"], "none");

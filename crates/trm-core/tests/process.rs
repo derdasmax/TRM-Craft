@@ -146,6 +146,42 @@ async fn stop_waits_for_a_slow_server() {
     assert_eq!(p.status(), Status::Stopped);
 }
 
+/// Ein Stopp mitten im Start (Programm noch nicht ganz da) darf nicht ins Leere gehen und erst nach der Frist hart beenden.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stop_during_start_is_not_lost() {
+    for _ in 0..5 {
+        let p = ServerProcess::new();
+        let q = p.clone();
+        let stop = tokio::spawn(async move {
+            while q.status() == Status::Stopped {
+                std::hint::spin_loop();
+            }
+            let t = std::time::Instant::now();
+            q.stop(Duration::from_secs(8)).await;
+            t.elapsed()
+        });
+        p.start(spec(&[])).await.unwrap();
+        assert!(stop.await.unwrap() < Duration::from_secs(5), "Stoppbefehl ging verloren");
+        assert_eq!(p.status(), Status::Stopped);
+    }
+}
+
+/// Endet der Server genau beim Stoppen von selbst, bleibt er nie auf „stoppt“ hängen.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stop_while_the_server_ends_by_itself() {
+    for i in 0..8 {
+        let p = ServerProcess::new();
+        p.start(spec(&[])).await.unwrap();
+        assert!(p.wait_for(Status::Running, T).await);
+        p.send("crash 0").await.unwrap();
+        tokio::time::sleep(Duration::from_micros(300 * i)).await;
+        let t = std::time::Instant::now();
+        p.stop(Duration::from_secs(8)).await;
+        assert!(t.elapsed() < Duration::from_secs(5));
+        assert_eq!(p.status(), Status::Stopped);
+    }
+}
+
 #[tokio::test]
 async fn parallel_starts_create_one_process() {
     let p = ServerProcess::new();

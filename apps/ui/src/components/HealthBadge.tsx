@@ -1,28 +1,27 @@
 import clsx from 'clsx'
-import { useEscape } from '../lib/useEscape'
-import { useEffect, useState } from 'react'
+import { CircleHelp } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
+import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
+import { IconButton, Popover } from './ui'
 
-const TONE = { green: 'bg-accent', yellow: 'bg-warn', red: 'bg-danger', grey: 'bg-muted/60' } as const
-const ICON = { ok: '✓', warn: '!', fail: '✗' } as const
+const ICON = { ok: '✓', warn: '!', fail: '✕' } as const
 
-/** Gesundheitsampel eines Servers. Klick auf „Warum?“ zeigt die Gründe. */
-export function HealthBadge({ id, withLabel = true }: { id: string; withLabel?: boolean }) {
+/** Kleines Fragezeichen neben der Gesundheit eines Servers: zeigt, woran die Bewertung liegt. */
+export function HealthBadge({ id }: { id: string }) {
+  const t = useT()
   const h = useStore((s) => s.health[id])
   const [open, setOpen] = useState(false)
-  useEscape(() => setOpen(false), open)
-  useEffect(() => { if (!open) return; const c = () => setOpen(false); document.addEventListener('click', c); return () => document.removeEventListener('click', c) }, [open])
+  const ref = useRef<HTMLSpanElement>(null)
+  const close = useCallback(() => setOpen(false), [])
   if (!h) return null
   return (
-    <span className="relative inline-flex items-center" data-health={h.level}>
-      <button onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }} aria-expanded={open} aria-label={`Gesundheit: ${h.label}. Warum?`} className="no-drag inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12px] text-muted hover:bg-raised hover:text-fg">
-        <span className={clsx('h-2.5 w-2.5 rounded-full', TONE[h.level])} aria-hidden />{withLabel && h.label}<span className="text-[11px] underline decoration-dotted underline-offset-2">Warum?</span>
-      </button>
-      {open && (
-        <div role="dialog" aria-label="Gründe" onClick={(e) => e.stopPropagation()} className="page-in hairline absolute left-0 top-full z-30 mt-1.5 w-72 rounded-card bg-surface p-3 text-left shadow-2xl">
-          <ul className="space-y-1.5 text-[12.5px]">{h.reasons.map((r, i) => <li key={i} className="flex gap-2"><span className={clsx('w-3 shrink-0 text-center font-bold', r.level === 'ok' ? 'text-accent' : r.level === 'warn' ? 'text-warn' : 'text-danger')}>{ICON[r.level]}</span><span>{r.text}</span></li>)}</ul>
-        </div>
-      )}
+    <span ref={ref} data-health={h.level}>
+      <IconButton icon={CircleHelp} size={26} label={t('ov.health.why', { l: h.label })} aria-expanded={open} onClick={() => setOpen((o) => !o)} />
+      <Popover open={open} onClose={close} anchor={ref} label={t('ov.health')} width={290} className="p-4">
+        <div className="mb-2 text-[14px] font-semibold">{t('ov.health')}: {h.label}</div>
+        <ul className="space-y-2 text-[13px] leading-snug">{h.reasons.map((r, i) => <li key={i} className="flex gap-2.5"><span className={clsx('w-3 shrink-0 text-center font-bold', r.level === 'ok' ? 'text-accent' : r.level === 'warn' ? 'text-warn' : 'text-danger')} aria-hidden>{ICON[r.level]}</span><span className="text-dim">{r.text}</span></li>)}</ul>
+      </Popover>
     </span>
   )
 }

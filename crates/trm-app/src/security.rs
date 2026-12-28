@@ -164,7 +164,8 @@ fn read_jar(path: &Path) -> Result<Content, String> {
     let mut total = 0;
     for i in 0..z.len() {
         let Ok(e) = z.by_index(i) else { continue };
-        let name = e.name().to_string();
+        // Unlesbare Namen nicht überspringen: Sonst ließe sich eine Datei so vor der Prüfung verstecken.
+        let name = String::from_utf8_lossy(e.name_raw()).into_owned();
         let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         let readable = [
             "class",
@@ -592,7 +593,10 @@ impl App {
 
     /// Vor jedem Start: neue oder geänderte Dateien prüfen, damit nichts Gefährliches mitstartet.
     pub(crate) fn guard_start(&self, id: &str) {
-        let known: HashSet<String> = self.security_load(id).verdicts.into_iter().map(|v| v.sha1).collect();
+        // Gefährliches gilt nie als erledigt, wenn die Quarantäne an ist: Dieselbe Datei kann wieder im Ordner liegen.
+        let auto = self.setting("security")["autoQuarantine"] == true;
+        let known = self.security_load(id).verdicts.into_iter().filter(|v| !auto || v.verdict != "red");
+        let known: HashSet<String> = known.map(|v| v.sha1).collect();
         let sum = |p: &PathBuf| crate::http::file_hash(p, crate::http::Algo::Sha1).ok();
         let fresh: Vec<PathBuf> = self
             .jars(id)

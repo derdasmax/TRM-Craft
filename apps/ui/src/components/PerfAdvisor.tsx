@@ -27,7 +27,7 @@ export function PerfAdvisor({ server, samples }: { server: ServerView; samples: 
   }
   const iconFor = (l: Advice['level']) => (l === 'good' ? CheckCircle2 : l === 'warn' ? TriangleAlert : Info)
   return (
-    <section data-perf-advisor className="glass rounded-card p-5">
+    <section data-perf-advisor className="card p-5">
       <h3 className="mb-3 text-[14px] font-medium">Leistungs-Assistent</h3>
       <ul className="space-y-3">
         {advice.map((a) => {

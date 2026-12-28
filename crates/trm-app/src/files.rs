@@ -6,11 +6,10 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+use trm_sftp::vfs::protected as hidden;
 
 const MAX_EDIT: u64 = 2 * 1024 * 1024;
 const MAX_UPLOAD: u64 = 2 * 1024 * 1024 * 1024;
-/// Interne Ordner von TRM-Craft (unter Windows ist Groß-/Kleinschreibung egal, deshalb Vergleich in Kleinbuchstaben).
-const HIDDEN: [&str; 2] = [".trm", ".world-import"];
 
 pub struct ServerFiles {
     root: PathBuf,
@@ -26,10 +25,6 @@ fn io(e: std::io::Error) -> String {
 
 fn clean(rel: &str) -> String {
     rel.replace('\\', "/").trim_matches('/').to_string()
-}
-
-fn hidden(name: &str) -> bool {
-    HIDDEN.contains(&name.to_lowercase().trim_end_matches(['.', ' ']))
 }
 
 impl ServerFiles {

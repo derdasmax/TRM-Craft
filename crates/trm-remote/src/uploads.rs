@@ -4,7 +4,7 @@ use crate::protocol::{classify, ApiError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -113,6 +113,8 @@ pub enum End {
 #[derive(Default)]
 struct Inner {
     active: HashMap<String, Active>,
+    /// Werden gerade geprüft und abgelegt; so lange darf niemand dieselbe Datei neu beginnen.
+    finishing: HashSet<String>,
     history: History,
 }
 
@@ -121,6 +123,15 @@ pub struct Uploads {
     parts: PathBuf,
     file: PathBuf,
     st: Mutex<Inner>,
+}
+
+/// Gibt die Kennung frei, egal wie das Ablegen ausgeht.
+struct Finishing<'a>(&'a Uploads, &'a str);
+
+impl Drop for Finishing<'_> {
+    fn drop(&mut self) {
+        self.0.lock().finishing.remove(self.1);
+    }
 }
 
 fn fail(m: impl Into<String>) -> ApiError {
@@ -232,6 +243,12 @@ impl Uploads {
         let ext = Path::new(&file_name).extension().map(|e| e.to_string_lossy().to_lowercase());
         {
             let mut st = self.lock();
+            if st.finishing.contains(&b.id) {
+                return Err(ApiError::new(
+                    ErrorCode::Conflict,
+                    "Diese Datei wird gerade eingebaut. Warte, bis das fertig ist.",
+                ));
+            }
             let items = &mut st.history.items;
             let old = items.iter().position(|i| i.rec.id == b.id).map(|i| items.remove(i));
             // Ein fertiger Upload bleibt rückgängig machbar, auch wenn dieselbe Datei noch einmal kommt.
@@ -355,8 +372,10 @@ impl Uploads {
                 return Ok(End::Incomplete(a.received));
             }
             // Ab hier gehört die Datei nur noch diesem Aufruf.
+            st.finishing.insert(id.to_string());
             st.active.remove(id).ok_or_else(unknown)?
         };
+        let _busy = Finishing(self, id);
         let part = self.part(id);
         let place = || {
             if sha_file(&part).map_err(|e| e.to_string())? != a.sha256 {
@@ -407,5 +426,76 @@ impl Uploads {
             i.rec.undoable = false;
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use std::sync::Barrier;
+
+    /// Der Neustart nach dem Ablegen dauert, bis der Test ihn weiterlässt.
+    struct Slow(Barrier);
+
+    impl UploadHost for Slow {
+        fn limit_bytes(&self) -> u64 {
+            100
+        }
+        fn server_name(&self, _: &str) -> Option<String> {
+            Some("S".into())
+        }
+        fn place(&self, _: &str, _: &Path, _: &str) -> Result<Placed, String> {
+            let undo = Undo::Files {
+                paths: vec!["a.jar".into()],
+            };
+            Ok(Placed {
+                kind: "mod",
+                undo,
+                warnings: vec![],
+            })
+        }
+        fn restart(&self, _: &str) -> Result<bool, String> {
+            self.0.wait();
+            self.0.wait();
+            Ok(true)
+        }
+        fn undo(&self, _: &str, _: &str, _: &Undo) -> Result<(), String> {
+            Ok(())
+        }
+        fn upload_changed(&self, _: &Value) {}
+    }
+
+    #[test]
+    fn beginning_again_while_it_is_being_placed_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let host = Arc::new(Slow(Barrier::new(2)));
+        let u = Uploads::open(d.path(), host.clone());
+        let begin = || {
+            u.begin(Begin {
+                id: "upl-1".into(),
+                server_id: "s".into(),
+                file_name: "a.jar".into(),
+                size: 3,
+                sha256: hex::encode(Sha256::digest(b"abc")),
+                restart_after: true,
+                uploader: "Max".into(),
+            })
+        };
+        assert_eq!(begin().unwrap(), 0);
+        assert_eq!(u.chunk("upl-1", 0, b"abc").unwrap(), 3);
+        std::thread::scope(|s| {
+            let end = s.spawn(|| u.end("upl-1"));
+            host.0.wait();
+            let again = begin();
+            u.cancel("upl-1");
+            host.0.wait();
+            assert_eq!(again.unwrap_err().code, ErrorCode::Conflict);
+            assert!(matches!(end.join().unwrap(), Ok(End::Done { .. })));
+        });
+        // Der Eintrag gehört noch zum ersten Durchgang und bleibt rückgängig machbar. Danach geht es wieder von vorn.
+        assert_eq!(u.record("upl-1").unwrap().status, "done");
+        assert_eq!(begin().unwrap(), 0);
+        assert_eq!(u.history().as_array().unwrap().len(), 2);
     }
 }

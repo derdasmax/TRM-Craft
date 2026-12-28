@@ -15,15 +15,22 @@ declare global {
 }
 
 /** Rust-Version (Tauri): ein einziger Befehl `trm_invoke`, Ereignisse kommen gesammelt als `trm:event`. */
-function tauriBridge(t: TauriGlobal): TrmBridge {
+export function tauriBridge(t: TauriGlobal): TrmBridge {
   const asError = (e: unknown): Error => new Error(typeof e === 'string' ? e : ((e as { error?: string })?.error ?? 'Unbekannter Fehler'))
+  // Ein einziger Empfänger für alle: Sonst liefe jedes Ereignis durch jeden der rund 30 angemeldeten Empfänger der Webansicht.
+  const listeners = new Map<string, Set<(p: unknown) => void>>()
+  void t.event.listen('trm:event', (e) => {
+    for (const cb of [...(listeners.get(e.payload?.name) ?? [])]) {
+      try { cb(e.payload.payload) } catch (x) { console.error(`Ereignis ${e.payload.name}:`, x) }
+    }
+  })
   return {
     invoke: (command, args) => t.core.invoke('trm_invoke', { command, args: args ?? null }).catch((e) => { throw asError(e) }),
     on(event, cb) {
-      let off: (() => void) | undefined
-      let gone = false
-      void t.event.listen('trm:event', (e) => { if (e.payload?.name === event) cb(e.payload.payload) }).then((u) => { if (gone) u(); else off = u })
-      return () => { gone = true; off?.() }
+      let set = listeners.get(event)
+      if (!set) listeners.set(event, (set = new Set()))
+      set.add(cb)
+      return () => { set.delete(cb) }
     },
   }
 }

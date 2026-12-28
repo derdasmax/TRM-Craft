@@ -3,7 +3,9 @@
 use crate::create::{self, new_record, write_eula};
 use crate::files::ServerFiles;
 use crate::schedule::{self, Task};
-use crate::servers::{bad, bedrock_port, chrono_now, err, extra_u32, internal, lock, now_ms, port_free, random_hex, Runtime, Servers};
+use crate::servers::{
+    bad, bedrock_port, chrono_now, err, extra_u32, internal, lock, now_ms, port_free, random_hex, Claim, Runtime, Servers,
+};
 use crate::{backups, install, players, properties, worlds};
 use base64::Engine;
 use chrono::Local;
@@ -128,6 +130,17 @@ impl Servers {
         Ok(Reserved(self, id.to_string()))
     }
 
+    /// Hält einen Server fest, den es in der Liste noch nicht gibt.
+    pub(crate) fn hold(&self, id: &str) -> Reserved<'_> {
+        lock(&self.busy).insert(id.to_string());
+        Reserved(self, id.to_string())
+    }
+
+    /// Gibt eine schon eingetragene Sperre am Ende frei.
+    pub(crate) fn release_later(&self, id: &str) -> Reserved<'_> {
+        Reserved(self, id.to_string())
+    }
+
     fn is_bedrock(r: &ServerRecord) -> bool {
         r.edition == "bedrock"
     }
@@ -175,7 +188,7 @@ impl Servers {
         let dir = self.server_dir(id);
         let token = format!("update-{id}");
         self.progress(&token, "Backup wird angelegt …", None);
-        self.backup(id, Some("vor-update"))?;
+        self.backup_held(id, "vor-update")?;
         let tmp = dir.join(".trm/update");
         install::remove_tree(&tmp)
             .and_then(|()| fs::create_dir_all(&tmp))
@@ -242,8 +255,7 @@ impl Servers {
     pub(crate) fn set_props_at(dir: &Path, kv: &[(&str, String)]) -> Result<(), ApiError> {
         let f = dir.join("server.properties");
         let kv: Vec<(String, String)> = kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
-        let t = fs::read_to_string(&f).unwrap_or_default();
-        fs::write(&f, properties::update(&t, &kv).map_err(bad)?).map_err(internal)
+        properties::set(&f, &kv).map_err(bad)
     }
 
     pub(crate) fn port_props(r: &ServerRecord) -> Vec<(&'static str, String)> {
@@ -261,11 +273,10 @@ impl Servers {
         let _busy = self.reserve(id)?;
         let r = self.record(id)?;
         let i = info::get(&r.loader).ok_or_else(|| bad("Unbekannte Server-Software."))?;
-        let mut taken = self.used_ports();
-        let port = self.find_port(i.default_port, &taken, i.bedrock)?;
-        taken.push(port);
-        let bedrock = bedrock_port(&r).map(|_| self.find_port(19132, &taken, true)).transpose()?;
-        let nid = self.new_id(&name);
+        let port = self.claim_port(i.default_port, i.bedrock)?;
+        let bedrock = bedrock_port(&r).map(|_| self.claim_port(19132, true)).transpose()?;
+        let (port, bedrock) = (port.port(), bedrock.as_ref().map(Claim::port));
+        let (nid, _id) = self.claim_id(&name);
         let (src, dest) = (self.server_dir(id), self.server_dir(&nid));
         let made = (|| {
             let skip = |p: &Path| {
@@ -339,10 +350,11 @@ impl Servers {
                 "Im Ordner wurde keine Server-JAR gefunden (erwartet: server.jar oder genau eine .jar-Datei).".into()
             })
         })?;
-        let props = properties::parse(&fs::read_to_string(src.join("server.properties")).unwrap_or_default());
+        let props = properties::parse(&properties::read(&src.join("server.properties")).map_err(internal)?);
         let wanted = props.get("server-port").and_then(|p| p.parse::<u16>().ok()).filter(|p| *p >= 1024);
-        let port = self.find_port(wanted.unwrap_or(i.default_port), &self.used_ports(), i.bedrock)?;
-        let id = self.new_id(&name);
+        let claim = self.claim_port(wanted.unwrap_or(i.default_port), i.bedrock)?;
+        let port = claim.port();
+        let (id, _id) = self.claim_id(&name);
         let dir = self.server_dir(&id);
         let made = (|| {
             copy_tree(&src, &dir, &|_| false).map_err(internal)?;
@@ -479,19 +491,32 @@ impl Servers {
 
     // ---------- Speichern anhalten, Backups, Welten ----------
     /// Hält das Speichern eines laufenden Servers an, damit die Dateien zusammenpassen, und führt dann `f` aus.
-    pub(crate) fn with_saved<T>(self: &Arc<Self>, id: &str, f: impl FnOnce() -> Result<T, String>) -> Result<T, ApiError> {
+    /// Ein gestoppter Server bleibt währenddessen reserviert, damit er nicht mittendrin startet; bei `held` hat das der Aufrufer schon getan.
+    pub(crate) fn with_saved<T>(self: &Arc<Self>, id: &str, held: bool, f: impl FnOnce() -> Result<T, String>) -> Result<T, ApiError> {
         let r = self.record(id)?;
         let rt = self.runtime(id);
         // Zwei Backups gleichzeitig: Das erste würde das Speichern wieder einschalten, während das zweite noch liest.
         let _one = lock(&rt.save_lock);
         let handle = &self.o.rt;
+        let mut busy = None;
         for _ in 0..360 {
-            if !matches!(rt.proc.status(), Status::Starting | Status::Stopping) {
-                break;
+            match rt.proc.status() {
+                Status::Starting | Status::Stopping => {}
+                Status::Running => break,
+                Status::Stopped | Status::Crashed if held => break,
+                Status::Stopped | Status::Crashed => match self.reserve(id) {
+                    Ok(b) => {
+                        busy = Some(b);
+                        break;
+                    }
+                    // Er ist gerade in diesem Moment gestartet.
+                    Err(_) if matches!(rt.proc.status(), Status::Starting | Status::Running) => {}
+                    Err(e) => return Err(e),
+                },
             }
             std::thread::sleep(Duration::from_millis(500));
         }
-        if rt.proc.status() != Status::Running || info::get(&r.loader).is_some_and(|i| i.proxy) {
+        if busy.is_some() || rt.proc.status() != Status::Running || info::get(&r.loader).is_some_and(|i| i.proxy) {
             return f().map_err(bad_op);
         }
         let bedrock = Self::is_bedrock(&r);
@@ -559,9 +584,26 @@ impl Servers {
     }
 
     pub(crate) fn backup(self: &Arc<Self>, id: &str, label: Option<&str>) -> Result<backups::Info, ApiError> {
+        self.backup_as(id, false, label)
+    }
+
+    /// Backup eines Servers, den der Aufrufer schon reserviert hat.
+    pub(crate) fn backup_held(self: &Arc<Self>, id: &str, label: &str) -> Result<backups::Info, ApiError> {
+        self.backup_as(id, true, Some(label))
+    }
+
+    fn backup_as(self: &Arc<Self>, id: &str, held: bool, label: Option<&str>) -> Result<backups::Info, ApiError> {
         let r = self.record(id)?;
         let (src, dir) = (self.server_dir(id), self.backup_dir(&r)?);
-        self.with_saved(id, || backups::create(&src, &dir, Self::keep(&r), label, Local::now()))
+        let made = self.with_saved(id, held, || backups::create(&src, &dir, Self::keep(&r), label, Local::now()))?;
+        if !made.missing.is_empty() {
+            let list = made.missing.join(", ");
+            self.note(
+                id,
+                &format!("[TRM-Craft] Backup ohne diese Dateien, weil der laufende Server sie sperrt: {list}. Für ein vollständiges Backup stoppe den Server."),
+            );
+        }
+        Ok(made)
     }
 
     fn backups_cmd(self: &Arc<Self>, c: &str, a: &Value) -> Option<Res> {
@@ -606,7 +648,7 @@ impl Servers {
                 "export" => {
                     let dest = PathBuf::from(arg(a, "dest")?);
                     let name = arg(a, "name")?;
-                    self.with_saved(&r.id, || worlds::export(&dir, b, name, &dest))
+                    self.with_saved(&r.id, false, || worlds::export(&dir, b, name, &dest))
                         .map(|()| Value::Null)
                 }
                 "import" => {
@@ -627,7 +669,7 @@ impl Servers {
                         Self::set_props_at(&dir, &[("level-name", name.to_string())])?;
                     } else {
                         // Vor dem Löschen immer sichern.
-                        self.backup(&r.id, Some(&format!("vor-reset-{name}")))?;
+                        self.backup_held(&r.id, &format!("vor-reset-{name}"))?;
                         worlds::reset(&dir, b, name).map_err(bad_op)?;
                     }
                     Ok(Value::Null)
@@ -667,7 +709,16 @@ impl Servers {
         let id = t.server_id.as_str();
         let running = self.status_of(id) == Status::Running;
         match &t.action {
-            schedule::Action::Backup => self.backup(id, Some("geplant")).map(drop),
+            schedule::Action::Backup => {
+                self.record(id)?;
+                let rt = self.runtime(id);
+                // Dauert ein Backup länger als der Abstand, fällt das nächste aus.
+                let one = rt.planned.try_lock();
+                if matches!(one, Err(std::sync::TryLockError::WouldBlock)) {
+                    return Ok(());
+                }
+                self.backup(id, Some("geplant")).map(drop)
+            }
             // Einen gestoppten Server lässt ein geplanter Neustart in Ruhe: Er wurde bewusst ausgeschaltet.
             schedule::Action::Restart { warn_seconds } if running => self.restart_with_warning(id, *warn_seconds),
             schedule::Action::Command { command } if running => self.command(&json!({ "id": id, "command": command })),
@@ -738,5 +789,66 @@ impl Servers {
             )),
             _ => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http::testing::MockHttp;
+    use std::sync::mpsc;
+
+    /// Eine App mit dem Server „a1“, den es nur als Eintrag und Ordner gibt.
+    fn app(d: &Path, rt: &tokio::runtime::Runtime) -> Arc<crate::App> {
+        let a = crate::tests::app_with(d, rt, MockHttp::default());
+        let r = json!({"id":"a1","name":"A","loader":"vanilla","mcVersion":"1.21.4","dir":"a1","port":25565,"ramMb":1024,"javaMajor":21,"launch":{"type":"jar","jar":"server.jar"},"createdAt":"2026-01-01T00:00:00Z"});
+        a.servers.add_record(serde_json::from_value(r).unwrap()).unwrap();
+        fs::create_dir_all(a.servers.server_dir("a1").join("world")).unwrap();
+        fs::write(a.servers.server_dir("a1").join("world/level.dat"), "x").unwrap();
+        a
+    }
+
+    #[test]
+    fn a_stopped_server_can_not_start_during_its_backup() {
+        let (d, rt) = (tempfile::tempdir().unwrap(), tokio::runtime::Runtime::new().unwrap());
+        let a = app(d.path(), &rt);
+        let s = &a.servers;
+        s.with_saved("a1", false, || {
+            assert_eq!(s.start("a1").unwrap_err().code, ErrorCode::Conflict);
+            Ok(())
+        })
+        .unwrap();
+        // Danach ist er wieder frei. Wer ihn schon selbst reserviert hat, kommt trotzdem an sein Backup.
+        let held = s.reserve("a1").unwrap();
+        assert_eq!(s.backup("a1", None).unwrap_err().code, ErrorCode::Conflict);
+        s.backup_held("a1", "vor-update").unwrap();
+        drop(held);
+        s.backup("a1", None).unwrap();
+    }
+
+    #[test]
+    fn planned_backups_do_not_pile_up() {
+        let (d, rt) = (tempfile::tempdir().unwrap(), tokio::runtime::Runtime::new().unwrap());
+        let a = app(d.path(), &rt);
+        let s = &a.servers;
+        let t = json!({"id":"t","serverId":"a1","name":"B","enabled":true,"spec":{"kind":"interval","everyMinutes":1},"action":{"type":"backup"}});
+        let t: Task = serde_json::from_value(t).unwrap();
+        let live = s.runtime("a1");
+        // Ein langes Backup läuft: Das erste geplante wartet, die nächsten fallen aus.
+        let long = lock(&live.save_lock);
+        let (tx, rx) = mpsc::channel();
+        for _ in 0..3 {
+            let (s, t, tx) = (s.clone(), t.clone(), tx.clone());
+            std::thread::spawn(move || tx.send(s.run_task(&t).is_ok()));
+        }
+        let wait = |ms| rx.recv_timeout(Duration::from_millis(ms));
+        assert_eq!((wait(5000), wait(5000)), (Ok(true), Ok(true)));
+        assert!(wait(200).is_err());
+        drop(long);
+        assert_eq!(wait(10_000), Ok(true));
+        let dir = s.backup_dir(&s.record("a1").unwrap()).unwrap();
+        assert_eq!(backups::list(&dir).len(), 1);
+        // Das nächste läuft wieder.
+        s.run_task(&t).unwrap();
     }
 }

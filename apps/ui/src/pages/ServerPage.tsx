@@ -1,31 +1,34 @@
-import { ArrowLeft, Trash2, TriangleAlert } from 'lucide-react'
-import { askText } from '../lib/ask'
-import { useState } from 'react'
+import { ChevronDown, Trash2, TriangleAlert } from 'lucide-react'
 import clsx from 'clsx'
-import { extensionKind, type ServerView } from '@trm/core'
+import { useState } from 'react'
+import { extensionKind, LOADER_INFO, type ServerView } from '@trm/core'
+import { BackupsTab } from '../components/BackupsTab'
 import { Console } from '../components/Console'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { IconRow, LimitsSection, NotifySection, PropertiesForm, SoftwareSection } from '../components/ServerExtras'
-import { LOADER_INFO } from '@trm/core'
-import { supportsMods } from '../lib/ext'
-import { BackupsTab } from '../components/BackupsTab'
 import { FilesTab } from '../components/FilesTab'
-import { NetworkTab } from '../components/NetworkTab'
+import { ModsTab } from '../components/ModsTab'
 import { NetworkGlobal } from '../components/NetworkGlobal'
+import { NetworkTab } from '../components/NetworkTab'
+import { NoServer } from '../components/NoServer'
+import { Overview } from '../components/Overview'
 import { PerfTab } from '../components/PerfTab'
 import { PlayersTab } from '../components/PlayersTab'
 import { SchedulesTab } from '../components/SchedulesTab'
-import { WorldsTab } from '../components/WorldsTab'
-import { ModsTab } from '../components/ModsTab'
-import { NoServer } from '../components/NoServer'
 import { ServerActions } from '../components/ServerActions'
+import { IconRow, LimitsSection, NotifySection, PropertiesForm, SoftwareSection } from '../components/ServerExtras'
+import { ServerIcon } from '../components/ServerIcon'
 import { StatusPill } from '../components/StatusPill'
-import { HealthBadge } from '../components/HealthBadge'
-import { Button, Row, Section, Segmented, Switch } from '../components/ui'
+import { Button, Menu, NumberField, Row, Section, Segmented, Switch } from '../components/ui'
+import { Uptime } from '../components/Uptime'
+import { WorldsTab } from '../components/WorldsTab'
 import { act } from '../lib/act'
+import { askConfirm, askText } from '../lib/ask'
 import { invoke } from '../lib/bridge'
+import { supportsMods } from '../lib/ext'
 import { useT } from '../lib/i18n'
-import { useStore } from '../lib/store'
+import { useServerIcon } from '../lib/icons'
+import { useStore, type ServerTab } from '../lib/store'
+import { num } from '../lib/format'
 
 function SettingsTab({ s }: { s: ServerView }) {
   const t = useT()
@@ -35,21 +38,21 @@ function SettingsTab({ s }: { s: ServerView }) {
   const [ram, setRam] = useState(s.ramMb)
   const [port, setPort] = useState(s.port)
   const dirty = name !== s.name || ram !== s.ramMb || port !== s.port
-  const field = 'no-drag hairline h-9 select-text rounded-ctl bg-raised/60 px-3 text-[13px] outline-none focus:border-accent/50'
+  const field = 'field'
   const save = async () => {
     const ok = await act(() => invoke('servers.update', { id: s.id, patch: { name: name.trim() || s.name, ramMb: ram, port } }))
     if (ok) notify(t('srv.saved'))
   }
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-[900px]">
       <Section title={t('srv.tab.settings')}>
         <Row title={t('srv.name')}><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={clsx(field, 'w-56')} aria-label={t('srv.name')} /></Row>
-        <Row title={t('srv.port')}><input type="number" min={1024} max={65535} value={port} onChange={(e) => setPort(Number(e.target.value))} className={clsx(field, 'w-28 font-mono tabular-nums')} aria-label={t('srv.port')} /></Row>
+        <Row title={t('srv.port')}><NumberField min={1024} max={65535} value={port} onCommit={setPort} className="w-28" label={t('srv.port')} /></Row>
         {s.bedrockPort && <Row title={t('srv.bedrockPort')}><span className="font-mono text-[13px] tabular-nums text-muted">{s.bedrockPort}</span></Row>}
         {s.edition === 'java' && <Row title={t('srv.ram')} hint={t('srv.restartHint')}>
           <label className="flex items-center gap-3 text-[13px] text-muted">
-            <input type="range" min={1024} max={Math.max(ram, 16384)} step={512} value={ram} onChange={(e) => setRam(Number(e.target.value))} className="no-drag w-40 accent-[rgb(var(--accent))]" aria-label={t('srv.ram')} />
-            <span className="w-14 font-mono tabular-nums text-fg">{(ram / 1024).toFixed(1)} GB</span>
+            <input type="range" min={1024} max={Math.max(ram, 16384)} step={512} value={ram} onChange={(e) => setRam(Number(e.target.value))} className="no-drag w-40" aria-label={t('srv.ram')} />
+            <span className="w-14 font-mono tabular-nums text-fg">{num(ram / 1024, 1)} GB</span>
           </label>
         </Row>}
         {s.edition === 'java' && <Row title={t('srv.preset')}>
@@ -59,7 +62,7 @@ function SettingsTab({ s }: { s: ServerView }) {
         {s.edition === 'java' && !LOADER_INFO[s.loader].proxy && <Row title={t('srv.smart')} hint={t('srv.smart.hint')}>
           <div className="flex items-center gap-3" data-smart={s.smartStart.enabled ? 'on' : 'off'}>
             {s.smartStart.enabled && <label className="flex items-center gap-1.5 text-[12.5px] text-muted">{t('srv.smart.after')}
-              <select className="no-drag rounded-ctl bg-surface px-2 py-1 text-fg" aria-label={t('srv.smart.after')} value={s.smartStart.idleMinutes} onChange={(e) => act(() => invoke('servers.update', { id: s.id, patch: { smartStart: { ...s.smartStart, idleMinutes: Number(e.target.value) } } }))}>
+              <select className="field" aria-label={t('srv.smart.after')} value={s.smartStart.idleMinutes} onChange={(e) => act(() => invoke('servers.update', { id: s.id, patch: { smartStart: { ...s.smartStart, idleMinutes: Number(e.target.value) } } }))}>
                 {[5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
               </select></label>}
             <Switch label={t('srv.smart')} checked={s.smartStart.enabled} onChange={(enabled) => act(() => invoke('servers.update', { id: s.id, patch: { smartStart: { ...s.smartStart, enabled } } }))} />
@@ -80,10 +83,10 @@ function SettingsTab({ s }: { s: ServerView }) {
           const c = await act(() => invoke('servers.clone', { id: s.id, name: n }))
           if (c) { notify(t('cl.done')); useStore.getState().openServer(c.id) }
         }}>{t('cl.clone')}</Button>
-        <Button variant="ghost" onClick={async () => {
-          if (!window.confirm(t('srv.delete.confirm', { n: s.name }))) return
+        <Button variant="danger" onClick={async () => {
+          if (!(await askConfirm(t('srv.delete.confirm', { n: s.name }), { confirm: t('srv.delete'), danger: true }))) return
           if ((await act(async () => { await invoke('servers.delete', s.id); return true })) ) setPage('dashboard')
-        }} className="text-danger"><Trash2 size={14} strokeWidth={1.75} />{t('srv.delete')}</Button>
+        }}><Trash2 size={14} strokeWidth={1.75} />{t('srv.delete')}</Button>
         </div>
         <Button onClick={save} disabled={!dirty}>{t('srv.save')}</Button>
       </div>
@@ -91,57 +94,58 @@ function SettingsTab({ s }: { s: ServerView }) {
   )
 }
 
+const MAIN: ServerTab[] = ['overview', 'console', 'players', 'mods', 'files', 'backups', 'settings']
+const MORE: ServerTab[] = ['worlds', 'schedules', 'perf', 'network']
+
 export function ServerPage() {
   const t = useT()
   const id = useStore((s) => s.selected)
   const s = useStore((x) => (id ? x.servers[id] : undefined))
-  const setPage = useStore((x) => x.setPage)
-  const all = Object.values(useStore((x) => x.servers)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const tab = useStore((x) => x.serverTab)
+  const wanted = useStore((x) => x.serverTab)
   const setTab = useStore((x) => x.setServerTab)
-  // Ohne Server: schöner leerer Zustand statt stillem Rückfall auf das Dashboard.
-  if (!s) return tab === 'network' ? <NetworkGlobal /> : <NoServer tab={tab} />
+  const icon = useServerIcon(s?.id ?? '')
+  if (!s) return wanted === 'network' ? <NetworkGlobal /> : <NoServer tab={wanted} />
+  const info = LOADER_INFO[s.loader]
+  // Nicht jeder Server hat alles: Proxys haben keine Welten, Vanilla keine Mods.
+  const can = (x: ServerTab) => (x === 'mods' ? supportsMods(s) : x === 'players' || x === 'worlds' ? !info.proxy : true)
+  const tab = can(wanted) ? wanted : 'overview'
+  const label: Record<ServerTab, string> = {
+    overview: t('tab.overview'), console: t('srv.tab.console'), players: t('tab.players'), files: t('tab.files'), worlds: t('tab.worlds'), backups: t('tab.backups'), schedules: t('tab.schedules'),
+    perf: t('tab.perf'), network: t('tab.network'), mods: t(extensionKind(s.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod'), settings: t('srv.tab.settings'),
+  }
+  const inMore = MORE.includes(tab)
   return (
-    <div className="flex h-full flex-col p-8">
-      <div className="mb-4 flex items-center gap-3">
-        <button onClick={() => setPage('dashboard')} className="no-drag inline-flex w-fit items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-fg"><ArrowLeft size={14} strokeWidth={1.75} />{t('srv.back')}</button>
-        {all.length > 1 && (
-          <label className="hairline ml-auto flex items-center gap-2 rounded-ctl bg-surface px-3 text-[12.5px] text-muted">
-            {t('srv.pick')}
-            <select value={s.id} onChange={(e) => useStore.setState({ selected: e.target.value })} className="no-drag h-9 max-w-[220px] cursor-pointer bg-transparent text-[13px] text-fg outline-none" aria-label={t('srv.pick')}>
-              {all.map((x) => <option key={x.id} value={x.id} className="bg-surface">{x.name}</option>)}
-            </select>
-          </label>
-        )}
-      </div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-[24px] font-semibold tracking-tight">{s.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3"><StatusPill status={s.status} /><HealthBadge id={s.id} /><span className="font-mono text-[12px] text-muted">{s.loader} {s.mcVersion} · :{s.port}{s.edition === 'bedrock' ? ' UDP' : ''}{s.bedrockPort ? ` · :${s.bedrockPort} UDP` : ''}</span>{s.players.length > 0 && <span className="text-[12.5px] text-muted">{s.players.join(', ')}</span>}</div>
+    <div className="page-pad mx-auto max-w-[1320px]" data-server-page={s.id}>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-center gap-4">
+          <ServerIcon name={s.name} size={58} src={icon} />
+          <div className="min-w-0">
+            <h1 className="t-title truncate pb-1">{s.name}</h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-muted">
+              <StatusPill status={s.status} sleeping={s.sleeping} />
+              <span aria-hidden>·</span><span>{info.label} {s.mcVersion}</span>
+              {s.status === 'running' && s.startedAt && <><span aria-hidden>·</span><span>{t('ov.since')} <Uptime since={s.startedAt} /></span></>}
+              <span aria-hidden>·</span><span className="font-mono text-[12.5px]">Port {s.port}{s.edition === 'bedrock' ? ' UDP' : ''}{s.bedrockPort ? ` / ${s.bedrockPort} UDP` : ''}</span>
+            </div>
+          </div>
         </div>
         <ServerActions s={s} />
-      </div>
+      </header>
       {s.status === 'crashed' && s.lastCrash && (
-        <div className="page-in mb-4 flex gap-3 rounded-card bg-danger/10 p-4 text-[13px]" role="alert">
-          <TriangleAlert size={18} className="mt-0.5 shrink-0 text-danger" strokeWidth={1.75} />
-          <div><div className="font-semibold text-danger">{t('srv.crash')}</div><div className="mt-0.5">{s.lastCrash.message}</div>{s.lastCrash.hint && <div className="mt-0.5 text-muted">{s.lastCrash.hint}</div>}</div>
+        <div className="mb-5 flex gap-3 rounded-tile bg-[rgb(var(--danger-fill)/0.14)] p-4 text-[13px]" role="alert">
+          <TriangleAlert size={18} className="mt-0.5 shrink-0 text-danger" strokeWidth={1.9} />
+          <div><div className="font-semibold text-danger">{t('srv.crash')}</div><div className="mt-0.5">{s.lastCrash.message}</div>{s.lastCrash.hint && <div className="mt-0.5 text-dim">{s.lastCrash.hint}</div>}</div>
         </div>
       )}
-      <div className="mb-4 max-w-full overflow-x-auto pb-1">
-        <Segmented id="srvtab" value={tab} onChange={setTab} options={[
-          { value: 'console' as const, label: t('srv.tab.console') },
-          ...(!LOADER_INFO[s.loader].proxy ? [{ value: 'players' as const, label: t('tab.players') }] : []),
-          { value: 'files' as const, label: t('tab.files') },
-          ...(!LOADER_INFO[s.loader].proxy ? [{ value: 'worlds' as const, label: t('tab.worlds') }] : []),
-          { value: 'backups' as const, label: t('tab.backups') },
-          { value: 'schedules' as const, label: t('tab.schedules') },
-          { value: 'perf' as const, label: t('tab.perf') },
-          { value: 'network' as const, label: t('tab.network') },
-          ...(supportsMods(s) ? [{ value: 'mods' as const, label: t(extensionKind(s.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod') }] : []),
-          { value: 'settings' as const, label: t('srv.tab.settings') },
-        ]} />
+      <div className="no-bar mb-5 max-w-full overflow-x-auto" data-server-tabs>
+        <Segmented id="srvtab" label={t('ov.tabs')} value={tab} onChange={setTab} options={MAIN.filter(can).map((v) => ({ value: v, label: label[v] }))}>
+          <Menu label={t('ov.more')} width={190} items={MORE.filter(can).map((v) => ({ label: label[v], active: tab === v, onSelect: () => setTab(v) }))} trigger={(m) => (
+            <button type="button" {...m} data-tab-more aria-current={inMore ? 'page' : undefined} className={clsx('relative flex h-[30px] items-center gap-1 whitespace-nowrap rounded-full pl-3.5 pr-2.5 text-[13px]', inMore ? 'font-semibold text-fg' : 'font-medium text-muted hover:text-fg')}>{inMore ? label[tab] : t('ov.more')}<ChevronDown size={14} strokeWidth={2} /></button>
+          )} />
+        </Segmented>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto"><ErrorBoundary variant="page" resetKey={`${s.id}:${tab}`}>{tab === 'console' ? <Console server={s} />
+      <div key={tab} className="page-in"><ErrorBoundary variant="page" resetKey={`${s.id}:${tab}`}>{tab === 'overview' ? <Overview key={s.id} server={s} />
+          : tab === 'console' ? <Console key={s.id} server={s} full />
           : tab === 'players' ? <PlayersTab key={s.id} server={s} />
           : tab === 'files' ? <FilesTab key={s.id} server={s} />
           : tab === 'worlds' ? <WorldsTab key={s.id} server={s} />

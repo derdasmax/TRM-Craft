@@ -1,146 +1,216 @@
+@import './fonts.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ---------- Farben ---------- */
 :root,
 [data-theme='dark'] {
-  /* Farben aus dem Redesign: Hintergrund #0B0E11, Karten #10151A, Text #E7ECEF, gedämpft #8A96A0 */
   --bg: 11 14 17;
-  --side: 9 11 14;
-  --surface: 16 21 26;
-  --raised: 22 28 34;
+  --glow: 16 36 26;
+  --side: 16 20 24;
+  --surface: 20 25 30;
+  --raised: 34 40 46;
   --line: 255 255 255;
-  --fg: 231 236 239;
-  --muted: 138 150 160;
-  --dim: 180 190 198;
-  --danger: 242 167 174;
+  --fg: 242 245 247;
+  --dim: 201 209 216;
+  --muted: 142 153 163;
+  --quiet: 126 137 147;
+  --danger: 255 154 148;
+  --danger-fill: 255 95 87;
   --warn: 232 198 106;
-  --accent-fg: 6 32 15;
+  --accent-fg: 4 33 15;
+  /* Materialien */
+  --side-mat: rgb(16 20 24 / 0.72);
+  --bar-mat: rgb(11 14 17 / 0.55);
+  --pop-mat: rgb(28 33 38 / 0.82);
+  --card: rgb(255 255 255 / 0.045);
+  --card-hover: rgb(255 255 255 / 0.065);
+  --well: rgb(0 0 0 / 0.28);
+  --edge: rgb(255 255 255 / 0.06);
+  --pill: rgb(255 255 255 / 0.13);
+  --hint: rgb(232 198 106 / 0.09);
+  --gloss: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --pop-shadow: 0 24px 60px rgb(0 0 0 / 0.5), 0 4px 14px rgb(0 0 0 / 0.3);
+  --scrim: rgb(5 7 9 / 0.62);
   color-scheme: dark;
 }
 [data-theme='light'] {
-  --bg: 244 245 247;
-  --side: 236 238 241;
-  --dim: 70 78 90;
+  --bg: 243 245 246;
+  --glow: 205 238 218;
+  --side: 233 237 239;
   --surface: 255 255 255;
-  --raised: 236 238 241;
-  --line: 0 0 0;
-  --fg: 24 28 34;
-  --muted: 96 104 116;
-  --danger: 220 38 38;
-  --warn: 180 83 9;
+  --raised: 224 229 232;
+  --line: 12 22 30;
+  --fg: 19 24 29;
+  --dim: 55 65 74;
+  --muted: 84 95 105;
+  --quiet: 92 103 113;
+  --danger: 185 28 28;
+  --danger-fill: 220 38 38;
+  --warn: 120 70 2;
   --accent-fg: 255 255 255;
+  --side-mat: rgb(236 240 242 / 0.76);
+  --bar-mat: rgb(243 245 246 / 0.62);
+  --pop-mat: rgb(252 253 253 / 0.88);
+  --card: rgb(255 255 255 / 0.78);
+  --card-hover: rgb(255 255 255 / 0.95);
+  --well: rgb(255 255 255 / 0.8);
+  --edge: rgb(12 22 30 / 0.09);
+  --pill: #fff;
+  --hint: rgb(255 246 222 / 0.9);
+  --gloss: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 2px rgb(12 22 30 / 0.04);
+  --pop-shadow: 0 24px 60px rgb(12 22 30 / 0.2), 0 4px 14px rgb(12 22 30 / 0.1);
+  --scrim: rgb(24 32 38 / 0.34);
   color-scheme: light;
 }
-/* Akzentfarben, ein Akzent pro App */
-[data-accent='emerald'] { --accent: 61 220 132; }
-[data-accent='amber'] { --accent: 245 158 11; }
-[data-accent='violet'] { --accent: 139 112 246; }
-[data-accent='sky'] { --accent: 56 189 248; }
-[data-accent='rose'] { --accent: 244 63 94; }
-[data-theme='light'][data-accent='emerald'] { --accent: 5 150 105; }
-[data-theme='light'][data-accent='amber'] { --accent: 180 83 9; }
-[data-theme='light'][data-accent='violet'] { --accent: 109 76 220; }
-[data-theme='light'][data-accent='sky'] { --accent: 2 132 199; }
-[data-theme='light'][data-accent='rose'] { --accent: 225 29 72; }
+/* Akzentfarben, ein Akzent pro App. `accent-2` ist die hellere Schwester für den zweiten Ring und Verläufe. */
+[data-accent='emerald'] { --accent: 61 220 132; --accent-2: 126 226 168; }
+[data-accent='amber'] { --accent: 245 158 11; --accent-2: 251 191 90; }
+[data-accent='violet'] { --accent: 152 128 250; --accent-2: 189 173 253; }
+[data-accent='sky'] { --accent: 56 189 248; --accent-2: 125 211 252; }
+[data-accent='rose'] { --accent: 251 113 133; --accent-2: 253 164 175; }
+[data-theme='light'][data-accent='emerald'] { --accent: 2 106 65; --accent-2: 21 148 96; }
+[data-theme='light'][data-accent='amber'] { --accent: 154 72 5; --accent-2: 180 100 20; }
+[data-theme='light'][data-accent='violet'] { --accent: 104 70 214; --accent-2: 132 102 230; }
+[data-theme='light'][data-accent='sky'] { --accent: 2 110 168; --accent-2: 14 140 200; }
+[data-theme='light'][data-accent='rose'] { --accent: 200 25 65; --accent-2: 225 60 95; }
 
 html, body, #root { height: 100%; }
+html { background: rgb(var(--bg)); }
 body {
   margin: 0;
-  background: rgb(var(--bg));
+  background: radial-gradient(1100px 760px at 100% -8%, rgb(var(--glow)), transparent 72%), rgb(var(--bg));
   color: rgb(var(--fg));
   font-family: theme('fontFamily.sans');
   font-size: 14px;
+  font-optical-sizing: auto;
+  font-feature-settings: 'cv11', 'ss03';
   -webkit-font-smoothing: antialiased;
   user-select: none;
   overflow: hidden;
 }
+/* Laufweite nach Größe: Große Schrift enger, kleine etwas weiter. */
+.t-title { font-size: 32px; line-height: 1.08; font-weight: 700; letter-spacing: -0.025em; }
+.t-head { font-size: 17px; line-height: 1.25; font-weight: 650; letter-spacing: -0.012em; }
+.t-label { font-size: 12px; line-height: 1.35; font-weight: 500; letter-spacing: 0.005em; color: rgb(var(--muted)); }
+@container page (max-width: 600px) { .t-title { font-size: 26px; } }
+html[data-compact='1'] .t-title { font-size: 26px; }
+
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
-.hairline { border: 1px solid rgb(var(--line) / 0.075); }
-.glass {
-  background: rgb(var(--surface) / 0.94);
-  border: 1px solid rgb(var(--line) / 0.08);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 10px 30px rgb(0 0 0 / 0.22);
-}
-@media (prefers-reduced-transparency: reduce) { .glass { backdrop-filter: none; background: rgb(var(--surface)); } }
-.pixel-grid {
-  background-image:
-    linear-gradient(rgb(var(--line) / 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--line) / 0.04) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 8px; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.14); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
-@keyframes ping-dot { 0% { transform: scale(1); opacity: .7 } 80%,100% { transform: scale(2.4); opacity: 0 } }
-.pulse-dot::after { content: ''; position: absolute; inset: 0; border-radius: 999px; background: inherit; animation: ping-dot 2.4s cubic-bezier(0,0,.2,1) infinite; }
-@media (prefers-reduced-motion: reduce) { .pulse-dot::after { animation: none; } }
+.hairline { border: 1px solid var(--edge); }
 
-/* Endlos-Animationen laufen nur als CSS-Transform (Grafikkarte). Kein JavaScript pro Frame, kein erneutes Zeichnen. */
-@keyframes aurora-a { to { transform: translate3d(40px, 30px, 0); } }
-@keyframes aurora-b { to { transform: translate3d(-30px, -24px, 0); } }
-@keyframes orbit { to { transform: rotate(360deg); } }
-@keyframes sweep { from { transform: translate3d(-24px, 0, 0); } to { transform: translate3d(56px, 0, 0); } }
-.aurora-a { animation: aurora-a 9s ease-in-out infinite alternate; background: radial-gradient(circle, rgb(var(--accent) / 0.28), transparent 68%); }
-.aurora-b { animation: aurora-b 11s ease-in-out infinite alternate; background: radial-gradient(circle, rgb(var(--accent) / 0.16), transparent 68%); }
-.orbit { animation: orbit 14s linear infinite; }
-.orbit-fast { animation: orbit 4s linear infinite; }
-.sweep { animation: sweep 1.6s ease-in-out infinite; }
-.aurora-a, .aurora-b, .orbit, .orbit-fast, .sweep { will-change: transform; }
-@media (prefers-reduced-motion: reduce) { .aurora-a, .aurora-b, .orbit, .orbit-fast, .sweep { animation: none; } }
+/* ---------- Materialien ---------- */
+.mat-side { background: var(--side-mat); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
+.mat-bar { background: var(--bar-mat); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); }
+.mat-pop { background: var(--pop-mat); border: 1px solid rgb(var(--line) / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--pop-shadow); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); }
+/* Ohne Weichzeichner (reduzierte Transparenz, ruhige Darstellung, keine Grafikkarte): fast deckend, damit alles lesbar bleibt. */
+html[data-glass='0'] .mat-side { background: rgb(var(--side) / 0.985); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-glass='0'] .mat-bar { background: rgb(var(--bg) / 0.97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-glass='0'] .mat-pop { background: rgb(var(--surface) / 0.99); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-contrast: more) { :root, [data-theme] { --edge: rgb(var(--line) / 0.4); --muted: var(--dim); --quiet: var(--dim); } }
+/* Weicher Übergang statt harter Linie, wo der Inhalt unter der Titelleiste durchläuft. */
+.bar-edge { box-shadow: 0 1px 0 rgb(var(--line) / var(--bar-line, 0)); transition: box-shadow 200ms ease; }
 
-/* Ruhige Darstellung (Einstellungen): keine Dauer-Animationen, keine Übergänge. */
-html[data-calm='1'] *, html[data-calm='1'] *::before, html[data-calm='1'] *::after { animation: none !important; transition: none !important; }
+.card { background: var(--card); border: 1px solid var(--edge); border-radius: 20px; box-shadow: var(--gloss); }
+.card-hit { transition: background-color 160ms ease, transform 180ms theme('transitionTimingFunction.out'); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .card-hit:hover { background: var(--card-hover); } }
+.card-hit:active { transform: scale(0.99); }
+.well { background: var(--well); border: 1px solid var(--edge); border-radius: 16px; }
+.field { height: 36px; border-radius: 10px; border: 1px solid rgb(var(--line) / 0.09); background: rgb(var(--line) / 0.05); padding: 0 12px; font-size: 13px; color: rgb(var(--fg)); outline: none; user-select: text; -webkit-app-region: no-drag; transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
+.field::placeholder, .field-bare::placeholder { color: rgb(var(--quiet)); }
+.field:focus, .field:focus-within { border-color: rgb(var(--accent) / 0.6); box-shadow: 0 0 0 3px rgb(var(--accent) / 0.16); }
+.field:disabled { opacity: 0.5; }
+textarea.field { height: auto; padding: 10px 12px; }
+select.field { cursor: pointer; appearance: none; padding-right: 32px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%238E99A3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; }
+select option { background: rgb(var(--surface)); color: rgb(var(--fg)); }
+input[type='range'] { accent-color: rgb(var(--accent)); }
+.empty { background: radial-gradient(60% 90% at 50% 0%, rgb(var(--accent) / 0.07), transparent 70%), var(--card); border: 1px solid var(--edge); border-radius: 22px; box-shadow: var(--gloss); }
+
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; }
+.field:focus-visible, .field input:focus-visible, .field-bare:focus-visible { outline: none; }
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--line) / 0.16); border-radius: 11px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--line) / 0.28); }
+::-webkit-scrollbar-corner { background: transparent; }
+.no-bar::-webkit-scrollbar { display: none; }
+/* Waagerecht scrollbare Leisten laufen am Rand weich aus. */
+.fade-x { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+
+/* ---------- Bewegung ---------- */
+button, [role='button'], a { transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, opacity 140ms ease, transform 180ms theme('transitionTimingFunction.out'); }
+/* Rückmeldung schon beim Drücken, nicht erst beim Loslassen. */
+.press:active:not(:disabled) { transform: scale(0.97); transition-duration: 80ms; }
+.pill { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+
+/* Der Live-Punkt darf atmen: wenige Stufen je Sekunde statt 60 Bilder, das kostet fast nichts. */
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.live-dot { animation: breathe 2.4s steps(6, jump-none) infinite; }
+html[data-idle='1'] .live-dot { animation-play-state: paused; }
 
 /* Seitenübergang rein per CSS: Läuft die Animation nicht (reduzierte Bewegung, ruhige Darstellung, hängende Animation), ist der Inhalt trotzdem da. */
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.page-in { animation: page-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
-@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.page-in { animation: page-in 180ms theme('transitionTimingFunction.spring'); }
 /* Notbremse: Der Wächter setzt dieses Attribut, wenn etwas länger als 250 ms unsichtbar bleibt. */
 [data-force-visible] { opacity: 1 !important; transform: none !important; animation: none !important; visibility: visible !important; }
 @keyframes skeleton { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
-.skeleton { background: rgb(var(--raised) / 0.55); animation: skeleton 1.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+.skeleton { background: rgb(var(--line) / 0.07); animation: skeleton 1.4s ease-in-out infinite; }
 
-@keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
-.overlay-in { animation: overlay-in 140ms ease-out; }
+.scrim { background: var(--scrim); animation: fade-in 180ms ease-out; }
+/* Flächen erscheinen wie Material: Größe und Deckkraft zusammen. Der Ursprung kommt vom Auslöser. */
+@keyframes sheet-in { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: none; } }
+.sheet-in { animation: sheet-in 260ms theme('transitionTimingFunction.spring'); }
+/* Die Suche öffnet man ständig und meist per Tastatur: Sie ist ohne Bewegung sofort da. */
+[data-palette], .scrim:has([data-palette]) { animation: none; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.94); } }
+.pop-in { animation: pop-in 200ms theme('transitionTimingFunction.spring'); }
+.pop-out { animation: pop-out 130ms ease-out forwards; pointer-events: none; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(0.96); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px) scale(0.98); } }
+.toast { transform: translate(-50%, 0); animation: toast-in 260ms theme('transitionTimingFunction.spring'); }
+.toast-out { animation: toast-out 160ms ease-out forwards; pointer-events: none; }
 @keyframes indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
 .indeterminate { animation: indeterminate 1.1s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .overlay-in { animation: none; } .indeterminate { animation: none; transform: none; } }
+@keyframes spin-slow { to { transform: rotate(360deg); } }
 
-html[data-motion='reduced'] .page-in, html[data-motion='reduced'] .overlay-in { animation-duration: 1ms; }
-html[data-compact='1'] main .p-8 { padding: 1.25rem; }
+/* Weniger Bewegung: überblenden statt bewegen. */
+@media (prefers-reduced-motion: reduce) {
+  .page-in, .sheet-in, .pop-in, .toast { animation-name: fade-in; animation-duration: 160ms; }
+  .pop-out, .toast-out, .skeleton, .indeterminate, .live-dot, .animate-spin { animation: none; }
+  .pop-out, .toast-out { opacity: 0; }
+  .indeterminate { transform: none; }
+  .press:active:not(:disabled), .card-hit:active { transform: none; opacity: 0.85; }
+}
+html[data-motion='reduced'] :is(.page-in, .sheet-in, .pop-in, .toast) { animation-name: fade-in; animation-duration: 160ms; }
+html[data-motion='reduced'] :is(.press:active, .card-hit:active) { transform: none; opacity: 0.85; }
+html[data-motion='reduced'] :is(.live-dot, .skeleton) { animation: none; }
+/* Ruhige Darstellung oder Bewegung aus: keine Animationen und keine Übergänge. */
+html:is([data-calm='1'], [data-motion='off']) *,
+html:is([data-calm='1'], [data-motion='off']) *::before,
+html:is([data-calm='1'], [data-motion='off']) *::after { animation: none !important; transition: none !important; }
+html:is([data-calm='1'], [data-motion='off']) :is(.pop-out, .toast-out) { opacity: 0; }
+
+/* ---------- Dichte ---------- */
 html[data-compact='1'] main .py-3\.5 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.page { container: page / inline-size; }
+.page-pad { padding: 20px 32px 40px; }
+@container page (max-width: 760px) { .page-pad { padding: 12px 20px 28px; } }
+html[data-compact='1'] .page-pad { padding: 10px 20px 24px; }
 
-/* ---------- Tray-Menü und Schnellansicht (Windows-11-Stil) ---------- */
+/* ---------- Tray-Menü und Schnellansicht ---------- */
 html[data-popup], html[data-popup] body { background: transparent !important; }
-.popup-surface { border-radius: 8px; overflow: hidden; border: 1px solid rgb(var(--line) / 0.12); color: rgb(var(--fg)); font-size: 13px; }
+.popup-surface { border-radius: 14px; overflow: hidden; border: 1px solid rgb(var(--line) / 0.12); color: rgb(var(--fg)); font-size: 13px; }
+html[data-popup='mica'] .popup-surface { border-radius: 8px; }
 .popup-mica { background: rgb(var(--bg) / 0.32); }
-.popup-plain { background: rgb(var(--surface) / 0.95); box-shadow: 0 8px 28px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3); backdrop-filter: blur(24px); }
+.popup-plain { background: rgb(var(--surface) / 0.97); box-shadow: 0 8px 28px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3); }
 [data-theme='light'] .popup-plain { box-shadow: 0 8px 28px rgb(0 0 0 / 0.18), 0 1px 3px rgb(0 0 0 / 0.12); }
 @keyframes popup-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
-.popup-in { animation: popup-in 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+.popup-in { animation: popup-in 160ms theme('transitionTimingFunction.out'); }
 html[data-motion='off'] .popup-in, html[data-motion='reduced'] .popup-in { animation: none; }
 @media (prefers-reduced-motion: reduce) { .popup-in { animation: none; } }
-.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: rgb(var(--fg) / 0.08); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.14); }
-.menu-item:active:not(:disabled) { background: rgb(var(--fg) / 0.12); }
-
-/* ---------- Design-System v2 ---------- */
-:root {
-  --elev-1: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.25);
-  --elev-2: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 8px 24px rgb(0 0 0 / 0.28);
-}
-[data-theme='light'] {
-  --elev-1: 0 1px 2px rgb(15 23 42 / 0.08);
-  --elev-2: 0 8px 24px rgb(15 23 42 / 0.12);
-}
-/* Bento-Karten: ruhige Fläche, feiner Rand, dezenter Verlauf von oben. */
-.bento { background: linear-gradient(180deg, rgb(var(--fg) / 0.035), rgb(var(--fg) / 0) 42%), rgb(var(--surface)); border: 1px solid rgb(var(--line) / 0.08); border-radius: 16px; box-shadow: var(--elev-1); }
-.bento-title { font-size: 12px; font-weight: 500; letter-spacing: 0.02em; color: rgb(var(--muted)); }
-.nav-group { padding: 14px 12px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgb(var(--muted) / 0.8); }
-.glass { box-shadow: var(--elev-2); }
-button, [role='button'] { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 140ms; }
-
-/* Kleine Bildschirme: Die Seitenleiste scrollt, die PC-Auslastung weicht, Einstellungen bleiben immer sichtbar. */
-@media (max-height: 820px) { .side-usage { display: none !important; } .nav-group { padding-top: 8px; padding-bottom: 4px; } }
+.menu-item { border-radius: 9px; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: rgb(var(--line) / 0.09); }
+.menu-item:active:not(:disabled) { background: rgb(var(--line) / 0.13); }

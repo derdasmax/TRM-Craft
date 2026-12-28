@@ -1,4 +1,5 @@
 import type { Problem, ProblemFix } from '@trm/core'
+import { askConfirm } from './ask'
 import { invoke } from './bridge'
 import { useStore, type ServerTab } from './store'
 
@@ -16,7 +17,7 @@ export const isNavFix = (f?: ProblemFix) => !!f && (f.kind in NAV || f.kind === 
 export function navigateFix(p: Problem) {
   const f = p.fix
   if (!f) return
-  if (f.kind === 'open-logs') { void invoke('app.openLogs'); return }
+  if (f.kind === 'open-logs') { void invoke('app.openLogs').catch(() => {}); return }
   const n = NAV[f.kind]
   if (!n) return
   const st = useStore.getState()
@@ -31,7 +32,7 @@ export async function runFix(p: Problem): Promise<string | null> {
   const notify = useStore.getState().notify
   if (!f) return null
   if (isNavFix(f)) { navigateFix(p); return null }
-  if (!window.confirm(`${f.label}?\n\n${p.explain}\n\nTRM-Craft ändert nur, was nötig ist.`)) return null
+  if (!(await askConfirm(`${f.label}? ${p.explain}\nTRM-Craft ändert nur, was nötig ist.`, { confirm: 'Beheben' }))) return null
   try {
     const r = await invoke('problems.fix', { serverId: p.serverId, key: p.key })
     notify(r.message)

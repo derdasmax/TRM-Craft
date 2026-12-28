@@ -7,6 +7,7 @@ use crate::servers::{bad, err, internal, lock, now_ms};
 use crate::App;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
@@ -26,22 +27,31 @@ pub(crate) struct Domain {
 pub(crate) struct Domains {
     file: PathBuf,
     pub(crate) items: Vec<Domain>,
+    /// Port, der je Server zuletzt im SRV-Eintrag stand.
+    ports: BTreeMap<String, u16>,
 }
 
 impl Domains {
     pub fn open(file: &Path) -> Domains {
-        #[derive(Deserialize)]
+        #[derive(Default, Deserialize)]
+        #[serde(rename_all = "camelCase")]
         struct F {
             domains: Vec<Domain>,
+            #[serde(default)]
+            srv_ports: BTreeMap<String, u16>,
         }
         let t = std::fs::read_to_string(file).unwrap_or_default();
+        let f = serde_json::from_str::<F>(&t).unwrap_or_default();
         Domains {
             file: file.into(),
-            items: serde_json::from_str::<F>(&t).map(|f| f.domains).unwrap_or_default(),
+            items: f.domains,
+            ports: f.srv_ports,
         }
     }
-    fn save(&self) -> Result<(), ApiError> {
-        let t = serde_json::to_vec_pretty(&json!({ "domains": self.items })).map_err(internal)?;
+    fn save(&mut self) -> Result<(), ApiError> {
+        let items = &self.items;
+        self.ports.retain(|id, _| items.iter().any(|i| i.server_id == *id));
+        let t = serde_json::to_vec_pretty(&json!({ "domains": self.items, "srvPorts": self.ports })).map_err(internal)?;
         write_atomic(&self.file, &t).map_err(internal)
     }
     pub(crate) fn get(&self, id: &str) -> Option<Domain> {
@@ -90,6 +100,7 @@ impl App {
         let cf = self.cloudflare()?;
         let ip =
             public_ip(self.servers.o.http.as_ref()).ok_or_else(|| cf_err("Die öffentliche IP konnte nicht ermittelt werden.".into()))?;
+        let _one = lock(&self.net.dns);
         let zone = cf.zone(&domain).map_err(cf_err)?.id;
         cf.upsert_a(&zone, &host, &ip).map_err(cf_err)?;
         if srv {
@@ -106,6 +117,7 @@ impl App {
         let mut d = lock(&self.net.domains);
         d.items.retain(|i| i.server_id != id);
         d.items.push(cfg.clone());
+        d.ports.insert(id.into(), port);
         d.save()?;
         serde_json::to_value(cfg).map_err(internal)
     }
@@ -123,8 +135,41 @@ impl App {
         d.save()
     }
 
+    /// Nach einem Portwechsel zeigt der SRV-Eintrag noch auf den alten Port. Klappt es jetzt nicht, dann beim nächsten Durchlauf.
+    pub(crate) fn srv_follow(&self) {
+        let _one = lock(&self.net.dns);
+        let todo: Vec<(Domain, u16)> = {
+            let d = lock(&self.net.domains);
+            let port = |i: &Domain| self.servers.record(&i.server_id).ok().map(|r| r.port);
+            let old = |i: &Domain| d.ports.get(&i.server_id).copied();
+            d.items
+                .iter()
+                .filter(|i| i.srv)
+                .filter_map(|i| Some((i.clone(), port(i).filter(|p| old(i) != Some(*p))?)))
+                .collect()
+        };
+        if todo.is_empty() {
+            return;
+        }
+        let Ok(cf) = self.cloudflare() else { return };
+        for (c, port) in todo {
+            match cf.zone(&c.zone_name).and_then(|z| cf.upsert_srv(&z.id, &c.host, port)) {
+                Ok(()) => {
+                    let mut d = lock(&self.net.domains);
+                    d.ports.insert(c.server_id, port);
+                    if let Err(e) = d.save() {
+                        self.warn(&e.error);
+                    }
+                }
+                Err(e) => self.warn(&format!("SRV-Eintrag für {} nicht geändert: {e}", c.host)),
+            }
+        }
+    }
+
     /// Schreibt neue A-Einträge, wenn sich die öffentliche IP geändert hat. Rückgabe: Anzahl der Änderungen.
     pub(crate) fn ddns_tick(&self) -> usize {
+        self.srv_follow();
+        let _one = lock(&self.net.dns);
         let items = lock(&self.net.domains).items.clone();
         let Ok(cf) = self.cloudflare() else { return 0 };
         if items.is_empty() {

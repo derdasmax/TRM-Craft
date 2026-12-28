@@ -9,15 +9,48 @@ use trm_remote::protocol::ApiError;
 
 pub trait Vault: Send + Sync {
     fn get(&self, name: &str) -> Option<String>;
+    /// Wie `get`, meldet aber einen gesperrten Schlüsselbund. Nötig, bevor ein fehlender Wert durch einen neuen ersetzt wird.
+    fn look(&self, name: &str) -> Result<Option<String>, String> {
+        Ok(self.get(name))
+    }
     fn set(&self, name: &str, value: &str) -> Result<(), String>;
     fn delete(&self, name: &str) -> Result<(), String>;
 }
 
 const SERVICE: &str = "TRM-Craft";
 
+const LOCKED: &str = "Der Schlüsselbund ist gesperrt. Entsperre ihn und versuche es noch einmal.";
+
+/// Der Schlüsselbund des Systems; in Tests eine Attrappe.
+trait Ring: Send + Sync {
+    fn get(&self, name: &str) -> keyring::Result<String>;
+    fn set(&self, name: &str, value: &str) -> keyring::Result<()>;
+    fn delete(&self, name: &str) -> keyring::Result<()>;
+}
+
+struct System;
+
+impl Ring for System {
+    fn get(&self, name: &str) -> keyring::Result<String> {
+        keyring::Entry::new(SERVICE, name)?.get_password()
+    }
+    fn set(&self, name: &str, value: &str) -> keyring::Result<()> {
+        keyring::Entry::new(SERVICE, name)?.set_password(value)
+    }
+    fn delete(&self, name: &str) -> keyring::Result<()> {
+        keyring::Entry::new(SERVICE, name)?.delete_credential()
+    }
+}
+
+/// Der Dienst läuft, gibt aber nichts heraus. Fehlt er ganz, meldet keyring dagegen `PlatformFailure`.
+fn locked(e: &keyring::Error) -> bool {
+    matches!(e, keyring::Error::NoStorageAccess(_))
+}
+
 /// Schlüsselbund mit Zwischenspeicher. Fehlt unter Linux ein Schlüsselbund-Dienst, liegt der Wert in einer Datei,
 /// die nur dieses Benutzerkonto lesen darf (so wie SSH-Schlüssel).
 pub struct SystemVault {
+    ring: Box<dyn Ring>,
     fallback: PathBuf,
     cache: Mutex<HashMap<String, Option<String>>>,
 }
@@ -25,6 +58,7 @@ pub struct SystemVault {
 impl SystemVault {
     pub fn new(fallback: PathBuf) -> SystemVault {
         SystemVault {
+            ring: Box::new(System),
             fallback,
             cache: Mutex::default(),
         }
@@ -52,21 +86,31 @@ impl SystemVault {
 
 impl Vault for SystemVault {
     fn get(&self, name: &str) -> Option<String> {
+        self.look(name).unwrap_or(None)
+    }
+
+    fn look(&self, name: &str) -> Result<Option<String>, String> {
         if let Some(v) = lock(&self.cache).get(name) {
-            return v.clone();
+            return Ok(v.clone());
         }
-        let ring = keyring::Entry::new(SERVICE, name).and_then(|e| e.get_password());
+        // Was in der Datei steht, ist immer neuer: Klappt das Speichern im Schlüsselbund, verschwindet es dort.
+        if let Some(v) = self.file().get(name).and_then(Value::as_str) {
+            lock(&self.cache).insert(name.into(), Some(v.into()));
+            return Ok(Some(v.into()));
+        }
         // Nur eine eindeutige Antwort merken: Ein noch gesperrter Schlüsselbund kann gleich offen sein.
-        let sure = matches!(ring, Ok(_) | Err(keyring::Error::NoEntry));
-        let v = ring.ok().or_else(|| self.file().get(name)?.as_str().map(str::to_string));
-        if sure || v.is_some() {
-            lock(&self.cache).insert(name.into(), v.clone());
-        }
-        v
+        let v = match self.ring.get(name) {
+            Ok(v) => Some(v),
+            Err(keyring::Error::NoEntry) => None,
+            Err(e) if locked(&e) => return Err(LOCKED.into()),
+            Err(_) => return Ok(None),
+        };
+        lock(&self.cache).insert(name.into(), v.clone());
+        Ok(v)
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        let ring = keyring::Entry::new(SERVICE, name).and_then(|e| e.set_password(value));
+        let ring = self.ring.set(name, value);
         let mut m = self.file();
         match ring {
             Ok(()) => {
@@ -85,14 +129,19 @@ impl Vault for SystemVault {
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
-        let ring = keyring::Entry::new(SERVICE, name).and_then(|e| e.delete_credential());
+        let ring = self.ring.delete(name);
         let mut m = self.file();
         if m.remove(name).is_some() {
             self.write_file(&m)?;
         }
+        // Im gesperrten Schlüsselbund kann der Wert noch liegen und käme nach dem Entsperren zurück. Das muss der Nutzer wissen.
+        if ring.as_ref().is_err_and(locked) {
+            lock(&self.cache).remove(name);
+            return Err(LOCKED.into());
+        }
         lock(&self.cache).insert(name.into(), None);
         match ring {
-            Ok(()) | Err(keyring::Error::NoEntry | keyring::Error::NoStorageAccess(_) | keyring::Error::PlatformFailure(_)) => Ok(()),
+            Ok(()) | Err(keyring::Error::NoEntry | keyring::Error::PlatformFailure(_)) => Ok(()),
             Err(e) => Err(e.to_string()),
         }
     }
@@ -143,4 +192,93 @@ pub(crate) fn command(v: &dyn Vault, c: &str, a: &Value) -> Option<Result<Value,
         },
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU8, Ordering};
+    use std::sync::Arc;
+
+    const OPEN: u8 = 0;
+    const SHUT: u8 = 1;
+    const MISSING: u8 = 2;
+
+    /// Ein Schlüsselbund, der offen, gesperrt oder gar nicht installiert ist.
+    #[derive(Clone, Default)]
+    struct Fake(Arc<AtomicU8>, Arc<Mutex<HashMap<String, String>>>);
+
+    impl Fake {
+        fn ready(&self) -> keyring::Result<std::sync::MutexGuard<'_, HashMap<String, String>>> {
+            match self.0.load(Ordering::SeqCst) {
+                SHUT => Err(keyring::Error::NoStorageAccess("gesperrt".into())),
+                MISSING => Err(keyring::Error::PlatformFailure("kein Dienst".into())),
+                _ => Ok(lock(&self.1)),
+            }
+        }
+    }
+
+    impl Ring for Fake {
+        fn get(&self, name: &str) -> keyring::Result<String> {
+            self.ready()?.get(name).cloned().ok_or(keyring::Error::NoEntry)
+        }
+        fn set(&self, name: &str, value: &str) -> keyring::Result<()> {
+            self.ready()?.insert(name.into(), value.into());
+            Ok(())
+        }
+        fn delete(&self, name: &str) -> keyring::Result<()> {
+            self.ready()?.remove(name).map(drop).ok_or(keyring::Error::NoEntry)
+        }
+    }
+
+    fn vault(f: &Fake, d: &tempfile::TempDir) -> SystemVault {
+        SystemVault {
+            ring: Box::new(f.clone()),
+            ..SystemVault::new(d.path().join("vault.json"))
+        }
+    }
+
+    #[test]
+    fn a_locked_ring_is_not_an_empty_one() {
+        let (d, f) = (tempfile::tempdir().unwrap(), Fake::default());
+        vault(&f, &d).set("key", "alt").unwrap();
+        f.0.store(SHUT, Ordering::SeqCst);
+        let v = vault(&f, &d);
+        assert!(v.look("key").unwrap_err().contains("gesperrt"));
+        assert_eq!(v.get("key"), None);
+        // Der Wert liegt noch im Schlüsselbund: Löschen darf keinen Erfolg melden.
+        assert!(v.delete("key").is_err());
+        f.0.store(OPEN, Ordering::SeqCst);
+        assert_eq!(v.look("key").unwrap().as_deref(), Some("alt"));
+        v.delete("key").unwrap();
+        assert_eq!(vault(&f, &d).look("key"), Ok(None));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn a_value_saved_while_locked_wins_over_the_old_one() {
+        let (d, f) = (tempfile::tempdir().unwrap(), Fake::default());
+        vault(&f, &d).set("key", "alt").unwrap();
+        f.0.store(SHUT, Ordering::SeqCst);
+        vault(&f, &d).set("key", "neu").unwrap();
+        f.0.store(OPEN, Ordering::SeqCst);
+        assert_eq!(vault(&f, &d).get("key").as_deref(), Some("neu"));
+        // Wieder im Schlüsselbund gespeichert, verschwindet die Datei.
+        vault(&f, &d).set("key", "neuer").unwrap();
+        assert!(!d.path().join("vault.json").exists());
+        assert_eq!(vault(&f, &d).get("key").as_deref(), Some("neuer"));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn without_a_ring_the_file_is_enough() {
+        let (d, f) = (tempfile::tempdir().unwrap(), Fake::default());
+        f.0.store(MISSING, Ordering::SeqCst);
+        let v = vault(&f, &d);
+        assert_eq!(v.look("key"), Ok(None));
+        v.set("key", "wert").unwrap();
+        assert_eq!(vault(&f, &d).look("key").unwrap().as_deref(), Some("wert"));
+        v.delete("key").unwrap();
+        assert_eq!(vault(&f, &d).look("key"), Ok(None));
+    }
 }

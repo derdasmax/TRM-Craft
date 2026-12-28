@@ -48,5 +48,5 @@ export default function CodeEditor({ name, value, dark, onChange, onSave }: { na
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, dark])
 
-  return <div ref={host} className="hairline h-full min-h-[320px] overflow-hidden rounded-card bg-black/30" />
+  return <div ref={host} className="well h-full min-h-[320px] overflow-hidden" />
 }

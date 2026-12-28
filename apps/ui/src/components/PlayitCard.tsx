@@ -16,7 +16,7 @@ function copy(text: string, what = 'Kopiert.') {
 /** Eine Zeile pro Tunnel: Zustand und, wenn fertig, die Adresse zum Kopieren. */
 export function TunnelLine({ e, label }: { e: TunnelEntry; label: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-ctl bg-black/30 px-3 py-2 text-[13px]" data-tunnel={e.key} data-tunnel-state={e.status}>
+    <div className="flex flex-wrap items-center gap-2 well px-3 py-2 text-[13px]" data-tunnel={e.key} data-tunnel-state={e.status}>
       <span className="font-medium">{label}</span>
       {e.status === 'ok' && e.address ? (
         <>
@@ -38,7 +38,7 @@ export function AgentStatus({ compact }: { compact?: boolean }) {
   return (
     <div className="space-y-2" data-agent={t.status}>
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span className={clsx('rounded-full px-2.5 py-0.5 text-[11.5px]', t.status === 'running' ? 'border border-[#23402F] bg-[#121C16] text-accent' : t.status === 'error' ? 'bg-danger/15 text-danger' : 'bg-raised text-muted')}>{text}</span>
+        <span className={clsx('rounded-full px-2.5 py-0.5 text-[11.5px]', t.status === 'running' ? 'bg-accent/15 text-accent' : t.status === 'error' ? 'bg-[rgb(var(--danger-fill)/0.14)] text-danger' : 'bg-raised text-muted')}>{text}</span>
         {t.claimUrl && t.status !== 'running' && (
           <>
             <Button onClick={() => void invoke('shell.openExternal', t.claimUrl!)}><ExternalLink size={14} />Im Browser bestätigen</Button>

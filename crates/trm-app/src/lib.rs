@@ -22,6 +22,7 @@ mod modsources;
 pub mod net;
 pub mod notify;
 mod ops;
+mod orphans;
 pub mod paths;
 mod phpmgr;
 mod place;
@@ -41,6 +42,7 @@ pub mod sys;
 pub mod system;
 pub mod trash;
 pub mod updater;
+mod usage;
 pub mod vault;
 pub mod worlds;
 pub mod ziputil;
@@ -201,6 +203,7 @@ impl App {
             "servers.status" => {
                 let list = self.notify_status(p);
                 self.remote_server_events(p, &list);
+                self.net_status(p);
             }
             "servers.lowTps" => {
                 let v = self.servers.view(&id()).unwrap_or(Value::Null);
