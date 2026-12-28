@@ -36,7 +36,21 @@ public static class Fenster {
   public static void Start() { Seen.Clear(); on = true; t = new Thread(() => { while (on) { EnumWindows(One, IntPtr.Zero); Thread.Sleep(15); } }); t.IsBackground = true; t.Start(); }
   public static string[] Stop() { on = false; t.Join(); var k = new string[Seen.Count]; Seen.Keys.CopyTo(k, 0); return k; }
 }
+// Hängt etwas, sagt der Lauf nach der Frist, was gerade läuft, und endet, statt still zu warten.
+public static class Frist {
+  public static void Start(int sec) { var t = new Thread(() => {
+    for (int i = 1; ; i++) {
+      Thread.Sleep(sec * 1000 / 4);
+      var l = Process.GetProcesses(); long ram = 0; var n = new System.Collections.Generic.SortedDictionary<string, int>();
+      foreach (var p in l) { try { ram += p.WorkingSet64; } catch {} int c; n.TryGetValue(p.ProcessName, out c); n[p.ProcessName] = c + 1; }
+      var b = new StringBuilder("Wächter " + DateTime.Now.ToString("HH:mm:ss") + ": " + l.Length + " Prozesse, " + ram / 1048576 + " MB |");
+      foreach (var k in n) if (k.Key.StartsWith("trm") || k.Key.Contains("setup") || k.Key.Contains("msiexec") || k.Key.Contains("webview") || k.Key == "cmd" || k.Key.StartsWith("Wer") || k.Value > 15) b.Append(" " + k.Key + "×" + k.Value);
+      Console.WriteLine(b);
+      if (i == 4) { Console.WriteLine("FEHLER Frist überschritten"); Environment.Exit(3); }
+    } }); t.IsBackground = true; t.Start(); }
+}
 '@
+[Frist]::Start(600)
 function Foreign($before, $seen) { @($seen | Where-Object { $before -notcontains $_ -and $_ -notmatch '^(trm-craft|msedgewebview2) \|' }) }
 function Tree([int]$id) { $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId; $out = @($id); for ($i = 0; $i -lt $out.Count; $i++) { $out += @($all | Where-Object { $_.ParentProcessId -eq $out[$i] -and $out -notcontains $_.ProcessId } | ForEach-Object { [int]$_.ProcessId }) }; $out }
 function Stop-App { Get-Process trm-craft, trm-update -ErrorAction SilentlyContinue | ForEach-Object { Tree $_.Id } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Start-Sleep 2 }
