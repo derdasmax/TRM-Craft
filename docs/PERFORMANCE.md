@@ -35,7 +35,7 @@ Windows-Rechner von GitHub ohne Grafikkarte. 2.0.0 und die neue Version liefen a
 | Installer | 8,0 MB | 7,7 MB |
 | Installiert | 28,1 MB | 26,7 MB |
 
-Mit offenem Willkommen-Dialog (ein Stand davor gemessen): Fenster 0,68 statt 0,78 s, Inhalt 1,07 statt 1,22 s, RAM 99,5 statt 106,2 MB, CPU 0,42 statt 0,51 %.
+Mit offenem Willkommen-Dialog: Fenster 0,47 statt 0,52 s, Inhalt 0,77 statt 0,93 s, RAM 99,5 statt 108,7 MB, CPU 0,36 statt 0,47 %.
 
 Der RAM von 2.0.0 schwankt zwischen den Läufen (rund 100 bis 130 MB), der neue liegt bei 97 bis 104 MB. Der CPU-Unterschied ist kleiner als die Schwankung, das gilt als gleich gut. „Inhalt gezeichnet“ heißt: Die App steht, das kurze Logo fliegt noch gut eine halbe Sekunde darüber. Klicks gehen dabei schon durch.
 
