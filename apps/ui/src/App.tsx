@@ -23,6 +23,7 @@ const PAGES: Record<Exclude<Page, 'dashboard'>, ReturnType<typeof lazyRetry>> = 
   network: lazyRetry(() => import('./pages/Network').then((m) => ({ default: m.NetworkPage }))),
   updates: lazyRetry(() => import('./pages/Updates').then((m) => ({ default: m.UpdatesPage }))),
   mods: lazyRetry(() => import('./pages/Mods').then((m) => ({ default: m.ModsPage }))),
+  statistics: lazyRetry(() => import('./pages/Statistics').then((m) => ({ default: m.StatisticsPage }))),
   settings: lazyRetry(() => import('./pages/Settings').then((m) => ({ default: m.Settings }))),
   diagnose: lazyRetry(() => import('./pages/Diagnose').then((m) => ({ default: m.DiagnosePage }))),
   storage: lazyRetry(() => import('./pages/Storage').then((m) => ({ default: m.StoragePage }))),

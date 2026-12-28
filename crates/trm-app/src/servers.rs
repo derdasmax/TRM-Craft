@@ -129,6 +129,8 @@ pub struct Servers {
     /// Wird immer vor `file` gesperrt.
     pending: Mutex<Vec<Taken>>,
     pub(crate) schedules: Mutex<Schedules>,
+    pub(crate) books: Mutex<crate::statistik::Books>,
+    pub(crate) pregens: Mutex<crate::pregen::Pregens>,
     /// Zwei Server dürfen dieselbe Java-Version nicht gleichzeitig installieren.
     pub(crate) java_lock: Mutex<()>,
     pub(crate) shutting_down: AtomicBool,
@@ -343,6 +345,8 @@ impl Servers {
             busy: Mutex::new(HashSet::new()),
             pending: Mutex::default(),
             schedules,
+            books: Mutex::default(),
+            pregens: Mutex::default(),
             java_lock: Mutex::new(()),
             shutting_down: AtomicBool::new(false),
             watched: AtomicBool::new(true),
@@ -624,6 +628,7 @@ impl Servers {
     pub fn handle(self: &Arc<Self>, command: &str, args: Value) -> Option<Result<Value, ApiError>> {
         let id_arg = |a: &Value| a.as_str().map(str::to_string).ok_or_else(|| bad("Erwartet eine Server-ID."));
         Some(match command {
+            "statistics.get" => self.statistics(&args, now_ms()),
             "servers.list" => Ok(Value::Array(self.list())),
             "versions.list" => self.versions(&args),
             "java.list" => Ok(json!(javamgr::list(&self.dirs.java(), self.dirs.os)

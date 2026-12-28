@@ -19,7 +19,7 @@ function audit() {
   if (document.documentElement.scrollWidth > W + 1) out.push(`Fenster ist ${document.documentElement.scrollWidth - W} px zu breit`)
   const inScroller = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if ((o === 'auto' || o === 'scroll') && p.scrollWidth > p.clientWidth + 1 && !p.matches('main, main > *, [data-page]')) return true } return false }
   const clipped = (e, x, y) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { if (getComputedStyle(p).overflowY === 'visible') continue; const r = p.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top || y > r.bottom) return true } return false }
-  const shown = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 2 && r.height > 2 && !e.closest('.sr-only') && c.clipPath === 'none' && c.visibility !== 'hidden' && Number(c.opacity) > 0.05 }
+  const shown = (e) => { if (!e.checkVisibility()) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 2 && r.height > 2 && !e.closest('.sr-only') && c.clipPath === 'none' && c.visibility !== 'hidden' && Number(c.opacity) > 0.05 }
   const rgb = (c) => { const m = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]; return [m[0], m[1], m[2], m[3] ?? 1] }
   const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1)
   const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
@@ -71,14 +71,16 @@ async function layout() {
   jobs.push({ name: 'Schrift 125 %', width: 1366, height: 768, test: { settings: { ui: { fontScale: 1.25 } } } })
   jobs.push({ name: 'Englisch', width: 1280, height: 800, test: { settings: { language: 'en' } } })
   jobs.push({ name: '0 Server', width: 1280, height: 800, test: { servers: 0 } }, { name: '20 Server, 200 Mods', width: 1280, height: 800, test: { servers: 20, mods: 200 } }, { name: '20 Server kompakt', width: 960, height: 640, test: { servers: 20, mods: 200 } })
+  jobs.push({ name: '2.2 leer', width: 1280, height: 800, test: { empty: true, settings: { discord: { enabled: false }, phone: { ntfy: false }, offsite: { kind: 'none', path: '' } } } }, { name: 'Test-Server', width: 960, height: 640, id: 's2', test: { test: true } })
+  jobs.push({ name: 'Modpack-Server', width: 960, height: 640, id: 's1', test: { settings: { theme: 'light' } } })
   const one = async (j) => {
     const p = await open(browser, web.url, j)
     const look = async (what) => { await settle(p); const bad = await p.evaluate(audit); check(`${j.name}: ${what}`, !bad.length, `${bad.length}: ${bad.slice(0, 5).join(' | ')}`) }
-    for (const page of ['dashboard', 'problems', 'network', 'updates', 'mods', 'diagnose', 'storage', 'security', 'settings']) { await go(p, page); await look(page) }
+    for (const page of ['dashboard', 'problems', 'network', 'updates', 'mods', 'statistics', 'diagnose', 'storage', 'security', 'settings']) { await go(p, page); await look(page) }
     const n = await p.locator('[data-section]').count()
     for (let i = 0; i < n; i++) { const s = p.locator('[data-section]').nth(i); await s.click(); await look(`Einstellungen/${await s.getAttribute('data-section')}`) }
     if (j.test.servers !== 0) {
-      await go(p, 'server', 's0')
+      await go(p, 'server', j.id ?? 's0')
       await p.waitForSelector('[data-server-page]')
       for (let i = 0; i < TABS; i++) { await p.locator('main [role=radiogroup]').first().locator('[role=radio]').nth(i).click(); await look(`Server-Reiter ${i + 1}`) }
       await p.locator('[data-tab-more]').click()

@@ -27,6 +27,7 @@ struct Rx {
     list: Regex,
     groups: Regex,
     chat: Regex,
+    said: Regex,
 }
 
 fn rx() -> &'static Rx {
@@ -53,6 +54,7 @@ fn rx() -> &'static Rx {
             list: c(r"(?is)There are (\d+)(?: of a max(?: of)? |/)(\d+) players online:?\s*(.*)$"),
             groups: c(r"\[[^\]]*\]|\([^)]*\)|<[^>]*>|\{[^}]*\}"),
             chat: c(r"^(?:\[Not Secure\]\s*)?(?:<[^>]+>|\[Server\]|\*)\s"),
+            said: c(r"^(?:\[Not Secure\]\s*)?<([^>]{1,64})>\s(.+)$"),
         }
     })
 }
@@ -96,6 +98,13 @@ fn listed_name(n: &str) -> Option<String> {
 /// Von Spielern oder der Konsole geschriebener Text (Chat, `/me`, `/say`), keine Meldung des Servers.
 pub fn is_chat(line: &str) -> bool {
     rx().chat.is_match(&message_of(&clean_line(line)))
+}
+
+/// Name und Text einer Chatnachricht.
+pub fn chat(line: &str) -> Option<(String, String)> {
+    let msg = message_of(&clean_line(line));
+    let c = rx().said.captures(&msg)?;
+    Some((c.get(1)?.as_str().trim().to_string(), c.get(2)?.as_str().trim().to_string()))
 }
 
 /// Erkennt wichtige Ereignisse in einer Minecraft-Logzeile.

@@ -6,7 +6,7 @@ import { askConfirm } from '../lib/ask'
 import { invoke } from '../lib/bridge'
 import { useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
-import { Bar } from './UpdateDialog'
+import { Bar } from './Bar'
 import { Button, Segmented, Switch } from './ui'
 import { dateTime, fileSize } from '../lib/format'
 

@@ -194,6 +194,12 @@ pub fn modrinth_known(http: &dyn Http, sha1s: &[String]) -> Res<Value> {
     json_request(http, "Modrinth", "POST", &format!("{MODRINTH}/version_files"), &[], Some(&b))
 }
 
+/// Mehrere Projekte auf einmal, unter anderem mit `client_side` und `server_side`.
+pub fn modrinth_projects(http: &dyn Http, ids: &[&str]) -> Res<Value> {
+    let list = crate::http::enc(&json!(ids).to_string());
+    json_request(http, "Modrinth", "GET", &format!("{MODRINTH}/projects?ids={list}"), &[], None)
+}
+
 // ---------- CurseForge ----------
 fn cf(http: &dyn Http, key: &str, path: &str, body: Option<&Value>) -> Res<Value> {
     let method = if body.is_some() { "POST" } else { "GET" };

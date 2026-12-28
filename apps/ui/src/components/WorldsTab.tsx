@@ -5,6 +5,7 @@ import { act } from '../lib/act'
 import { askConfirm } from '../lib/ask'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { PregenCard } from './PregenCard'
 import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
@@ -44,6 +45,7 @@ export function WorldsTab({ server }: { server: ServerView }) {
           </ul>
         )}
       </section>
+      {server.edition === 'java' && <PregenCard server={server} />}
       {canMap && (
         <section className="card flex items-center gap-4  p-5">
           <MapIcon size={22} strokeWidth={1.5} className="shrink-0 text-accent" />

@@ -21,6 +21,8 @@ type Link = Arc<OnceLock<Weak<App>>>;
 
 pub(crate) struct Remote {
     pub(crate) server: Arc<Server>,
+    /// Auch für den kleinen Server der Modpacks.
+    pub(crate) side: Arc<dyn Backend>,
     tunnel: Arc<Runner>,
     meta_file: PathBuf,
     error: Mutex<Option<String>>,
@@ -103,13 +105,16 @@ impl Backend for Side {
             a.remote_changed();
         }
     }
+    fn pack(&self, token: &str, file: bool) -> Option<trm_remote::share::Pack> {
+        self.app()?.pack_serve(token, file)
+    }
 }
 
 impl Remote {
     pub fn new(dirs: &AppDirs, o: &crate::servers::Options, with: &Services, link: Link) -> Remote {
         let side = Arc::new(Side(link.clone()));
         let up = dirs.data.join("uploads");
-        let server = Server::new(dirs.data.join("remote-devices.json"), &up, side.clone(), side, o.second);
+        let server = Server::new(dirs.data.join("remote-devices.json"), &up, side.clone(), side.clone(), o.second);
         let changed = move |i: &cftunnel::Info| {
             let Some(a) = link.get().and_then(Weak::upgrade) else { return };
             a.remote_changed();
@@ -123,6 +128,7 @@ impl Remote {
         let tunnel = Runner::new(dir, o.http.clone(), with.sys.clone(), Box::new(changed), o.second);
         let r = Remote {
             server,
+            side,
             tunnel,
             meta_file: dirs.data.join("remote-tunnel.json"),
             error: Mutex::default(),

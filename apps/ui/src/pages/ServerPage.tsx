@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { extensionKind, LOADER_INFO, type ServerView } from '@trm/core'
 import { BackupsTab } from '../components/BackupsTab'
+import { ConfigsTab } from '../components/ConfigsTab'
 import { Console } from '../components/Console'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { FilesTab } from '../components/FilesTab'
@@ -17,6 +18,8 @@ import { SchedulesTab } from '../components/SchedulesTab'
 import { ServerActions } from '../components/ServerActions'
 import { IconRow, LimitsSection, NotifySection, PropertiesForm, SoftwareSection } from '../components/ServerExtras'
 import { ServerIcon } from '../components/ServerIcon'
+import { TestPanel, TestServerCard } from '../components/TestServer'
+import { StatsPanel } from '../components/StatsPanel'
 import { StatusPill } from '../components/StatusPill'
 import { Button, Menu, NumberField, Row, Section, Segmented, Switch } from '../components/ui'
 import { Uptime } from '../components/Uptime'
@@ -71,6 +74,7 @@ function SettingsTab({ s }: { s: ServerView }) {
         <Row title={t('srv.autostart')}><Switch label={t('srv.autostart')} checked={s.autostart} onChange={(autostart) => act(() => invoke('servers.update', { id: s.id, patch: { autostart } }))} /></Row>
       </Section>
       <SoftwareSection s={s} />
+      {!s.testOf && !supportsMods(s) && <div className="mb-6"><TestServerCard server={s} /></div>}
       <LimitsSection s={s} />
       {LOADER_INFO[s.loader].edition === 'java' && !LOADER_INFO[s.loader].proxy && <Section title={t('ss.icon')}><IconRow s={s} /></Section>}
       {!LOADER_INFO[s.loader].proxy && <PropertiesForm s={s} />}
@@ -95,7 +99,7 @@ function SettingsTab({ s }: { s: ServerView }) {
 }
 
 const MAIN: ServerTab[] = ['overview', 'console', 'players', 'mods', 'files', 'backups', 'settings']
-const MORE: ServerTab[] = ['worlds', 'schedules', 'perf', 'network']
+const MORE: ServerTab[] = ['configs', 'worlds', 'schedules', 'stats', 'perf', 'network']
 
 export function ServerPage() {
   const t = useT()
@@ -107,11 +111,12 @@ export function ServerPage() {
   if (!s) return wanted === 'network' ? <NetworkGlobal /> : <NoServer tab={wanted} />
   const info = LOADER_INFO[s.loader]
   // Nicht jeder Server hat alles: Proxys haben keine Welten, Vanilla keine Mods.
-  const can = (x: ServerTab) => (x === 'mods' ? supportsMods(s) : x === 'players' || x === 'worlds' ? !info.proxy : true)
+  const can = (x: ServerTab) => (x === 'mods' || x === 'configs' ? supportsMods(s) : x === 'players' || x === 'worlds' ? !info.proxy : true)
   const tab = can(wanted) ? wanted : 'overview'
   const label: Record<ServerTab, string> = {
     overview: t('tab.overview'), console: t('srv.tab.console'), players: t('tab.players'), files: t('tab.files'), worlds: t('tab.worlds'), backups: t('tab.backups'), schedules: t('tab.schedules'),
     perf: t('tab.perf'), network: t('tab.network'), mods: t(extensionKind(s.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod'), settings: t('srv.tab.settings'),
+    stats: t('tab.stats'), configs: t(extensionKind(s.loader) === 'plugin' ? 'tab.configs.plugin' : 'tab.configs'),
   }
   const inMore = MORE.includes(tab)
   return (
@@ -137,6 +142,7 @@ export function ServerPage() {
           <div><div className="font-semibold text-danger">{t('srv.crash')}</div><div className="mt-0.5">{s.lastCrash.message}</div>{s.lastCrash.hint && <div className="mt-0.5 text-dim">{s.lastCrash.hint}</div>}</div>
         </div>
       )}
+      {s.testOf && <ErrorBoundary variant="inline"><TestPanel key={s.id} server={s} /></ErrorBoundary>}
       <div className="no-bar mb-5 max-w-full overflow-x-auto" data-server-tabs>
         <Segmented id="srvtab" label={t('ov.tabs')} value={tab} onChange={setTab} options={MAIN.filter(can).map((v) => ({ value: v, label: label[v] }))}>
           <Menu label={t('ov.more')} width={190} items={MORE.filter(can).map((v) => ({ label: label[v], active: tab === v, onSelect: () => setTab(v) }))} trigger={(m) => (
@@ -153,6 +159,8 @@ export function ServerPage() {
           : tab === 'schedules' ? <SchedulesTab key={s.id} server={s} />
           : tab === 'perf' ? <PerfTab key={s.id} server={s} />
           : tab === 'network' ? <NetworkTab key={s.id} server={s} />
+          : tab === 'configs' ? <ConfigsTab key={s.id} server={s} />
+          : tab === 'stats' ? <StatsPanel key={s.id} serverId={s.id} />
           : tab === 'mods' ? <ModsTab key={s.id} server={s} /> : <SettingsTab key={s.id} s={s} />}</ErrorBoundary></div>
     </div>
   )

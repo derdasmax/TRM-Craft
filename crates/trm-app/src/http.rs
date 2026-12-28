@@ -17,6 +17,8 @@ pub trait Http: Send + Sync {
     fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
     /// Anfrage an ein Gerät im Heimnetz (Router). Andere Adressen sind verboten, Weiterleitungen werden nicht befolgt.
     fn lan(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String>;
+    /// Wie `request`, aber mit rohen Bytes in beide Richtungen und Zeit für langsame Leitungen. Auch für Speicher im Heimnetz.
+    fn bytes(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<(u16, Vec<u8>), String>;
 }
 
 /// Router nennen Adressen in ihren Antworten. Wir folgen nur unverschlüsselten Adressen im Heimnetz (Schutz vor untergeschobenen Zielen).
@@ -129,6 +131,38 @@ impl Http for UreqHttp {
         // Ohne Proxy: Der Router steht im Heimnetz.
         let a = ureq::Agent::config_builder().max_redirects(0).proxy(None).build().into();
         send(&a, method, url, headers, body, Duration::from_secs(5))
+    }
+
+    fn bytes(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<(u16, Vec<u8>), String> {
+        let c = if allowed(url) {
+            config(url)
+        } else if lan_url(url) {
+            ureq::Agent::config_builder()
+                .proxy(None)
+                .timeout_connect(Some(Duration::from_secs(10)))
+        } else {
+            return Err("Erlaubt sind nur Adressen mit https, im Heimnetz auch http.".into());
+        };
+        // Weiterleitungen würden die Anmeldung an eine fremde Adresse schicken.
+        let a: ureq::Agent = c
+            .max_redirects(0)
+            .timeout_global(Some(Duration::from_secs(300)))
+            .http_status_as_error(false)
+            .allow_non_standard_methods(true)
+            .build()
+            .into();
+        let mut b = ureq::http::Request::builder().method(method).uri(url);
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        let r = match body {
+            Some(d) => a.run(b.body(d).map_err(|e| e.to_string())?),
+            None => a.run(b.body(()).map_err(|e| e.to_string())?),
+        };
+        let mut r = r.map_err(|e| e.to_string())?;
+        let code = r.status().as_u16();
+        let v = r.body_mut().with_config().limit(256 * 1024 * 1024).read_to_vec();
+        v.map(|v| (code, v)).map_err(|e| e.to_string())
     }
 
     fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
@@ -323,6 +357,10 @@ pub mod testing {
         }
         fn lan(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Result<(u16, String), String> {
             self.request(method, url, headers, body)
+        }
+        fn bytes(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<(u16, Vec<u8>), String> {
+            // Der Testserver läuft auf diesem PC: echte Anfragen.
+            UreqHttp.bytes(method, url, headers, body)
         }
         fn download(&self, url: &str, dest: &Path, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String> {
             self.call_hook(url);

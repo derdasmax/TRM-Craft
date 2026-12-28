@@ -59,6 +59,10 @@ pub trait Backend: UploadHost {
     fn summaries(&self) -> Value;
     /// Geräte, Sitzungen oder Verbindungen haben sich geändert.
     fn changed(&self);
+    /// Ein freigegebenes Modpack: die Seite oder (`file`) die Datei dazu.
+    fn pack(&self, _token: &str, _file: bool) -> Option<crate::share::Pack> {
+        None
+    }
 }
 
 /// Zertifikat und Schlüssel als PEM.
@@ -465,7 +469,9 @@ fn tls_config(t: &Tls) -> Result<axum_server::tls_rustls::RustlsConfig, String> 
 
 fn router(s: Arc<Server>) -> Router {
     let nothing = || async { err(ErrorCode::NotFound, "Unbekannter Pfad.") };
+    let packs = crate::share::nested(s.b.clone());
     Router::new()
+        .nest_service("/pack", packs)
         .route(&format!("{BASE}/info"), get(info))
         .route(&format!("{BASE}/pair"), post(pair))
         .route(&format!("{BASE}/sessions"), post(sessions))

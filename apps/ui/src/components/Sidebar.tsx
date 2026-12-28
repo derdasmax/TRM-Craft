@@ -1,4 +1,4 @@
-import { Download, Globe, LayoutDashboard, Package, Search, Settings, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { ChartColumn, FlaskConical, Download, Globe, LayoutDashboard, Package, Search, Settings, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { memo, useCallback, useRef } from 'react'
 import clsx from 'clsx'
 import type { ServerStatus } from '@trm/core'
@@ -20,6 +20,7 @@ const items: Item[] = [
   { id: 'network', icon: Globe, label: 'nav.network' },
   { id: 'updates', icon: Download, label: 'nav.updates' },
   { id: 'mods', icon: Package, label: 'nav.mods' },
+  { id: 'statistics', icon: ChartColumn, label: 'nav.statistics' },
 ]
 const settingsItem: Item = { id: 'settings', icon: Settings, label: 'nav.settings' }
 
@@ -56,6 +57,7 @@ const ServerButton = memo(function ServerButton({ id }: { id: string }) {
       <span className={clsx('ml-[5px] mr-[5px] h-2 w-2 shrink-0 rounded-full compact:hidden', dotTone[s.status], s.status === 'running' && 'live-dot')} aria-hidden />
       <span className="relative hidden compact:block"><ServerIcon name={s.name} size={28} /><span className={clsx('absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[rgb(var(--side))]', dotTone[s.status])} aria-hidden /></span>
       <span className="min-w-0 flex-1 truncate compact:hidden">{s.name}</span>
+      {s.testOf && <FlaskConical size={13} strokeWidth={2} className="shrink-0 text-muted compact:hidden" aria-label={t('side.test')} />}
       <span className="sr-only">{status}</span>
       {s.status === 'running' && <span className="text-[12px] tabular-nums text-muted compact:hidden" aria-label={`${n} ${t('srv.players')}`}>{n}</span>}
     </button>

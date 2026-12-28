@@ -27,6 +27,7 @@ export function CommandPalette() {
       { id: 'prob', label: `${t('cp.open', { n: t('nav.problems') })}`, run: () => st.setPage('problems') },
       { id: 'net', label: t('cp.open', { n: t('nav.network') }), run: () => st.setPage('network') },
       { id: 'mods', label: t('cp.open', { n: t('nav.mods') }), run: () => st.setPage('mods') },
+      { id: 'stat', label: t('cp.open', { n: t('nav.statistics') }), run: () => st.setPage('statistics') },
       { id: 'updates', label: t('cp.open', { n: t('nav.updates') }), run: () => st.setPage('updates') },
       { id: 'sec', label: t('cp.open', { n: t('nav.security') }), run: () => st.setPage('security') },
       { id: 'diag', label: t('cp.open', { n: t('nav.diagnose') }), run: () => st.setPage('diagnose') },
@@ -48,8 +49,8 @@ export function CommandPalette() {
     }
     const cur = st.selected ? st.servers[st.selected] : null
     if (st.page === 'server' && cur) {
-      const tabs: [ServerTab, Key][] = [['overview', 'tab.overview'], ['console', 'srv.tab.console'], ['players', 'tab.players'], ['files', 'tab.files'], ['worlds', 'tab.worlds'], ['backups', 'tab.backups'], ['schedules', 'tab.schedules'], ['perf', 'tab.perf'], ['network', 'tab.network'], ['settings', 'srv.tab.settings']]
-      if (LOADER_INFO[cur.loader].extFolder && extensionKind(cur.loader)) tabs.splice(9, 0, ['mods', extensionKind(cur.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod'])
+      const tabs: [ServerTab, Key][] = [['overview', 'tab.overview'], ['console', 'srv.tab.console'], ['players', 'tab.players'], ['files', 'tab.files'], ['worlds', 'tab.worlds'], ['backups', 'tab.backups'], ['schedules', 'tab.schedules'], ['perf', 'tab.perf'], ['network', 'tab.network'], ['stats', 'tab.stats'], ['settings', 'srv.tab.settings']]
+      if (LOADER_INFO[cur.loader].extFolder && extensionKind(cur.loader)) tabs.splice(9, 0, ['mods', extensionKind(cur.loader) === 'plugin' ? 'mods.tab.plugin' : 'mods.tab.mod'], ['configs', extensionKind(cur.loader) === 'plugin' ? 'tab.configs.plugin' : 'tab.configs'])
       for (const [id, key] of tabs) out.push({ id: `t-${id}`, label: t('cp.tab', { t: t(key) }), run: () => st.setServerTab(id) })
     }
     return out

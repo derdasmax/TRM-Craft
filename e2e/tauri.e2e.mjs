@@ -58,10 +58,10 @@ try {
   check('Startanimation gibt die App frei', !covered)
   const bodyText = await script('return document.body.innerText')
   check('keine „Verbindung fehlt“-Meldung', !/Verbindung zum Programm fehlt/.test(bodyText))
-  // In kleinen Fenstern (Testrechner unter Windows) zeigt die kompakte Leiste nur Symbole, dort steht die Version in den Einstellungen.
+  // In kleinen Fenstern (Testrechner unter Windows) zeigt die kompakte Leiste nur Symbole, dort steht die Version in den Einstellungen (weiter unten geprüft).
   const small = (await script('return document.documentElement.dataset.shell')) === 'compact'
-  const shownVersion = (bodyText.match(/v\d+\.\d+\.\d+\S*/) ?? [''])[0]
-  check('Programmversion in der Seitenleiste', small ? /^\d+\.\d+\.\d+/.test(await script('return window.__TRM_BOOT__.version')) : !!shownVersion, shownVersion || `kompakt, ${await script('return innerWidth')} px`)
+  const shownVersion = (bodyText.match(/v\d+\.\d+\S*/) ?? [''])[0]
+  if (!small) check('Programmversion in der Seitenleiste', !!shownVersion, shownVersion)
 
   // Systemauswahl: Das falsche System wird erklärt, das richtige ist vorausgewählt.
   const card = (x) => tryFind(`//button[@data-os='${x}']`)

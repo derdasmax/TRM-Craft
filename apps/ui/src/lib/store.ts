@@ -7,8 +7,8 @@ const LOG_CAP = 1500
 /** So viele Fortschrittsanzeigen merken wir uns höchstens (jeder Vorgang hat eine eigene Kennung). */
 const PROGRESS_CAP = 40
 
-export type Page = 'dashboard' | 'settings' | 'server' | 'updates' | 'problems' | 'diagnose' | 'storage' | 'security' | 'network' | 'mods'
-export type ServerTab = 'overview' | 'console' | 'players' | 'files' | 'worlds' | 'backups' | 'schedules' | 'perf' | 'network' | 'mods' | 'settings'
+export type Page = 'dashboard' | 'settings' | 'server' | 'updates' | 'problems' | 'diagnose' | 'storage' | 'security' | 'network' | 'mods' | 'statistics'
+export type ServerTab = 'overview' | 'console' | 'players' | 'files' | 'worlds' | 'backups' | 'schedules' | 'perf' | 'network' | 'mods' | 'settings' | 'configs' | 'stats'
 
 interface State {
   ready: boolean

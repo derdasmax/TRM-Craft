@@ -32,7 +32,7 @@ function walk(schema: any, path: string): void {
       let inner = s._def.type
       while (inner._def.typeName === 'ZodEffects') inner = inner._def.schema
       if (inner._def.typeName !== 'ZodString') throw new Error(`Unbekannte Liste ${path}: Regel in gen-default-settings.ts ergänzen`)
-      rules[path] = { maxItems: s._def.maxLength?.value, maxLen: inner._def.checks.find((c: { kind: string }) => c.kind === 'max')?.value, origin: path === 'remote.allowedOrigins' || undefined }
+      rules[path] = { maxItems: s._def.maxLength?.value, maxLen: inner._def.checks.find((c: { kind: string }) => c.kind === 'max')?.value, pattern: inner._def.checks.find((c: { kind: string }) => c.kind === 'regex')?.regex?.source, origin: path === 'remote.allowedOrigins' || undefined }
       return
     }
     case 'ZodBoolean':

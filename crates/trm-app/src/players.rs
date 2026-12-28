@@ -120,6 +120,12 @@ impl Tracker {
         v
     }
 
+    /// Alle beendeten Sitzungen, für die Statistik der Vergangenheit.
+    pub(crate) fn all_sessions(&self) -> Vec<(String, u64, u64)> {
+        let s = self.data.sessions.iter();
+        s.flat_map(|(n, l)| l.iter().map(|(a, b)| (n.clone(), *a, *b))).collect()
+    }
+
     pub fn profile(&self, name: &str, now: u64) -> Option<Value> {
         let all = self.list(now);
         let entry = all.iter().find(|e| e.name == name)?;

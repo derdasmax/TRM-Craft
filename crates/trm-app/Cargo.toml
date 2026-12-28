@@ -22,6 +22,7 @@ sha1.workspace = true
 md-5.workspace = true
 chrono.workspace = true
 sha2.workspace = true
+hmac.workspace = true
 hex.workspace = true
 semver.workspace = true
 base64.workspace = true
@@ -36,14 +37,18 @@ flate2.workspace = true
 tar.workspace = true
 thiserror.workspace = true
 aes-gcm.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
+tokio-rustls.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+saphyr-parser.workspace = true
+toml_edit.workspace = true
 
 [dev-dependencies]
 russh.workspace = true
 russh-sftp.workspace = true
-futures-util.workspace = true
-tokio-tungstenite.workspace = true
 tempfile.workspace = true
-rustls.workspace = true
 jsonschema = { version = "0.68", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
 

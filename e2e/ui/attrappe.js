@@ -17,12 +17,16 @@
     }
   }
   const servers = Array.from({ length: opt.servers ?? 3 }, (_, i) => mk(i))
+  if (servers[2] && opt.test) Object.assign(servers[2], mk(0), { id: 's2', name: 'Survival mit Freunden (Test)', testOf: 's0', port: 25570 })
   const base = {
     language: 'de', theme: 'dark', accent: 'emerald', onboardingDone: true, runInBackground: true, calmMode: false, hardwareAcceleration: true,
     sftp: { enabled: false, port: 2022, access: 'local' }, playit: { enabled: false, servers: {} }, performance: { laptopMode: 'off' },
     ui: { expert: true, compact: false, fontScale: 1, animations: 'full', sidebar: 'auto', splash: 'off', splashSound: false, tiles: [] }, tray: { shortcut: 'CommandOrControl+Alt+M' },
     security: { defender: false, autoQuarantine: true }, storage: { autoCleanup: false, maxAgeDays: 14 }, assistant: { autoFix: 'ask', ai: false },
     updates: { channel: 'stable', autoInstall: true, checkIntervalHours: 6, installMode: 'manual', nightTime: '04:00', modUpdates: 'ask' }, notifications: { desktop: true },
+    discord: { enabled: true, guild: '1', viewRoles: [], controlRoles: ['11'], statusChannel: '21', bridges: { s0: '22' } }, share: { enabled: true, port: 47823 },
+    phone: { ntfy: true, server: 'https://ntfy.sh', discord: false, discordUser: '', events: { crash: true, join: true, problem: true, update: true, backup: true }, quiet: { enabled: true, from: '22:00', to: '08:00' } },
+    offsite: { kind: 'folder', path: 'E:\\TRM-Backups', url: '', user: '', bucket: '', region: 'us-east-1', schedule: 'daily', time: '03:30', keep: 14, skip: [] },
     remote: { enabled: true, mode: 'tunnel', port: 47821, allowedOrigins: [], publicHost: '', tlsCertPath: '', tlsKeyPath: '', maxRole: 'admin', uploadLimitMb: 1024, deviceName: '' },
   }
   const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? merge(a[k] ?? {}, b[k]) : b[k]; return o }
@@ -74,6 +78,50 @@
     'window.uiReady': () => { window.__uiReady = performance.now() }, 'window.usable': () => { window.__usable = performance.now() },
     'tray.state': () => ({ tooltip: 'TRM-Craft', state: 'ok', popup: null }),
   }
+  // ---------- Neu in 2.2 ----------
+  const role = (id, name) => ({ id, name })
+  const discord = { phase: opt.empty ? 'off' : 'online', error: null, configured: !opt.empty, bot: opt.empty ? null : role('9', 'TRM-Bot'), invite: opt.empty ? null : 'https://discord.com/oauth2/authorize?client_id=9', guild: '1', guilds: opt.empty ? [] : [{ id: '1', name: 'Freunde', roles: [role('10', 'Mitglied'), role('11', 'Admin'), role('12', 'Bauteam')], channels: [role('21', 'status'), role('22', 'minecraft-chat'), role('23', 'allgemein')] }] }
+  let topic = 'trm-craft-0a1b2c3d4e5f6a7b8c9d'
+  const phone = () => ({ topic: opt.empty ? null : topic, url: opt.empty ? null : `https://ntfy.sh/${topic}`, bot: !opt.empty, people: opt.empty ? [] : [role('501', 'max')] })
+  const D = 24 * H, iso = (t) => new Date(t).toISOString().slice(0, 10)
+  const statistics = ({ serverId, days }) => {
+    const list = Array.from({ length: days }, (_, i) => { const at = now - (days - 1 - i) * D, we = [0, 6].includes(new Date(at).getDay()), n = opt.empty ? 0 : Math.max(0, Math.round((we ? 7 : 3) + 2 * Math.sin(i / 3))); return { date: iso(at), players: n, playMs: n * 1.6 * H, peak: Math.max(0, n - 2), runMs: opt.empty ? 0 : 14 * H, sleepMs: opt.empty ? 0 : 6 * H, crashes: !opt.empty && i % 17 === 3 ? 1 : 0 } })
+    const sum = (k) => list.reduce((a, d) => a + d[k], 0), totals = { runMs: sum('runMs'), sleepMs: sum('sleepMs'), crashes: sum('crashes'), peak: 7, playMs: sum('playMs'), players: opt.empty ? 0 : PLAYERS.length }
+    return { from: list[0].date, to: iso(now), since: opt.empty ? null : iso(now - 400 * D), days: list, heat: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => opt.empty || h < 13 ? 0 : (d > 4 ? 5 : 3) * Math.max(0, Math.sin(((h - 12) / 12) * Math.PI)))), totals, previous: { ...totals, runMs: totals.runMs * 0.8, players: Math.max(0, totals.players - 2), crashes: 1 },
+      servers: serverId ? [] : servers.map((s, i) => ({ id: s.id, name: s.name, ...totals, playMs: totals.playMs / (i + 1), crashes: i })), players: opt.empty ? [] : PLAYERS.map((name, i) => ({ name, playMs: (40 - i * 4) * H, days: 20 - i })) }
+  }
+  const plans = {}
+  if (!opt.empty && servers[0]) plans.s0 = { dimension: 'overworld', radius: 2000, center: null, mode: 'night', from: '02:00', to: '07:00', wake: true, state: 'waiting', percent: 38.4, chunks: 24100, rate: 0, eta: null, note: 'Es geht um 02:00 Uhr weiter.', created: now, finished: null, restart: false }
+  const pregen = (id) => ({ supported: servers.find((s) => s.id === id)?.edition === 'java', installed: !!plans[id], freeBytes: 182e9, chunkBytes: 9000, maxRadius: 30000, plan: plans[id] ?? null })
+  const plan = (id, p) => { plans[id] = p && { ...plans[id], ...p }; emit('servers.pregen', { id, plan: plans[id] ?? null }); return pregen(id) }
+  let confText = '# Wie viele Spieler gleichzeitig?\nmax-players: 20\nchat:\n  # Zeigt den Rang vor dem Namen.\n  show-rank: true\n  format: "{name}: {message}"\n  blocked:\n    - werbung\n    - spam\n'
+  const entry = (path, kind, value, comment, fixed = false) => ({ path: path.split('.'), kind, value, line: 2, comment, fixed })
+  const conf = ({ path }) => ({ path, format: 'yaml', text: confText, hash: String(confText.length), entries: [entry('max-players', 'number', 20, 'Wie viele Spieler gleichzeitig?'), entry('chat.show-rank', 'bool', true, 'Zeigt den Rang vor dem Namen.'), entry('chat.format', 'text', '{name}: {message}'), entry('chat.blocked', 'list', ['werbung', 'spam']), entry('chat.regeln', 'text', '[komplex]', undefined, true)], more: true, history: [{ id: 'v1', at: now - 2 * H, size: 180 }], running: true })
+  const change = (path, area, kind, extra = {}) => ({ path, area, kind, group: '', conflict: false, chosen: true, ...extra })
+  let diff = [change('plugins/BlueMap.jar', 'plugins', 'added'), change('plugins/Essentials/config.yml', 'settings', 'changed', { group: 'Essentials', conflict: true, chosen: false }), change('server.properties#difficulty', 'properties', 'changed', { from: 'normal', to: 'hard' })]
+  let offsite = { ready: !opt.empty, job: null, lastTry: now - 5 * H, lastOk: opt.empty ? 0 : now - 5 * H, error: null, checked: opt.empty ? 0 : now - 5 * H, checkError: null, sent: 84e6 }
+  const off = (p) => { offsite = { ...offsite, ...p }; emit('offsite.state', offsite); return offsite }
+  let snaps = servers.slice(0, 2).flatMap((s) => [5, 29, 53].map((h, i) => ({ id: `${s.id}-${i}`, serverId: s.id, name: s.name, loader: s.loader, mcVersion: s.mcVersion, host: 'max-pc', at: now - h * H, size: 1.4e9, files: 4200 })))
+  const packs = {}
+  const mod = (title, included, why, from = 'modrinth') => ({ title, file: `${title.toLowerCase()}.jar`, version: '1.4.2', sha1: title, size: 2e6, from, included, why })
+  const mkPack = (version) => ({ version, built: now, file: 'Create Modpack.mrpack', size: 3.2e6, shared: false, loader: 'neoforge', loaderVersion: '21.1.90', address: 'xyz.playit.gg:12345', mods: [mod('Create', true, 'client'), mod('JourneyMap', true, 'client'), mod('Chunky', false, 'server'), mod('EigeneMod', true, 'manual', 'file')], changes: version > 1 ? [{ version, at: now - H, added: ['JourneyMap'], removed: [], updated: ['Create'] }, { version: 1, at: now - 90 * H, added: [], removed: [], updated: [] }] : [], error: null })
+  if (!opt.empty) packs.s1 = { ...mkPack(3), shared: true }
+  const friends = (id) => { const s = servers.find((x) => x.id === id), p = packs[id] ?? null; return { supported: s?.loader === 'neoforge', loader: s?.loader, pack: p, outdated: false, links: p?.shared ? [{ kind: 'tunnel', url: 'https://craft.example.net/pack/0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d' }, { kind: 'lan', url: 'http://192.168.1.20:47823/pack/0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d' }] : [], prism: null, share: 47823, shareError: null } }
+  Object.assign(cmd, {
+    'discord.state': () => discord, 'discord.reconnect': () => discord, 'discord.test': () => null, 'phone.state': phone, 'phone.newTopic': () => { topic = `trm-craft-${Math.random().toString(16).slice(2, 14)}`; return phone() }, 'phone.test': () => null,
+    'statistics.get': statistics, 'pregen.get': pregen, 'pregen.start': ({ id, ...a }) => plan(id, { center: null, from: '02:00', to: '07:00', state: a.mode === 'now' ? 'running' : 'waiting', percent: 0, chunks: 0, rate: 0, eta: null, note: null, created: now, finished: null, restart: false, ...a }),
+    'pregen.pause': (id) => plan(id, { state: 'paused', note: null }), 'pregen.resume': (id) => plan(id, { state: 'waiting' }), 'pregen.cancel': (id) => plan(id, null),
+    'configs.list': () => ({ files: opt.empty ? [] : [{ path: 'plugins/Essentials/config.yml', group: 'Essentials', size: 48000, modified: now - 9 * H, format: 'yaml' }, { path: 'plugins/LuckPerms/config.yml', group: 'LuckPerms', size: 21000, modified: now - 99 * H, format: 'yaml' }, { path: 'server.properties', group: 'Server', size: 1200, modified: now, format: 'properties' }], more: false }),
+    'configs.read': conf, 'configs.check': ({ text }) => text.includes('\t') ? { ok: false, moved: [], problem: { line: 3, message: 'Hier steht ein Tabulator.', hint: 'YAML erlaubt nur Leerzeichen.' } } : { ok: true, moved: [] }, 'configs.save': (a) => { if (a.text) confText = a.text; return conf(a) }, 'configs.undo': conf,
+    'configs.search': ({ query }) => 'max-players'.includes(query.toLowerCase()) ? [{ path: 'plugins/Essentials/config.yml', group: 'Essentials', key: ['max-players'], value: 20, line: 2 }] : [],
+    'test.create': ({ id }) => { const s = { ...servers.find((x) => x.id === id), id: `test${servers.length}`, name: 'Kopie (Test)', testOf: id, status: 'stopped', players: [], startedAt: null, port: 25590 + servers.length }; servers.push(s); logs[s.id] = []; emit('servers.status', s); return s },
+    'test.changes': (id) => { const o = servers.find((x) => x.id === servers.find((y) => y.id === id)?.testOf) ?? servers[0]; return { original: { id: o.id, name: o.name, running: o.status === 'running' }, otherVersion: false, changes: diff } }, 'test.apply': ({ paths }) => { diff = diff.filter((c) => !paths.includes(c.path)); return { applied: paths.length, backup: 'vor-uebernahme.zip', restarted: true } },
+    'test.delete': (id) => { servers.splice(servers.findIndex((s) => s.id === id), 1); emit('servers.removed', id) },
+    'offsite.state': () => offsite, 'offsite.connect': () => ({ ...off({ ready: true }), newKey: 'K7M2X-9QWRT-4HNBV-PL3DS-8FGJC-ZY6AE' }), 'offsite.key': () => 'K7M2X-9QWRT-4HNBV-PL3DS-8FGJC-ZY6AE', 'offsite.list': () => snaps,
+    'offsite.run': () => { off({ job: { label: 'Survival mit Freunden', percent: 42 } }); setTimeout(() => { off({ job: null, lastOk: Date.now() }); emit('offsite.done', { ok: true }) }, 250) }, 'offsite.cancel': () => { off({ job: null }) }, 'offsite.check': () => { off({ checked: Date.now() }); emit('offsite.done', { ok: true, result: { checked: true } }) },
+    'offsite.restore': () => { setTimeout(() => emit('offsite.done', { ok: true, result: { serverId: 's0' } }), 60) }, 'offsite.delete': ({ snapshot }) => { snaps = snaps.filter((x) => x.id !== snapshot); emit('offsite.done', { ok: true }) },
+    'friends.get': friends, 'friends.build': (id) => { packs[id] = { ...mkPack((packs[id]?.version ?? 0) + 1), shared: packs[id]?.shared ?? false }; return friends(id) }, 'friends.share': ({ id, on }) => { packs[id].shared = on; return friends(id) }, 'friends.newLink': friends, 'friends.choose': ({ id, file, include }) => { Object.assign(packs[id].mods.find((m) => m.file === file), { included: include, why: 'manual' }); return friends(id) }, 'friends.export': ({ id }) => friends(id),
+  })
   function set(id, patch) { const s = servers.find((x) => x.id === id); if (!s) return; Object.assign(s, patch); emit('servers.status', { ...s }); return { ...s } }
   window.__calls = []
   window.trm = {

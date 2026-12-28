@@ -1,4 +1,4 @@
-import { Archive, FolderOpen, Globe, Package, Plus, Server, SquareTerminal, Users, type LucideIcon } from 'lucide-react'
+import { Archive, ChartColumn, FolderOpen, Globe, Package, Plus, Server, SquareTerminal, Users, type LucideIcon } from 'lucide-react'
 import type { ServerTab } from '../lib/store'
 import { useStore } from '../lib/store'
 import { useT, type Key } from '../lib/i18n'
@@ -15,6 +15,8 @@ const META: Record<ServerTab, { icon: LucideIcon; title: Key; body: Key }> = {
   files: { icon: FolderOpen, title: 'tab.files', body: 'ns.body.generic' },
   worlds: { icon: Globe, title: 'tab.worlds', body: 'ns.body.generic' },
   schedules: { icon: Server, title: 'tab.schedules', body: 'ns.body.generic' },
+  stats: { icon: ChartColumn, title: 'nav.statistics', body: 'ns.body.generic' },
+  configs: { icon: Package, title: 'nav.mods', body: 'ns.body.mods' },
   perf: { icon: Server, title: 'tab.perf', body: 'ns.body.generic' },
 }
 

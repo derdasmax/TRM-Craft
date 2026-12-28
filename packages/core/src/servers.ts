@@ -74,6 +74,8 @@ export const ServerRecordSchema = z.object({
   /** Ressourcenlimits: CPU-Kerne (JVM) und Prozess-Priorität. */
   limits: z.object({ cores: z.number().int().min(1).max(64).optional(), priority: z.enum(['low', 'normal', 'high']).default('normal') }).default({}),
   /** Smart-Start: Server schläft, wenn niemand spielt, und wacht auf, sobald jemand beitritt (nur Java, nicht Proxys). */
+  /** Test-Server: Kennung des echten Servers, von dem er eine Kopie ist. */
+  testOf: z.string().optional(),
   smartStart: z.object({ enabled: z.boolean().default(false), idleMinutes: z.number().int().min(2).max(240).default(15) }).default({}),
   autoRestart: z.boolean().default(true),
   /** Wird nach App-Start (und nach einem Update) automatisch gestartet. */

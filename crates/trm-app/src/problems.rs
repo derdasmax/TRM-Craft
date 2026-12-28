@@ -375,6 +375,13 @@ impl App {
             let name = self.servers.record(&p.server_id).map_or_else(|_| p.server_id.clone(), |r| r.name);
             self.host.notify(&format!("Problem bei „{name}“"), &p.title);
         }
+        if serious {
+            let name = self
+                .servers
+                .record(&p.server_id)
+                .map_or_else(|_| "TRM-Craft".to_string(), |r| r.name);
+            self.phone(crate::phone::Kind::Problem, &format!("Problem bei „{name}“"), &p.title);
+        }
         let auto = self.setting("assistant")["autoFix"] == "always";
         if auto && p.fix.as_ref().is_some_and(|f| SAFE.contains(&f.kind.as_str())) {
             let (me, id, key) = (self.me.clone(), p.server_id.clone(), p.key.clone());

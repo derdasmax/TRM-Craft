@@ -54,6 +54,48 @@
   "notifications": {
     "desktop": true
   },
+  "discord": {
+    "enabled": false,
+    "guild": "",
+    "viewRoles": [],
+    "controlRoles": [],
+    "statusChannel": "",
+    "bridges": {}
+  },
+  "phone": {
+    "ntfy": false,
+    "server": "https://ntfy.sh",
+    "discord": false,
+    "discordUser": "",
+    "events": {
+      "crash": true,
+      "join": true,
+      "problem": true,
+      "update": true,
+      "backup": true
+    },
+    "quiet": {
+      "enabled": true,
+      "from": "22:00",
+      "to": "08:00"
+    }
+  },
+  "offsite": {
+    "kind": "none",
+    "path": "",
+    "url": "",
+    "user": "",
+    "bucket": "",
+    "region": "us-east-1",
+    "schedule": "daily",
+    "time": "03:30",
+    "keep": 14,
+    "skip": []
+  },
+  "share": {
+    "enabled": false,
+    "port": 47823
+  },
   "remote": {
     "enabled": false,
     "mode": "tunnel",

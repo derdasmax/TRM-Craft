@@ -4,10 +4,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod backups;
+mod confdoc;
+mod configs;
 mod crashguard;
 mod create;
 mod diagnose;
+mod discord;
 pub mod files;
+mod friends;
 pub mod host;
 pub mod http;
 pub mod insight;
@@ -21,12 +25,16 @@ mod mods;
 mod modsources;
 pub mod net;
 pub mod notify;
+mod offsite;
+mod offsite_store;
 mod ops;
 mod orphans;
 pub mod paths;
+mod phone;
 mod phpmgr;
 mod place;
 pub mod players;
+mod pregen;
 pub mod problems;
 pub mod properties;
 mod proxy;
@@ -38,9 +46,11 @@ pub mod servers;
 pub mod settings;
 pub mod setup;
 pub mod sftp;
+mod statistik;
 mod storage;
 pub mod sys;
 pub mod system;
+mod testserver;
 pub mod trash;
 pub mod updater;
 mod usage;
@@ -61,16 +71,27 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// Läuft unter dieser Nummer noch ein TRM-Craft? Nach einem Neustart kann die Nummer längst einem anderen Programm gehören.
+fn same_app(pid: u32) -> bool {
+    use sysinfo::{Pid, ProcessStatus, ProcessesToUpdate, System};
+    if pid == std::process::id() {
+        return true;
+    }
+    let (other, me) = (Pid::from_u32(pid), Pid::from_u32(std::process::id()));
+    let mut s = System::new();
+    s.refresh_processes(ProcessesToUpdate::Some(&[other, me]), true);
+    let name = |p: Pid| s.process(p).map(|p| p.name().to_string_lossy().to_lowercase());
+    s.process(other).is_some_and(|p| p.status() != ProcessStatus::Zombie)
+        && name(other).is_some_and(|n| n.starts_with("trm") || Some(&n) == name(me).as_ref())
+}
+
 /// Sperrt den Datenordner. So schreiben nie zwei TRM-Craft-Fenster (oder Windows und Linux im Dual-Boot) gleichzeitig hinein.
 pub(crate) fn lock_data(data: &Path, own: Os) -> Result<DataLock, ApiError> {
     let path = data.join("trm-craft.lock");
     let host = sysinfo::System::host_name().unwrap_or_else(|| "pc".into());
     // Nach einem Absturz bleibt die Sperre liegen. Gibt es den Prozess auf diesem PC nicht mehr, gilt sie nicht.
     if let Some(l) = DataLock::peek(&path).filter(|l| l.os == own && l.host == host) {
-        let pid = sysinfo::Pid::from_u32(l.pid);
-        let mut s = sysinfo::System::new();
-        s.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-        if s.process(pid).is_none() {
+        if !same_app(l.pid) {
             remove_stale(&path)?;
         }
     }
@@ -113,6 +134,11 @@ pub struct App {
     pub(crate) net: net::Net,
     pub(crate) remote: remote::Remote,
     pub(crate) sftp: sftp::Sftp,
+    pub(crate) discord: discord::Discord,
+    pub(crate) phone: phone::Phone,
+    pub(crate) offsite: offsite::Offsite,
+    pub(crate) share: trm_remote::share::Share,
+    pub(crate) share_error: Mutex<Option<String>>,
     pub(crate) updater: updater::Updater,
     pub(crate) guard: crashguard::Guard,
     pub(crate) settings: Mutex<SettingsStore>,
@@ -165,6 +191,11 @@ impl App {
             net,
             remote,
             sftp,
+            discord: discord::Discord::default(),
+            phone: phone::Phone::default(),
+            offsite: offsite::Offsite::default(),
+            share: trm_remote::share::Share::default(),
+            share_error: Mutex::default(),
             updater: updater::Updater::new(version, with.updates.clone()),
             guard: crash,
             settings: Mutex::new(settings),
@@ -199,12 +230,27 @@ impl App {
         match name {
             "servers.log" => {
                 let line = p["line"].as_str().unwrap_or("").to_string();
+                self.discord_line(&id(), &line);
+                self.servers.pregen_line(&id(), &line);
                 let _ = servers::lock(&self.lines).send((id(), line));
             }
             "servers.status" => {
                 let list = self.notify_status(p);
                 self.remote_server_events(p, &list);
                 self.net_status(p);
+                self.discord_changed(&id(), &list);
+                self.servers.pregen_status(&id(), p["status"] == "running");
+                let name = p["name"].as_str().unwrap_or("");
+                for e in &list {
+                    match e {
+                        notify::Event::Crashed => {
+                            let why = p["lastCrash"]["message"].as_str().unwrap_or("Der Server ist abgestürzt.");
+                            self.phone(phone::Kind::Crash, &format!("„{name}“ ist abgestürzt"), why);
+                        }
+                        notify::Event::Join(who) => self.phone(phone::Kind::Join, name, &format!("{who} ist beigetreten.")),
+                        _ => {}
+                    }
+                }
             }
             "servers.lowTps" => {
                 let v = self.servers.view(&id()).unwrap_or(Value::Null);
@@ -213,7 +259,22 @@ impl App {
                     self.host.notify("TRM-Craft", &format!("{n}: Die TPS sind niedrig ({t:.1})."));
                 }
             }
+            "servers.pregen" if p["plan"]["state"] == "done" => {
+                let name = self.servers.record(&id()).map(|r| r.name).unwrap_or_default();
+                if self.setting("notifications")["desktop"] == true {
+                    self.host.notify("TRM-Craft", &format!("{name}: Die Welt ist vorab erzeugt."));
+                }
+            }
+            "servers.backupFailed" => {
+                let name = self.servers.record(&id()).map(|r| r.name).unwrap_or_default();
+                self.phone(
+                    phone::Kind::Backup,
+                    &format!("Backup von „{name}“ fehlgeschlagen"),
+                    p["error"].as_str().unwrap_or(""),
+                );
+            }
             "servers.crashed" => {
+                self.servers.statistics_crash(&id());
                 let (me, id) = (self.me.clone(), id());
                 self.servers.o.rt.spawn_blocking(move || {
                     if let Some(a) = me.upgrade() {
@@ -247,6 +308,21 @@ impl App {
         self.net_start();
         self.remote_sync();
         self.sftp_sync();
+        self.discord_sync();
+        self.offsite_recover();
+        self.share_sync();
+        let me = self.me.clone();
+        self.servers.o.rt.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                let Some(a) = me.upgrade() else { return };
+                let _ = tokio::task::spawn_blocking(move || {
+                    a.offsite_tick(chrono::Local::now());
+                    a.pack_tick();
+                })
+                .await;
+            }
+        });
         self.updater_watch();
         let me = self.me.clone();
         rt.spawn(async move {
@@ -281,8 +357,12 @@ impl App {
 
     /// Stoppt alle Server sauber und gibt den Datenordner frei. Mehrfacher Aufruf ist harmlos.
     pub fn shutdown(&self, resume: bool) {
+        self.discord_stop();
+        self.offsite_stop();
+        self.share.stop();
         self.net_stop();
         self.servers.shutdown(resume);
+        self.servers.statistics_save();
         self.remote_stop();
         self.sftp.server.stop();
         if let Some(l) = servers::lock(&self.lock).take() {
@@ -320,7 +400,20 @@ impl App {
                 .or_else(|| self.sftp_cmd(c, a))
                 .or_else(|| self.updater_cmd(c, a))
                 .or_else(|| self.setup_cmd(c, a))
-                .or_else(|| vault::command(self.vault.as_ref(), c, a))
+                .or_else(|| self.discord_cmd(c, a))
+                .or_else(|| self.phone_cmd(c, a))
+                .or_else(|| self.pregen_cmd(c, a))
+                .or_else(|| self.test_cmd(c, a))
+                .or_else(|| self.offsite_cmd(c, a))
+                .or_else(|| self.friends_cmd(c, a))
+                .or_else(|| self.servers.conf_cmd(c, a))
+                .or_else(|| {
+                    let r = vault::command(self.vault.as_ref(), c, a);
+                    if r.is_some() && c != "secrets.has" {
+                        self.discord_sync();
+                    }
+                    r
+                })
                 .or_else(|| self.system_cmd(c, a))
                 .or_else(|| self.servers.handle(c, a.clone())),
         };
@@ -363,7 +456,7 @@ pub fn current_os() -> Os {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::http::testing::MockHttp;
     use serde_json::json;
@@ -438,5 +531,24 @@ mod tests {
         let (d, rt) = (tempfile::tempdir().unwrap(), tokio::runtime::Runtime::new().unwrap());
         let m = app(d.path(), &rt).handle("system.memory", Value::Null).unwrap();
         assert!(m["totalMb"].as_u64().unwrap() > 100);
+    }
+
+    /// Nach einem harten Ausschalten bleibt die Sperre liegen, und die Nummer gehört vielleicht längst einem anderen Programm.
+    #[test]
+    fn a_reused_process_number_does_not_lock_the_data() {
+        let d = tempfile::tempdir().unwrap();
+        let own = Os::current();
+        let host = sysinfo::System::host_name().unwrap_or_else(|| "pc".into());
+        let other = if cfg!(windows) { 4 } else { 1 };
+        std::mem::forget(DataLock::acquire(&d.path().join("trm-craft.lock"), own, &host, other, now_ms()).unwrap());
+        assert!(lock_data(d.path(), own).is_ok());
+
+        assert!(same_app(std::process::id()));
+        let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+        let mut c = c.arg("--list").stdout(std::process::Stdio::null()).spawn().unwrap();
+        // Beendet, aber noch nicht abgeholt.
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(!same_app(c.id()));
+        c.wait().unwrap();
     }
 }

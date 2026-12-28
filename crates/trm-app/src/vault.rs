@@ -166,7 +166,7 @@ impl Vault for MemVault {
 
 /// Namen, die die Oberfläche setzen darf. Gelesen werden können Geheimnisse von dort nie.
 fn known(name: &str) -> bool {
-    ["curseforge", "cloudflare", "anthropic"].contains(&name)
+    ["curseforge", "cloudflare", "anthropic", "discord-bot", "offsite-access"].contains(&name)
         || name.strip_prefix("discord:").is_some_and(|id| {
             (1..=40).contains(&id.len())
                 && !id.starts_with('-')

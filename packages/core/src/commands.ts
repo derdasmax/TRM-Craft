@@ -11,6 +11,7 @@ import type { SftpAccess, SftpAuditView, SftpChangeEvent, SftpGrantView, SftpSta
 import type { CloudflareStatus, DomainConfig, FirewallStatus, JoinInfo, NetInfo, ReachResult, TunnelState, UpnpStatus } from './net'
 import type { BackupInfo, FileContent, FileEntry, PlayerAction, PlayerEntry, PlayerProfile, ScheduleTask, StatsSample, WorldInfo } from './ops'
 import type { InstalledMod, ModInstallResult, ModpackInstallArgs, ModSearchArgs, ModSearchResult, ModSource, ModUpdate } from './mods'
+import type { ConfigChange, ConfigDoc, ConfigFile, ConfigHit, ConfigProblem, DiscordState, FriendsChange, FriendsState, OffsiteSnapshot, OffsiteState, PhoneEvent, PhoneState, PregenPlan, PregenStart, PregenState, Statistics, TestDiff } from './features'
 import type { ImportServerInput, SoftwareStatus, CreateServerInput, LogEvent, ProgressEvent, ServerRecord, ServerView, SystemMemory, SystemUsage, Loader, VersionInfo } from './servers'
 
 /**
@@ -194,13 +195,50 @@ export interface CommandMap extends SetupCommands {
   'remote.tunnel.remove': { args: void; result: void }
   'remote.uploads': { args: void; result: UploadRecord[] }
   'remote.undo': { args: string; result: void }
+  'discord.state': { args: void; result: DiscordState }
+  'discord.reconnect': { args: void; result: DiscordState }
+  'discord.test': { args: string; result: void }
+  'phone.state': { args: void; result: PhoneState }
+  'phone.newTopic': { args: void; result: PhoneState }
+  'phone.test': { args: PhoneEvent; result: void }
+  'statistics.get': { args: { serverId?: string; days: number }; result: Statistics }
+  'pregen.get': { args: string; result: PregenState }
+  'pregen.start': { args: PregenStart; result: PregenState }
+  'pregen.pause': { args: string; result: PregenState }
+  'pregen.resume': { args: string; result: PregenState }
+  'pregen.cancel': { args: string; result: PregenState }
+  'configs.list': { args: string; result: { more: boolean; folder: string | null; files: ConfigFile[] } }
+  'configs.read': { args: { id: string; path: string }; result: ConfigDoc }
+  'configs.check': { args: { id: string; path: string; text: string }; result: { ok: boolean; problem?: ConfigProblem; moved: string[] } }
+  'configs.save': { args: { id: string; path: string; hash?: string; text?: string; changes?: ConfigChange[] }; result: ConfigDoc }
+  'configs.undo': { args: { id: string; path: string; version?: string }; result: ConfigDoc }
+  'configs.search': { args: { id: string; query: string }; result: ConfigHit[] }
+  'test.create': { args: { id: string; token: string }; result: ServerRecord }
+  'test.changes': { args: string; result: TestDiff }
+  'test.apply': { args: { id: string; paths?: string[] }; result: { applied: number; backup: string; restarted: boolean } }
+  'test.delete': { args: string; result: void }
+  'offsite.state': { args: void; result: OffsiteState }
+  'offsite.connect': { args: { key?: string; fresh?: boolean }; result: Partial<OffsiteState> & { newKey?: string; needKey?: boolean } }
+  'offsite.key': { args: void; result: string | null }
+  'offsite.list': { args: void; result: OffsiteSnapshot[] }
+  'offsite.run': { args: { serverId?: string }; result: void }
+  'offsite.cancel': { args: void; result: void }
+  'offsite.check': { args: { full: boolean }; result: void }
+  'offsite.restore': { args: { snapshot: string; mode: 'new' | 'replace' }; result: void }
+  'offsite.delete': { args: { snapshot: string }; result: void }
+  'friends.get': { args: string; result: FriendsState }
+  'friends.build': { args: string; result: FriendsState }
+  'friends.share': { args: { id: string; on: boolean }; result: FriendsState }
+  'friends.newLink': { args: string; result: FriendsState }
+  'friends.choose': { args: { id: string; file: string; include: boolean }; result: FriendsState }
+  'friends.export': { args: { id: string; dest: string }; result: FriendsState }
   'secrets.set': { args: { name: SecretName; value: string }; result: void }
   'secrets.has': { args: SecretName; result: boolean }
   'secrets.delete': { args: SecretName; result: void }
 }
 
 /** Namen der Geheimnisse, die verschlüsselt im Windows-Credential-Schutz (DPAPI) liegen. */
-export type SecretName = 'curseforge' | 'cloudflare' | 'anthropic' | `discord:${string}`
+export type SecretName = 'curseforge' | 'cloudflare' | 'anthropic' | 'discord-bot' | 'offsite-access' | `discord:${string}`
 
 /** Das Geräte-Token der Webseite wird nie über die UI gesetzt oder gelesen. */
 export type InternalSecret = 'remote'
@@ -385,6 +423,43 @@ export const commandRoles: Record<CommandName, Role> = {
   'remote.tunnel.remove': 'owner',
   'remote.uploads': 'owner',
   'remote.undo': 'owner',
+  'discord.state': 'admin',
+  'discord.reconnect': 'admin',
+  'discord.test': 'admin',
+  'phone.state': 'admin',
+  'phone.newTopic': 'admin',
+  'phone.test': 'admin',
+  'statistics.get': 'viewer',
+  'pregen.get': 'viewer',
+  'pregen.start': 'admin',
+  'pregen.pause': 'admin',
+  'pregen.resume': 'admin',
+  'pregen.cancel': 'admin',
+  'configs.list': 'admin',
+  'configs.read': 'admin',
+  'configs.check': 'admin',
+  'configs.save': 'admin',
+  'configs.undo': 'admin',
+  'configs.search': 'admin',
+  'test.create': 'admin',
+  'test.changes': 'admin',
+  'test.apply': 'admin',
+  'test.delete': 'admin',
+  'offsite.state': 'admin',
+  'offsite.connect': 'owner',
+  'offsite.key': 'owner',
+  'offsite.list': 'admin',
+  'offsite.run': 'admin',
+  'offsite.cancel': 'admin',
+  'offsite.check': 'admin',
+  'offsite.restore': 'admin',
+  'offsite.delete': 'admin',
+  'friends.get': 'viewer',
+  'friends.build': 'admin',
+  'friends.share': 'admin',
+  'friends.newLink': 'admin',
+  'friends.choose': 'admin',
+  'friends.export': 'owner',
   'secrets.set': 'owner',
   'secrets.has': 'owner',
   'secrets.delete': 'owner',
@@ -400,7 +475,7 @@ export const IPC_CHANNEL = 'trm:invoke'
 export const IPC_EVENT_CHANNEL = 'trm:event'
 
 export interface AppEvents {
-  'app.navigate': { page: 'settings' | 'server' | 'dashboard' | 'network' | 'mods' | 'updates' | 'problems' | 'diagnose' | 'storage' | 'security'; id?: string }
+  'app.navigate': { page: 'settings' | 'server' | 'dashboard' | 'network' | 'mods' | 'updates' | 'problems' | 'diagnose' | 'storage' | 'security' | 'statistics'; id?: string }
   /** Ob gerade ein Fenster zu sehen ist. Versteckt fragt die Oberfläche nichts ab und bekommt keine Live-Werte. */
   'window.visible': boolean
   'popup.shown': { view: 'menu' | 'flyout' }
@@ -422,5 +497,10 @@ export interface AppEvents {
   'remote.status': RemoteStatus
   'remote.upload': UploadRecord
   'system.usage': SystemUsage
+  'discord.state': DiscordState
+  'servers.pregen': { id: string; plan: PregenPlan | null }
+  'servers.pack': { id: string; name: string; version: number; change: FriendsChange }
+  'offsite.state': OffsiteState
+  'offsite.done': { ok: boolean; result?: { serverId?: string; checked?: boolean; servers?: number }; error?: string }
 }
 export type EventName = keyof AppEvents

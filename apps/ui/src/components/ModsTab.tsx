@@ -9,6 +9,8 @@ import { invoke, pathForFile } from '../lib/bridge'
 import { useT } from '../lib/i18n'
 import { useLoad } from '../lib/load'
 import { useStore } from '../lib/store'
+import { FriendsPack } from './FriendsPack'
+import { TestServerCard } from './TestServer'
 import { LoadState } from './LoadState'
 import { ShieldBadge, VERDICT } from './ShieldBadge'
 
@@ -232,7 +234,9 @@ export function ModsTab({ server }: { server: ServerView }) {
             </>
           )}
         </section>
-        <aside className="col-span-12 grid min-w-0 gap-4 c-sm:grid-cols-2 c-md:col-span-4 c-md:grid-cols-1">
+        <aside className="col-span-12 grid min-w-0 content-start gap-4 c-sm:grid-cols-2 c-md:col-span-4 c-md:grid-cols-1">
+          <FriendsPack server={server} />
+          <TestServerCard server={server} />
           <div className="card px-5 py-4" data-mod-security>
             <h2 className="text-[14px] font-semibold">{t('nav.security')}</h2>
             <ul className="mt-2.5 space-y-2 text-[13px]">{(['green', 'yellow', 'red'] as const).map((k) => { const V = VERDICT[k]; return <li key={k} className="flex items-center gap-2.5"><V.icon size={16} strokeWidth={1.9} className={V.tone} /><span className="flex-1 text-dim">{t(`sec.${k}`)}</span><span className="font-semibold tabular-nums">{count(k)}</span></li> })}</ul>

@@ -66,6 +66,7 @@ New-Item -ItemType Directory -Force (Join-Path $data 'servers\altserver\world') 
 Set-Content (Join-Path $data 'servers\altserver\world\level.dat') 'meine welt'
 Set-Content (Join-Path $data 'servers.json') '{"servers":[{"id":"altserver","name":"Überlebt","loader":"paper","mcVersion":"1.21.4","port":25565,"ramMb":2048,"eulaAcceptedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","launch":{"type":"jar","jar":"server.jar"}}]}' -Encoding utf8NoBOM
 Set-Content (Join-Path $data 'settings.json') '{"updates":{"installMode":"idle"}}' -Encoding utf8NoBOM
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }  # fehlt auf frischen Testrechnern
 Set-ItemProperty $run 'TRM-Craft' "`"$exe`" --hidden"
 function Data-Ok { (Get-Content (Join-Path $data 'servers\altserver\world\level.dat')) -eq 'meine welt' -and (Get-Content (Join-Path $data 'servers.json') -Raw) -match 'Überlebt' }
 

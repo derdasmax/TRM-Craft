@@ -9,7 +9,9 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get install -y -qq --no-install-recommends "$TRM_ALT_DEB" nodejs xvfb xauth openbox xdotool x11-utils dbus-x11 procps desktop-file-utils libgtk-3-bin hicolor-icon-theme > $W/apt.log 2>&1; check 'veröffentlichte 2.1.0 (.deb) installiert' $? "$(tail -1 $W/apt.log)"
 id max >/dev/null 2>&1 || useradd -m max
 H=/home/max; X=$H/.local/opt/trm-craft/trm-craft; D=$H/.local/share/trm-craft
-as() { su max -c "cd; export DISPLAY=:77 $ENVS; $*"; }
+# Zertifikate und Proxys von root darf „max“ oft nicht lesen; hier geht alles an 127.0.0.1.
+unset SSL_CERT_FILE SSL_CERT_DIR
+as() { su max -c "cd; unset HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy; export DISPLAY=:77 $ENVS; $*"; }
 ENVS=''
 Xvfb :77 -screen 0 1400x900x24 > /dev/null 2>&1 & xv=$!; sleep 1
 as 'openbox >/dev/null 2>&1 &'; dbus=$(su max -c 'dbus-launch --sh-syntax' | sed -n "s/^DBUS_SESSION_BUS_ADDRESS='\(.*\)';/\1/p"); BASE="DBUS_SESSION_BUS_ADDRESS='$dbus' TRM_UPDATE_URL=http://127.0.0.1:8899/latest.json"; ENVS=$BASE
@@ -20,9 +22,11 @@ S
 watch() { : > $W/fenster; touch $W/an; chmod 666 $W/fenster; as "bash $W/fenster.sh" & }
 unwatch() { rm -f $W/an; sleep .5; sort $W/fenster | uniq -c; }
 # Fremd ist alles außer dem Fenster der App selbst (und dem unsichtbaren Rahmen von openbox).
-foreign() { grep -v '"TRM-Craft"' $W/fenster | grep -viE '^( \| ?|.*openbox.*| not found\..*)$' | sort -u; }
+foreign() { grep -v '"TRM-Craft"' $W/fenster | grep -viE '^((WM_CLASS)? \| ?|.*openbox.*| not found\..*)$' | sort -u; }
 pids() { pgrep -u max -f "^$1( |$)" ; }
-running() { pgrep -u max -x "trm-craft" | while read -r p; do readlink "/proc/$p/exe"; done | sort -u; }
+# Als „max“ gefragt, weil root in Docker fremde Prozesse nicht lesen darf. Beendete Prozesse, die niemand abholt, haben kein Programm mehr.
+running() { as 'for p in $(pgrep -u max -x trm-craft); do readlink /proc/$p/exe; done' 2>/dev/null | sort -u; }
+gone() { [ -z "$(as "readlink /proc/$1/exe" 2>/dev/null)" ]; }
 says() { as "$1 --selbsttest" 2>/dev/null; }
 wait_for() { for _ in $(seq $((10 * $1))); do eval "$2" && return 0; sleep .1; done; return 1; }
 stop() { pkill -u max -x trm-craft; pkill -u max -f trm-craft.alt; pkill -u max -f 'TRM.AppImage'; sleep 2; }
@@ -57,8 +61,8 @@ stop
 # 3. A findet B, lädt es und setzt es von selbst ein.
 node "$here/update-server.mjs" 8899 "$VB" "$B" > $W/server.log 2>&1 & srv=$!; sleep 1
 echo '{"updates":{"installMode":"idle"}}' > $D/settings.json; chown max $D/settings.json
-watch; as "$X > /tmp/upd/app.log 2>&1 &"; wait_for 20 '[ -n "$(window)" ]'; old=$(pgrep -u max -x trm-craft | head -1)
-wait_for 100 "! kill -0 $old 2>/dev/null"; t0=$(date +%s%N); check "$VA beendet sich für das Update" $?
+watch; as "$X > /tmp/upd/app.log 2>&1 &"; wait_for 20 '[ -n "$(window)" ]'; old=$(as "xdotool getwindowpid $(window)")
+[ -n "$old" ] && wait_for 100 "gone $old"; t0=$(date +%s%N); check "$VA beendet sich für das Update" $?
 wait_for 30 '[ -n "$(window)" ]'; r=$?; t1=$(date +%s%N); check 'neue Version zeigt ihr Fenster' $r "$(( (t1 - t0) / 1000000 )) ms nach dem Schließen"
 sleep 5; [ "$(says $X)" = "$VB" ] && [ "$(running)" = "$X" ]; check "läuft jetzt als $VB" $? "$(says $X)"
 unwatch; f=$(foreign); [ -z "$f" ]; check 'kein fremdes Fenster während des Updates' $? "$f"

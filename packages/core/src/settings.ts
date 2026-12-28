@@ -75,6 +75,56 @@ export const SettingsSchema = z.object({
       desktop: z.boolean().default(true),
     })
     .default({}),
+  /** Discord-Bot. Das Token liegt im Schlüsselbund, hier stehen nur Kennungen. */
+  discord: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** Discord-Server, auf dem der Bot antwortet. Leer: auf dem ersten, in dem er ist. */
+      guild: z.string().regex(/^\d{0,20}$/).default(''),
+      /** Rollen, die `/status`, `/spieler` und `/adresse` nutzen dürfen. Leer: alle. */
+      viewRoles: z.array(z.string().regex(/^\d{1,20}$/)).max(25).default([]),
+      /** Rollen, die Server starten und stoppen dürfen. Leer: nur wer den Discord-Server verwaltet. */
+      controlRoles: z.array(z.string().regex(/^\d{1,20}$/)).max(25).default([]),
+      /** Kanal der Live-Status-Nachricht. Leer: keine. */
+      statusChannel: z.string().regex(/^\d{0,20}$/).default(''),
+      /** Chat-Brücke: Server → Kanal. */
+      bridges: z.record(z.string().max(40), z.string().regex(/^\d{1,20}$/)).default({}),
+    })
+    .default({}),
+  /** Benachrichtigungen aufs Handy. Das ntfy-Thema liegt im Schlüsselbund: Wer es kennt, liest mit. */
+  phone: z
+    .object({
+      ntfy: z.boolean().default(false),
+      server: z.string().max(200).regex(/^https?:\/\/[^\s/]+$/).default('https://ntfy.sh'),
+      /** Als Direktnachricht vom Discord-Bot an diesen Nutzer. */
+      discord: z.boolean().default(false),
+      discordUser: z.string().regex(/^\d{0,20}$/).default(''),
+      events: z.object({ crash: z.boolean().default(true), join: z.boolean().default(true), problem: z.boolean().default(true), update: z.boolean().default(true), backup: z.boolean().default(true) }).default({}),
+      /** Ruhige Zeiten: Dann kommen nur Abstürze an. */
+      quiet: z.object({ enabled: z.boolean().default(true), from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default('22:00'), to: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default('08:00') }).default({}),
+    })
+    .default({}),
+  /** Verschlüsselte Backups auf ein zweites Ziel. Passwort und Zugang liegen im Schlüsselbund. */
+  offsite: z
+    .object({
+      kind: z.enum(['none', 'folder', 'webdav', 's3']).default('none'),
+      /** Ordner auf USB-Stick, externer Festplatte oder im Netzwerk. */
+      path: z.string().max(500).default(''),
+      /** Adresse bei WebDAV und S3. */
+      url: z.string().max(500).default(''),
+      user: z.string().max(200).default(''),
+      bucket: z.string().max(100).default(''),
+      region: z.string().max(60).default('us-east-1'),
+      schedule: z.enum(['manual', 'daily', 'weekly']).default('daily'),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default('03:30'),
+      /** So viele Stände je Server bleiben erhalten. */
+      keep: z.number().int().min(1).max(200).default(14),
+      /** Server, die nicht mitgesichert werden. */
+      skip: z.array(z.string().max(40)).max(200).default([]),
+    })
+    .default({}),
+  /** Modpack für Freunde: kleiner Download-Dienst auf diesem PC. */
+  share: z.object({ enabled: z.boolean().default(false), port: z.number().int().min(1024).max(65535).default(47823) }).default({}),
   remote: z
     .object({
       enabled: z.boolean().default(false),
@@ -131,6 +181,10 @@ export function mergeSettings(current: Settings, patch: DeepPartial<Settings>): 
     ui: { ...current.ui, ...(patch.ui ?? {}) },
     tray: { ...current.tray, ...(patch.tray ?? {}) },
     playit: { ...current.playit, ...(patch.playit ?? {}) },
+    discord: { ...current.discord, ...(patch.discord ?? {}) },
+    phone: { ...current.phone, ...(patch.phone ?? {}), events: { ...current.phone?.events, ...(patch.phone?.events ?? {}) }, quiet: { ...current.phone?.quiet, ...(patch.phone?.quiet ?? {}) } },
+    offsite: { ...current.offsite, ...(patch.offsite ?? {}) },
+    share: { ...current.share, ...(patch.share ?? {}) },
   }
   return parseSettings(merged)
 }

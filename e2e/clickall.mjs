@@ -82,7 +82,7 @@ export async function clickAll(t, server) {
     t.check(`Klicks: ${label}`, bad.length === 0, bad.length ? bad.slice(0, 4).join(" | ") : `${r.clicked}`)
     if (process.env.CLICK_DEBUG) console.log("     ", r.names?.join(" · "))
   }
-  for (const id of ['dashboard', 'problems', 'network', 'updates', 'mods']) await sweep(`Seite ${id}`, () => nav(id))
+  for (const id of ['dashboard', 'problems', 'network', 'updates', 'mods', 'statistics']) await sweep(`Seite ${id}`, () => nav(id))
   // Diese Seiten haben keinen eigenen Eintrag in der Seitenleiste. Die Schnellsuche kennt sie.
   for (const [id, find] of [['security', 'Sicherheit|Security'], ['diagnose', 'Diagnose|Diagnostics'], ['storage', 'Speicher|Storage']]) {
     await sweep(`Seite ${id}`, async () => {

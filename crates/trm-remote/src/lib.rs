@@ -6,4 +6,5 @@ pub mod devices;
 pub mod guard;
 pub mod protocol;
 pub mod server;
+pub mod share;
 pub mod uploads;

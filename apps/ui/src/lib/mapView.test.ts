@@ -17,4 +17,12 @@ describe('Ausschnitt der Live-Karte', () => {
   it('ändert den Ausschnitt nicht bei jedem Schritt', () => {
     expect(mapView([p('a', 60, 0)]).extent).toBe(mapView([p('a', 64, 3)]).extent)
   })
+  it('zeigt ohne Spieler das Gebiet, das gerade entsteht', () => {
+    const v = mapView([], { x: 1000, z: 0, radius: 2000 })
+    expect(v.extent).toBe(2600)
+    expect(v.area).toMatchObject({ x: 0, y: 0 })
+    expect(v.area!.r).toBeLessThan(1)
+    expect(v.origin!.x).toBeLessThan(0)
+    expect(mapView([{ name: 'a', x: 10, y: 0, z: 10, dim: 'overworld' }], { x: 0, z: 0, radius: 96 })).toMatchObject({ extent: 48, area: { x: 0, y: 0, r: 2 } })
+  })
 })

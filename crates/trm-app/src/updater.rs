@@ -444,7 +444,14 @@ impl App {
 
     /// Die Oberfläche steht und die App lief eine Weile (oder wurde normal beendet).
     pub fn mark_healthy(&self) {
+        let old = self.guard.load();
+        let updated =
+            old.last_good_version.is_some_and(|g| g != self.version) && !old.bad_versions.iter().any(|v| v.starts_with(&self.version));
         self.guard.healthy();
+        if updated {
+            let text = format!("Version {} ist installiert und läuft.", label(&self.version));
+            self.phone(crate::phone::Kind::Update, "TRM-Craft aktualisiert", &text);
+        }
     }
 
     fn players_online(&self) -> usize {

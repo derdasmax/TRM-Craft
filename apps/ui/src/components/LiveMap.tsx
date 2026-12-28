@@ -1,7 +1,8 @@
 import clsx from 'clsx'
-import { memo, useMemo, useState } from 'react'
-import type { ServerView } from '@trm/core'
-import { invoke } from '../lib/bridge'
+import { memo, useEffect, useMemo, useState } from 'react'
+import type { PregenPlan, ServerView } from '@trm/core'
+import { invoke, onEvent } from '../lib/bridge'
+import { num } from '../lib/format'
 import { useT, type Key } from '../lib/i18n'
 import { mapView, type Pos } from '../lib/mapView'
 import { usePoll } from '../lib/poll'
@@ -37,17 +38,30 @@ export function LiveMap({ server, fill = false }: { server: ServerView; fill?: b
   const live = server.status === 'running' && server.edition === 'java'
   usePoll(async () => setPos(await invoke('players.positions', server.id)), 3000, live, server.id)
   const here = useMemo(() => (live ? pos : []).filter((p) => (DIMS.includes(p.dim as Dim) ? p.dim : 'overworld') === dim), [pos, dim, live])
-  const view = useMemo(() => mapView(here), [here])
+  const [plan, setPlan] = useState<PregenPlan | null>(null)
+  useEffect(() => {
+    if (server.edition !== 'java') return
+    let alive = true
+    invoke('pregen.get', server.id).then((s) => { if (alive) setPlan(s.plan) }).catch(() => {})
+    const off = onEvent('servers.pregen', (p) => { if (p.id === server.id) setPlan(p.plan) })
+    return () => { alive = false; off() }
+  }, [server.id, server.edition])
+  // Das Gebiet erscheint nur in der Welt, in der es entsteht, und nur, solange etwas zu tun ist.
+  const job = plan && plan.state !== 'done' && plan.dimension === ({ overworld: 'overworld', the_nether: 'nether', the_end: 'end' } as const)[dim] ? plan : null
+  const [ax, az] = job?.center ?? [0, 0], radius = job?.radius ?? 0
+  const view = useMemo(() => mapView(here, radius ? { x: ax, z: az, radius } : null), [here, ax, az, radius])
   const count = (d: Dim) => (live ? pos.filter((p) => p.dim === d).length : 0)
   const note = server.edition !== 'java' ? t('map.bedrock') : !live ? t('map.offline') : here.length === 0 ? t('map.empty') : null
   return (
     <section className={clsx('relative overflow-hidden rounded-card border border-[var(--edge)] text-fg', fill ? 'h-full min-h-[300px]' : 'h-[340px]')} style={{ background: GROUND[dim] }} data-theme="dark" data-livemap={here.length}>
       <div aria-hidden className="absolute inset-0 opacity-70 [background-image:linear-gradient(rgb(255_255_255/0.05)_1px,transparent_1px),linear-gradient(90deg,rgb(255_255_255/0.05)_1px,transparent_1px)] [background-position:center] [background-size:44px_44px]" />
       <div className="absolute inset-0" style={{ containerType: 'size' }} role="img" aria-label={`${t('map.title')}: ${here.map((p) => p.name).join(', ') || t('map.empty')}`}>
+        {job && view.area && view.area.r <= 1 && <div aria-hidden data-pregen-area className="absolute left-1/2 top-1/2 border border-white/45" style={{ width: `${view.area.r * 100}cqmin`, height: `${view.area.r * 100}cqmin`, transform: `translate(-50%, -50%) translate(${view.area.x * 50}cqmin, ${view.area.y * 50}cqmin)` }}><div className="absolute left-1/2 top-1/2 h-full w-full bg-white/[0.13]" style={{ transform: `translate(-50%, -50%) scale(${Math.sqrt(job.percent / 100).toFixed(3)})` }} /></div>}
         {live && view.origin && <div aria-hidden className="absolute left-1/2 top-1/2" style={{ transform: `translate(${view.origin.x * 50}cqmin, ${view.origin.y * 50}cqmin)` }}><span className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/40" /></div>}
         {view.players.map((p) => <Marker key={p.name} name={p.name} x={p.sx} y={p.sy} title={`${p.name}: ${Math.round(p.x)} / ${Math.round(p.y)} / ${Math.round(p.z)}`} />)}
       </div>
-      {note && <div className="absolute inset-0 grid place-items-center px-10 text-center text-[13px] text-white/75"><p className="max-w-xs text-balance">{note}</p></div>}
+      {job && <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-3 py-1 text-[11.5px] font-medium text-white" data-pregen-map>{t('map.pregen', { p: num(job.percent, job.percent < 10 ? 1 : 0) })}</span>}
+      {note && !(job && !here.length) && <div className="absolute inset-0 grid place-items-center px-10 text-center text-[13px] text-white/75"><p className="max-w-xs text-balance">{note}</p></div>}
       <div className="absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2" data-theme="dark">
         <span className="flex h-9 min-w-0 items-center gap-2 rounded-full bg-black/45 px-3.5 text-[12.5px] font-semibold text-white"><span className={clsx('h-2 w-2 shrink-0 rounded-full', live ? 'live-dot bg-[#3DDC84]' : 'bg-white/40')} aria-hidden /><span className="truncate">{t('map.title')} · {server.name}</span></span>
         <Segmented id={`dim-${server.id}`} label={t('map.dim')} value={dim} onChange={setDim} className="!bg-black/45" options={DIMS.map((d) => ({ value: d, label: t(`map.${d}` as Key), count: count(d) }))} />

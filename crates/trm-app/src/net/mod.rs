@@ -237,7 +237,7 @@ impl App {
         }
     }
 
-    fn join_info(&self, r: &ServerRecord) -> Value {
+    pub(crate) fn join_info(&self, r: &ServerRecord) -> Value {
         let dom = lock(&self.net.domains).get(&r.id);
         let tunnels = self.net.playit.state().tunnels.unwrap_or_default();
         let via = |kind: &str| {

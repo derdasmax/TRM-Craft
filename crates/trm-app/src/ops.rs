@@ -49,7 +49,7 @@ fn bad_op(e: impl std::fmt::Display) -> ApiError {
     bad(e.to_string())
 }
 
-fn copy_tree(src: &Path, dest: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
+pub(crate) fn copy_tree(src: &Path, dest: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
     fs::create_dir_all(dest)?;
     for e in fs::read_dir(src)? {
         let e = e?;
@@ -141,7 +141,7 @@ impl Servers {
         Reserved(self, id.to_string())
     }
 
-    fn is_bedrock(r: &ServerRecord) -> bool {
+    pub(crate) fn is_bedrock(r: &ServerRecord) -> bool {
         r.edition == "bedrock"
     }
 
@@ -307,7 +307,7 @@ impl Servers {
         self.finish_new(&nid, &dest, made)
     }
 
-    fn finish_new(self: &Arc<Self>, id: &str, dir: &Path, made: Result<ServerRecord, ApiError>) -> Res {
+    pub(crate) fn finish_new(self: &Arc<Self>, id: &str, dir: &Path, made: Result<ServerRecord, ApiError>) -> Res {
         match made {
             Ok(r) => {
                 self.push_status(id);
@@ -698,6 +698,9 @@ impl Servers {
                         let rt = me.runtime(&t.server_id);
                         let line = format!("[TRM-Craft] Geplante Aufgabe „{}“ fehlgeschlagen: {}", t.name, e.error);
                         me.log(&t.server_id, &rt, &line);
+                        if matches!(t.action, schedule::Action::Backup) {
+                            me.emit("servers.backupFailed", json!({ "id": t.server_id, "error": e.error }));
+                        }
                     }
                 }
             });

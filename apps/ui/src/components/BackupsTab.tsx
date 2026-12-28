@@ -5,6 +5,7 @@ import { Button, NumberField } from './ui'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
 import { useT } from '../lib/i18n'
+import { OffsiteCard } from './OffsiteSection'
 import { TimeMachine } from './TimeMachine'
 import { LoadState } from './LoadState'
 import { useLoad } from '../lib/load'
@@ -40,6 +41,7 @@ export function BackupsTab({ server }: { server: ServerView }) {
           <TimeMachine server={server} list={list} onChanged={() => void load()} />
         )}
       </section>
+      <OffsiteCard serverId={server.id} />
     </div>
   )
 }

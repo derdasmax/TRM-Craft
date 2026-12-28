@@ -111,6 +111,80 @@
       "auto"
     ]
   },
+  "discord.guild": {
+    "pattern": "^\\d{0,20}$"
+  },
+  "discord.viewRoles": {
+    "maxItems": 25,
+    "pattern": "^\\d{1,20}$"
+  },
+  "discord.controlRoles": {
+    "maxItems": 25,
+    "pattern": "^\\d{1,20}$"
+  },
+  "discord.statusChannel": {
+    "pattern": "^\\d{0,20}$"
+  },
+  "phone.server": {
+    "maxLen": 200,
+    "pattern": "^https?:\\/\\/[^\\s/]+$"
+  },
+  "phone.discordUser": {
+    "pattern": "^\\d{0,20}$"
+  },
+  "phone.quiet.from": {
+    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+  },
+  "phone.quiet.to": {
+    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+  },
+  "offsite.kind": {
+    "enum": [
+      "none",
+      "folder",
+      "webdav",
+      "s3"
+    ]
+  },
+  "offsite.path": {
+    "maxLen": 500
+  },
+  "offsite.url": {
+    "maxLen": 500
+  },
+  "offsite.user": {
+    "maxLen": 200
+  },
+  "offsite.bucket": {
+    "maxLen": 100
+  },
+  "offsite.region": {
+    "maxLen": 60
+  },
+  "offsite.schedule": {
+    "enum": [
+      "manual",
+      "daily",
+      "weekly"
+    ]
+  },
+  "offsite.time": {
+    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+  },
+  "offsite.keep": {
+    "min": 1,
+    "max": 200,
+    "int": true
+  },
+  "offsite.skip": {
+    "maxItems": 200,
+    "maxLen": 40
+  },
+  "share.port": {
+    "min": 1024,
+    "max": 65535,
+    "int": true
+  },
   "remote.mode": {
     "enum": [
       "tunnel",

@@ -29,7 +29,7 @@ pub fn command_count() -> usize {
 /// Befehle, die NIE aus der Ferne laufen dürfen: Sie betreffen den lokalen PC (Fenster, Dialoge, Geheimnisse, Updates, Kopplung)
 /// oder nehmen lokale Dateipfade entgegen, die ein Angreifer sonst frei wählen könnte.
 const LOCAL_ONLY_PREFIX: [&str; 6] = ["window.", "shell.", "dialog.", "secrets.", "remote.", "setup."];
-const LOCAL_ONLY: [&str; 9] = [
+const LOCAL_ONLY: [&str; 12] = [
     "updater.installNow",
     "updater.skipCountdown",
     "mods.addFiles",
@@ -39,6 +39,9 @@ const LOCAL_ONLY: [&str; 9] = [
     "net.firewall.add",
     "net.firewall.remove",
     "servers.import",
+    "offsite.key",
+    "offsite.connect",
+    "friends.export",
 ];
 
 pub fn is_remote_allowed(command: &str) -> bool {
@@ -95,6 +98,17 @@ pub fn authorize_remote(command: &str, args: &Value, role: Role, cfg: GuardConfi
     if command == "servers.update" && get(&["patch", "backup", "dir"]).is_some() {
         return Err(err(ErrorCode::InvalidArgs, "Der Backup-Ordner kann nur lokal geändert werden."));
     }
+    // Wer das Ziel umstellt, bekäme den Zugang dazu geschickt.
+    if command == "settings.update"
+        && get(&["offsite"])
+            .and_then(Value::as_object)
+            .is_some_and(|o| o.keys().any(|k| !["schedule", "time", "keep", "skip"].contains(&k.as_str())))
+    {
+        return Err(err(
+            ErrorCode::InvalidArgs,
+            "Das zweite Backup-Ziel kann nur am PC geändert werden.",
+        ));
+    }
     Ok(())
 }
 
@@ -143,6 +157,9 @@ mod tests {
             "worlds.export",
             "net.firewall.add",
             "servers.import",
+            "offsite.key",
+            "offsite.connect",
+            "friends.export",
         ] {
             assert!(!is_remote_allowed(c), "{c}");
             if known_command(c) {
@@ -153,6 +170,16 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_backup_target_stays_local() {
+        let a = |v: Value| code(authorize_remote("settings.update", &v, Role::Admin, ON));
+        assert_eq!(
+            a(json!({ "offsite": { "url": "https://x.example" } })),
+            Some(ErrorCode::InvalidArgs)
+        );
+        assert_eq!(a(json!({ "offsite": { "keep": 5, "schedule": "weekly" } })), None);
     }
 
     #[test]

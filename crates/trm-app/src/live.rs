@@ -105,7 +105,12 @@ impl Servers {
         self.o.rt.spawn(async move {
             while me.pause(20).await {
                 let me = me.clone();
-                let _ = tokio::task::spawn_blocking(move || me.run_schedules(chrono::Local::now())).await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    me.statistics_tick(now_ms());
+                    me.pregen_tick(now_ms());
+                    me.run_schedules(chrono::Local::now())
+                })
+                .await;
             }
         });
     }
@@ -195,9 +200,10 @@ impl Servers {
                 .o
                 .idle_override
                 .unwrap_or_else(|| Duration::from_secs(u64::from(r.smart_start.idle_minutes) * 60));
+            let busy = self.pregen_active(&id);
             let sleep = {
                 let mut l = lock(&rt.live);
-                if !rt.proc.players().is_empty() || l.online > 0 {
+                if !rt.proc.players().is_empty() || l.online > 0 || busy {
                     l.empty_since = None;
                     false
                 } else {

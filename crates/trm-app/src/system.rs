@@ -67,6 +67,8 @@ impl App {
         self.sync_playit();
         self.remote_sync();
         self.sftp_sync();
+        self.discord_sync();
+        self.share_sync();
         new
     }
 
