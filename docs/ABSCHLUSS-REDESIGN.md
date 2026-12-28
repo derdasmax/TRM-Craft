@@ -23,12 +23,15 @@ Einzelheiten und Messweg: [PERFORMANCE.md](PERFORMANCE.md).
 
 Bilder: [vorher](screenshots/vorher), [nachher](screenshots/nachher). Videos: [voll](screenshots/startanimation-voll.mp4), [kurz](screenshots/startanimation-kurz.mp4).
 
+**Benutzte Skills:** apple-design, frontend-design, emil-design-eng, animate, review-animations.
+
 ## Geprüft
 
 - 337 Rust-Tests, 69 Tests der Oberfläche und Skripte, `clippy` und ESLint ohne Warnung, Lizenzen und bekannte Lücken mit `cargo deny`.
 - 794 Layout-Prüfungen: jede Seite in 23 Größen, Farben und Skalierungen.
-- 103 Abläufe und ein Klick auf jeden Knopf, groß und kompakt.
+- 107 Abläufe und ein Klick auf jeden Knopf, groß und kompakt.
 - Das echte Programm mit echtem Minecraft-Server auf Windows und Linux (GitHub-Rechner).
+- Vergleich mit 2.0.0 auf demselben Windows-Rechner bei jedem Bau. Ist die neue Version langsamer oder hungriger, wird nichts veröffentlicht.
 - Update von 1.1.0 und von 2.0.0 unter Windows, Installation in einem frischen Debian 13.
 
 ## Behobene Fehler

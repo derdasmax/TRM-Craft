@@ -104,7 +104,8 @@ Auftrag vom 28.12.2026: Fehler beheben, Redesign, neues Logo, Startanimation, Le
 - **Sicherheit, Diagnose und Speicher** stehen nicht in der Seitenleiste. Man erreicht sie über Mods, die Leistungsanzeige, die Einstellungen und die Suche.
 - **Serverseite:** sieben Reiter, der Rest unter „Mehr“.
 - **Dashboard-Kacheln** lassen sich mit der Maus ziehen oder mit den Pfeiltasten verschieben. Die Reihenfolge wird gespeichert.
-- **Startbild:** voll beim ersten Start und nach einem Update, sonst kurz. Keins bei Autostart in den Tray und bei der Schnellansicht. Beim kurzen Start baut sich zuerst die Oberfläche auf, so kostet das Logo keine Zeit.
+- **Startbild:** voll beim ersten Start und nach einem Update, sonst kurz. Keins bei Autostart in den Tray und bei der Schnellansicht. Beim kurzen Start öffnet sich das Fenster unter Windows sofort mit dem Logo, unter Linux erst mit fertiger Oberfläche. Beides ist dort jeweils schneller.
+- **Dialoge und grüner Punkt:** Dialoge haben eine deckende Fläche statt Unschärfe, der Punkt für laufende Server leuchtet ruhig statt zu pulsieren. Beides senkt die Last im Leerlauf.
 - **Tray:** ein Symbolsatz für helle und dunkle Taskleiste.
 - **„Alles aktualisieren“** lässt die Server-Software laufender Server in Ruhe.
 - **Remote-API:** Nachrichten und Befehle sind unverändert. Neu sind nur zusätzliche Felder (`maxPlayers`, Akku, Temperatur, Upload), alte Clients stört das nicht. Die API hat keine HTML-Seiten, deshalb gibt es dort kein Favicon.
