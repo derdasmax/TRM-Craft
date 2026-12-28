@@ -1,4 +1,4 @@
-# Vergleicht die CPU-Last im Leerlauf zweier installierter Versionen, aufgeteilt nach Prozessart.
+# Vergleicht die CPU-Last im Leerlauf zweier installierter Versionen, aufgeteilt nach Prozessart. Läuft in „Leerlauf unter Windows“ (leerlauf.yml).
 # Aufruf: leerlauf-windows.ps1 -Alt <Ordner> -Neu <Ordner> [-Runden 3]
 param([Parameter(Mandatory)][string]$Alt, [Parameter(Mandatory)][string]$Neu, [int]$Runden = 3)
 $ErrorActionPreference = 'Stop'

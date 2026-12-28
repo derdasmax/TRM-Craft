@@ -20,7 +20,7 @@ jobs:
           gh run download ${{ inputs.lauf || '52347781998' }} -R ${{ github.repository }} -n paket-windows -D neu
           gh release download -R ${{ github.repository }} -p 'TRM-Craft-Setup-*.exe' -D alt
           foreach ($v in 'alt', 'neu') {
-            $s = (Get-ChildItem $v -Recurse -Filter 'TRM-Craft-Setup-*.exe' | Select-Object -First 1).FullName
+            $s = (Get-ChildItem $v -Recurse -Include '*setup*.exe' | Select-Object -First 1).FullName
             $p = Start-Process $s '/S' -PassThru; [void]$p.WaitForExit(120000)
             Get-Process trm-craft -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
             Copy-Item (Join-Path $env:LOCALAPPDATA 'TRM-Craft') "$env:RUNNER_TEMP\$v" -Recurse

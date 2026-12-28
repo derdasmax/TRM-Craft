@@ -144,10 +144,8 @@ button, [role='button'], a { transition: color 140ms ease, background-color 140m
 .press:active:not(:disabled) { transform: scale(0.97); transition-duration: 80ms; }
 .pill { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
 
-/* Der Live-Punkt darf atmen: wenige Stufen je Sekunde statt 60 Bilder, das kostet fast nichts. */
-@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-.live-dot { animation: breathe 2.4s steps(6, jump-none) infinite; }
-html[data-idle='1'] .live-dot { animation-play-state: paused; }
+/* Der Live-Punkt leuchtet ruhig. Eine Daueranimation machte fast die ganze Last im Leerlauf aus. */
+.live-dot { box-shadow: 0 0 0 3px rgb(61 220 132 / 0.2); }
 
 /* Seitenübergang rein per CSS: Läuft die Animation nicht (reduzierte Bewegung, ruhige Darstellung, hängende Animation), ist der Inhalt trotzdem da. */
 @keyframes page-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
@@ -179,14 +177,14 @@ html[data-idle='1'] .live-dot { animation-play-state: paused; }
 /* Weniger Bewegung: überblenden statt bewegen. */
 @media (prefers-reduced-motion: reduce) {
   .page-in, .sheet-in, .pop-in, .toast { animation-name: fade-in; animation-duration: 160ms; }
-  .pop-out, .toast-out, .skeleton, .indeterminate, .live-dot, .animate-spin { animation: none; }
+  .pop-out, .toast-out, .skeleton, .indeterminate, .animate-spin { animation: none; }
   .pop-out, .toast-out { opacity: 0; }
   .indeterminate { transform: none; }
   .press:active:not(:disabled), .card-hit:active { transform: none; opacity: 0.85; }
 }
 html[data-motion='reduced'] :is(.page-in, .sheet-in, .pop-in, .toast) { animation-name: fade-in; animation-duration: 160ms; }
 html[data-motion='reduced'] :is(.press:active, .card-hit:active) { transform: none; opacity: 0.85; }
-html[data-motion='reduced'] :is(.live-dot, .skeleton) { animation: none; }
+html[data-motion='reduced'] .skeleton { animation: none; }
 /* Ruhige Darstellung oder Bewegung aus: keine Animationen und keine Übergänge. */
 html:is([data-calm='1'], [data-motion='off']) *,
 html:is([data-calm='1'], [data-motion='off']) *::before,

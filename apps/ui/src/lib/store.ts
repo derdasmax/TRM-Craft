@@ -287,7 +287,6 @@ export const useStore = create<State>((set, get) => ({
     const seen = (visible: boolean) => {
       if (get().visible === visible) return
       set({ visible })
-      document.documentElement.dataset.idle = visible ? '0' : '1'
       if (visible) void catchUp()
     }
     onEvent('window.visible', seen)
