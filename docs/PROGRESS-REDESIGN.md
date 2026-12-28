@@ -89,7 +89,7 @@ Auftrag vom 28.12.2026: Fehler beheben, Redesign, neues Logo, Startanimation, Le
 
 ## 5. Abschluss
 - [x] Alle Tests grün, Screenshots, Videos
-- [ ] Neue Version veröffentlicht
+- [x] Neue Version veröffentlicht: 2.1.0 am 28.12.2026
 - [x] ABSCHLUSS-REDESIGN.md
 
 ## Entscheidungen
