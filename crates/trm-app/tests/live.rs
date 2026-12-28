@@ -223,3 +223,119 @@ fn every_loader_with_real_downloads() {
     l.app.shutdown(false);
     assert!(bad.is_empty(), "nicht gelaufen: {}", bad.join(", "));
 }
+
+/// Wartet, bis `ok` etwas liefert.
+fn until<T>(what: &str, secs: u64, mut ok: impl FnMut() -> Option<T>) -> T {
+    let end = Instant::now() + Duration::from_secs(secs);
+    loop {
+        if let Some(v) = ok() {
+            return v;
+        }
+        assert!(Instant::now() < end, "dauert zu lange: {what}");
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+/// Vorgenerieren mit dem echten Chunky: erst sofort, dann mit Anhalten und Weitermachen. Dazu ein Test-Server und das Modpack.
+fn new_features(loader: &str) {
+    let l = app();
+    let call = |c: &str, a: Value| l.app.handle(c, a).map_err(|e| format!("{c}: {}", e.error)).unwrap();
+    let input = json!({"name": "Neu", "loader": loader, "mcVersion": "1.21.4", "ramMb": 2048, "port": free_port(), "acceptEula": true});
+    let id = call("servers.create", json!({"token": "live", "input": input}))["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    call("servers.start", json!(id));
+    let status = |id: &str| {
+        let list = call("servers.list", Value::Null);
+        let s = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == json!(id))
+            .map(|s| s["status"].clone());
+        s.and_then(|s| s.as_str().map(str::to_string)).unwrap_or_default()
+    };
+    until("Start", 240, || (status(&id) == "running").then_some(()));
+
+    // Der Server läuft, Chunky fehlt noch: Ein Klick muss trotzdem reichen.
+    let p = call(
+        "pregen.start",
+        json!({"id": id, "dimension": "overworld", "radius": 320, "mode": "now", "wake": true}),
+    );
+    println!("  geplant: {}", p["plan"]);
+    let get = || call("pregen.get", json!(id));
+    until("Chunky meldet Fortschritt", 240, || {
+        let p = get();
+        println!("  {} {}% {}", p["plan"]["state"], p["plan"]["percent"], p["plan"]["note"]);
+        std::thread::sleep(Duration::from_secs(2));
+        (p["plan"]["state"] == "running" && p["plan"]["percent"].as_f64()? > 2.0).then_some(())
+    });
+    call("pregen.pause", json!(id));
+    std::thread::sleep(Duration::from_secs(3));
+    let at = get()["plan"]["percent"].as_f64().unwrap();
+    std::thread::sleep(Duration::from_secs(4));
+    let p = get();
+    assert_eq!(p["plan"]["state"], "paused");
+    assert!(
+        (p["plan"]["percent"].as_f64().unwrap() - at).abs() < 0.01,
+        "angehalten heißt angehalten"
+    );
+    call("pregen.resume", json!(id));
+    let p = until("fertig", 300, || Some(get()).filter(|p| p["plan"]["state"] == "done"));
+    println!("  fertig: {}", p["plan"]);
+    assert_eq!(p["plan"]["percent"], 100.0);
+
+    // Test-Server aus dem laufenden Server.
+    let t = call("test.create", json!({"id": id}));
+    let test = t["id"].as_str().unwrap().to_string();
+    assert_ne!(t["port"], json!(27100));
+    call("servers.start", json!(test));
+    until("Test-Server startet", 240, || (status(&test) == "running").then_some(()));
+    assert_eq!(status(&id), "running", "beide laufen nebeneinander");
+    let c = call("test.changes", json!(test));
+    println!("  Unterschiede nach dem Start: {}", c["changes"]);
+    assert!(
+        c["changes"].as_array().unwrap().iter().all(|c| c["chosen"] != true),
+        "ohne Änderung ist nichts vorgeschlagen"
+    );
+    call("servers.stop", json!(test));
+    call("test.delete", json!(test));
+
+    // Einstellungen als Formular an echten Dateien.
+    let files = call("configs.list", json!(id));
+    let files = files["files"].as_array().unwrap();
+    println!("  {} Einstellungsdateien", files.len());
+    for f in files {
+        let c = call("configs.read", json!({"id": id, "path": f["path"]}));
+        println!("    {} {} Werte", f["path"], c["entries"].as_array().map_or(0, Vec::len));
+    }
+    assert!(files.len() > 1);
+
+    if loader == "fabric" {
+        for m in ["lithium", "modmenu"] {
+            call("mods.install", json!({"id": id, "source": "modrinth", "projectId": m}));
+        }
+        let p = call("friends.build", json!(id));
+        println!("  Modpack: {}", p["pack"]);
+        let out = std::path::PathBuf::from(std::env::var("TRM_LIVE_OUT").unwrap_or_else(|_| std::env::temp_dir().display().to_string()));
+        call("friends.export", json!({"id": id, "dest": out.join("freunde.mrpack")}));
+    }
+    let s = call("statistics.get", json!({"serverId": id, "days": 7}));
+    println!("  Statistik: {}", s["totals"]);
+    assert!(s["totals"]["runMs"].as_f64().unwrap() > 0.0);
+    call("servers.stop", json!(id));
+    l.app.shutdown(false);
+}
+
+#[test]
+#[ignore = "braucht Internet und lädt rund 150 MB"]
+fn new_features_with_real_paper() {
+    new_features("paper");
+}
+
+#[test]
+#[ignore = "braucht Internet und lädt rund 150 MB"]
+fn new_features_with_real_fabric() {
+    new_features("fabric");
+}

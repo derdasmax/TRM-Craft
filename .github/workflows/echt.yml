@@ -1,0 +1,35 @@
+name: Echte Server
+
+# Lädt jede Server-Art von ihrer echten Quelle, startet und stoppt sie. Dazu die neuen Funktionen (Vorgenerieren mit Chunky, Test-Server, Modpack).
+# Läuft nur, wenn sich daran etwas geändert hat: Es lädt über 1 GB.
+on:
+  push:
+    branches-ignore: [main, beta]
+    paths: ['crates/trm-app/tests/live.rs', 'crates/trm-loaders/**', 'crates/trm-app/src/pregen.rs', 'crates/trm-app/src/testserver.rs', 'crates/trm-app/src/friends.rs', '.github/workflows/echt.yml']
+  workflow_dispatch:
+
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        test: [every_loader_with_real_downloads, new_features_with_real_paper, new_features_with_real_fabric]
+    name: ${{ matrix.test }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: echt }
+      - run: cargo test -p trm-app --test live -- --ignored --nocapture --exact ${{ matrix.test }}
+        env:
+          TRM_LIVE_OUT: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(matrix.test, 'fabric')
+        with:
+          name: modpack-${{ matrix.os }}
+          path: ${{ runner.temp }}/freunde.mrpack
+          if-no-files-found: ignore
+          retention-days: 3

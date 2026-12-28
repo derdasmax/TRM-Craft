@@ -98,6 +98,10 @@ pub fn authorize_remote(command: &str, args: &Value, role: Role, cfg: GuardConfi
     if command == "servers.update" && get(&["patch", "backup", "dir"]).is_some() {
         return Err(err(ErrorCode::InvalidArgs, "Der Backup-Ordner kann nur lokal geändert werden."));
     }
+    // Sonst könnte sich ein Admin aus der Ferne selbst mehr Rechte geben oder den Zugang weiter öffnen.
+    if command == "settings.update" && get(&["remote"]).is_some() {
+        return Err(err(ErrorCode::InvalidArgs, "Der Fernzugriff kann nur am PC eingestellt werden."));
+    }
     // Wer das Ziel umstellt, bekäme den Zugang dazu geschickt.
     if command == "settings.update"
         && get(&["offsite"])
@@ -170,6 +174,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn remote_settings_stay_local() {
+        let a = |v: Value| code(authorize_remote("settings.update", &v, Role::Admin, ON));
+        assert_eq!(a(json!({ "remote": { "maxRole": "admin" } })), Some(ErrorCode::InvalidArgs));
+        assert_eq!(a(json!({ "ui": { "sidebar": "compact" } })), None);
     }
 
     #[test]

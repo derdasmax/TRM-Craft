@@ -60,6 +60,8 @@ Mit Rolle `admin` sind erreichbar: Fehler-Assistent (`problems.*`), Diagnose (`d
 Mod-Sicherheitscheck und Quarantäne (`security.*`), Benchmark (`bench.*`), Live-Positionen und Spielerprofile (`players.positions`, `players.profile`),
 SFTP-Verwaltung (`sftp.*`), Domain/Cloudflare (`net.domain.*`, `net.cf.verify`), Server löschen und Welt zurücksetzen (`servers.delete`, `worlds.reset`).
 Die Webseite fragt bei gefährlichen Aktionen vorher nach. Wer das nicht will, setzt in der App die **Obergrenze der Rolle** auf `moderator`.
+Neu in 2.2: Statistik, Vorgenerieren, Einstellungsdateien, Test-Server, zweites Backup-Ziel, Modpack für Freunde, Discord-Bot und Handy-Meldungen (Befehle in Abschnitt 6).
+Dabei bleiben am PC: der Wiederherstellungs-Schlüssel (`offsite.key`, `offsite.connect`), das Ziel der Backups, der Bot-Token und alles unter `remote` in `settings.update` (`400 invalid_args`).
 Weiterhin **nur lokal** (nie aus der Ferne): Fenster, Dialoge, Geheimnisse, lokale Dateipfade, Firewall, Installation von App-Updates und Rollback, App-Neustart.
 
 ## 3. Fehlerformat und Codes
@@ -175,6 +177,49 @@ Authorization: Bearer trs_8Hq…
 
 Beispiele: `servers.list` (viewer), `servers.start`/`stop`/`restart` (moderator), `servers.command`, `backups.create`, `files.write` (admin), `mods.install` …
 Gesperrte Befehle: `403 local_only`. Fehler: `403 forbidden`, `404 unknown_command`, `400 invalid_args`.
+
+### Neu in 2.2
+
+Alle Typen stehen in `packages/core/src/features.ts`. Zeiten sind Millisekunden, Größen Bytes.
+
+| Befehl | Rolle | Argumente | Ergebnis |
+|---|---|---|---|
+| `statistics.get` | viewer | `{ serverId?, days }` (1–400) | Tage, Stoßzeiten (7 × 24), Summen, Zeitraum davor, Server, aktivste Spieler |
+| `pregen.get` | viewer | Server-ID | Stand, freier Platz, Höchstwert für den Umkreis |
+| `pregen.start` | admin | `{ id, radius, dimension, mode, from?, to?, wake?, center? }` | wie `pregen.get` |
+| `pregen.pause` / `resume` / `cancel` | admin | Server-ID | wie `pregen.get` |
+| `configs.list` | admin | Server-ID | Einstellungsdateien, nach Plugin oder Mod gruppiert |
+| `configs.read` | admin | `{ id, path }` | Text, Felder fürs Formular, Verlauf, `hash` |
+| `configs.check` | admin | `{ id, path, text }` | Prüfung mit Zeile und Erklärung |
+| `configs.save` | admin | `{ id, path, hash, changes }` oder `{ …, text }` | neue Fassung |
+| `configs.undo` | admin | `{ id, path, version? }` | vorherige Fassung |
+| `configs.search` | admin | `{ id, query }` | Treffer über alle Dateien |
+| `test.create` | admin | `{ id, token }` | der neue Test-Server |
+| `test.changes` | admin | ID des Test-Servers | Unterschiede zum echten Server |
+| `test.apply` | admin | `{ id, paths }` | übernommen; vorher entsteht ein Backup |
+| `test.delete` | admin | ID des Test-Servers | – |
+| `offsite.state` / `list` | admin | – | Stand des zweiten Ziels, gesicherte Stände |
+| `offsite.run` | admin | `{ serverId? }` | – (Fortschritt per Ereignis) |
+| `offsite.check` | admin | `{ full }` | – |
+| `offsite.cancel` | admin | – | – |
+| `offsite.restore` | admin | `{ snapshot, mode: "new" \| "replace" }` | – |
+| `offsite.delete` | admin | `{ snapshot }` | – |
+| `friends.get` | viewer | Server-ID | Paket, Mods, Verlauf, Links |
+| `friends.build` / `newLink` | admin | Server-ID | wie `friends.get` |
+| `friends.share` | admin | `{ id, on }` | wie `friends.get` |
+| `friends.choose` | admin | `{ id, file, include }` | wie `friends.get` |
+| `discord.state` / `reconnect` | admin | – | Verbindung, Rollen, Kanäle |
+| `discord.test` | admin | Kanal-ID | – |
+| `phone.state` / `newTopic` | admin | – | Thema und Link für ntfy |
+| `phone.test` | admin | `crash`, `join`, `problem`, `update`, `backup` | – |
+
+`configs.save` lehnt mit `409 conflict` ab, wenn sich die Datei seit `configs.read` geändert hat. So überschreibt niemand die Arbeit des Servers.
+
+Ereignisse dazu (Abschnitt 7): `servers.pregen` (`{ id, plan }`, alle Rollen), `offsite.state`, `offsite.done` und `discord.state` (nur Admin).
+
+**Modpack-Seite ohne Anmeldung:** Geteilte Modpacks liegen unter `https://craft.meinedomain.de/pack/<32 Zeichen>`, die Datei darunter unter `/pack/<32 Zeichen>/<name>.mrpack`.
+Der lange Zufallsteil ist der Schutz: Wer ihn kennt, darf laden, sonst nichts. Ein neuer Link (`friends.newLink`) macht den alten sofort ungültig (`404`).
+Dieselbe Seite gibt es im Heimnetz auf einem eigenen Port (`share.port`, Standard 47823).
 
 ## 7. WebSocket (Live-Daten)
 

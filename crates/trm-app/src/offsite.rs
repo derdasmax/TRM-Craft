@@ -1235,6 +1235,14 @@ mod tests {
         );
     }
 
+    /// Gegen einen echten Speicher: `TRM_OFFSITE='{"kind":"s3",…}'`, Passwort „geheim“.
+    #[test]
+    #[ignore = "braucht einen laufenden S3- oder WebDAV-Server"]
+    fn against_a_real_store() {
+        let set = std::env::var("TRM_OFFSITE").unwrap();
+        round(&serde_json::from_str(&set).unwrap(), true);
+    }
+
     #[test]
     fn broken_data_is_noticed() {
         let (t, d, rt) = (
