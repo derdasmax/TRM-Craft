@@ -1,0 +1,32 @@
+name: Vergleich unter Windows
+# Von Hand oder nach Änderungen am Messskript: misst den neuesten gebauten Installer gegen die veröffentlichte Version.
+on:
+  workflow_dispatch:
+  push:
+    paths: [e2e/vergleich-windows.ps1]
+permissions: { contents: read, actions: read }
+jobs:
+  messen:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Beide Versionen holen
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $run = gh api "repos/${{ github.repository }}/actions/artifacts?name=paket-windows&per_page=1" --jq '.artifacts[0].workflow_run | "\(.id) \(.head_sha)"'
+          "Neu: Lauf $run"
+          gh run download $run.Split(' ')[0] -R ${{ github.repository }} -n paket-windows -D neu
+          gh release download -R ${{ github.repository }} -p 'TRM-Craft-Setup-*.exe' -D alt
+          foreach ($v in 'alt', 'neu') {
+            $s = (Get-ChildItem $v -Recurse -Include '*setup*.exe' | Select-Object -First 1).FullName
+            $p = Start-Process $s '/S' -PassThru; [void]$p.WaitForExit(120000)
+            Get-Process trm-craft -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+            Copy-Item (Join-Path $env:LOCALAPPDATA 'TRM-Craft') "$env:RUNNER_TEMP\$v" -Recurse
+          }
+          # Ein gestoppter Server in der Liste, wie bei den meisten Nutzern.
+          $d = "$env:RUNNER_TEMP\vorlage"; New-Item -ItemType Directory -Force "$d\servers\eins\world" | Out-Null
+          Set-Content "$d\settings.json" '{"onboardingDone":true}' -Encoding utf8NoBOM
+          Set-Content "$d\servers.json" '{"servers":[{"id":"eins","name":"Eins","loader":"paper","mcVersion":"1.21.4","port":25565,"ramMb":2048,"eulaAcceptedAt":"2026-01-01T00:00:00Z","createdAt":"2026-01-01T00:00:00Z","launch":{"type":"jar","jar":"server.jar"}}]}' -Encoding utf8NoBOM
+      - run: ./e2e/vergleich-windows.ps1 -Alt "$env:RUNNER_TEMP\alt" -Neu "$env:RUNNER_TEMP\neu" -Daten "$env:RUNNER_TEMP\vorlage"

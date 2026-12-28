@@ -22,41 +22,6 @@ function Run($exe, $arg, [int]$sec) {
 function Stop-App { Get-Process trm-craft -ErrorAction SilentlyContinue | ForEach-Object { Tree $_.Id } | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Start-Sleep 2 }
 function Folder-MB($dir) { [math]::Round((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1) }
 function Note($line) { Write-Host $line; if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY "- $line" } }
-$script:result = @{}
-function Measure-App($label, $exe) {
-  $times = @()
-  foreach ($n in 1..5) {
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process $exe -PassThru
-    # Das kleine Startbild der alten App zählt nicht: Gemessen wird bis zum Hauptfenster.
-    $ok = WaitFor { $q = Get-Process -Id $p.Id -ErrorAction SilentlyContinue; $q -and $q.MainWindowHandle -ne 0 -and [Win]::Width($q.MainWindowHandle) -ge 700 } 60
-    $times += $sw.Elapsed.TotalSeconds
-    if (-not $ok) { Check "$label zeigt ein Fenster" $false; break }
-    if ($n -eq 5) {
-      Start-Sleep 12
-      $ids = Tree $p.Id
-      $a = (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum
-      $mem = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $ids -contains [int]$_.IDProcess } | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB
-      # Windows zählt CPU-Zeit in Schritten von 16 ms: Erst eine Minute macht Werte unter 1 % aussagekräftig.
-      Start-Sleep 60
-      $b = (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum
-      $line = '{0}: Start {1:N2} s (Median aus {2}) | RAM (privat) {3:N0} MB in {4} Prozessen | CPU im Leerlauf {5:N2} % eines Kerns' -f $label, ($times | Sort-Object)[2], ($times | ForEach-Object { '{0:N2}' -f $_ } | Join-String -Separator ', '), $mem, $ids.Count, (($b - $a) / 60 * 100)
-      Note $line
-      $script:result[$label] = @{ start = ($times | Sort-Object)[2]; ram = $mem; cpu = ($b - $a) / 60 * 100 }
-    }
-    Tree $p.Id | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
-    Start-Sleep 2
-  }
-}
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Win {
-  [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Ri, B; }
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
-  public static int Width(IntPtr h) { R r; return GetWindowRect(h, out r) ? r.Ri - r.L : 0; }
-}
-'@
-
 # 1. Alte Version, wie sie heute auf den PCs der Nutzer ist.
 $old = Join-Path $env:RUNNER_TEMP 'alt.exe'
 Invoke-WebRequest 'https://github.com/derdasmax/TRM-Craft/releases/download/v1.1.0/TRM-Craft-Setup-1.1.0.exe' -OutFile $old
@@ -70,7 +35,6 @@ if (-not (Test-Path $key)) { throw 'Die alte Version 1.1.0 ließ sich nicht inst
 $oldDir = (Get-ItemProperty $key).InstallLocation
 $oldExe = Join-Path $oldDir 'TRM-Craft.exe'
 Check 'alte Version 1.1.0 installiert' (Test-Path $oldExe) $oldDir
-Measure-App 'Electron 1.1.0' $oldExe
 
 # 2. Daten der alten Version.
 $data = Join-Path $env:APPDATA 'TRM-Craft'
@@ -104,7 +68,10 @@ $pub = Join-Path $env:RUNNER_TEMP 'v200.exe'
 Invoke-WebRequest 'https://github.com/derdasmax/TRM-Craft/releases/download/v2.0.0/TRM-Craft-Setup-2.0.0.exe' -OutFile $pub
 Check 'veröffentlichte 2.0.0 installiert' ((Run $pub '/S' 180) -eq 0)
 Stop-App
-Measure-App 'Vorher (2.0.0)' $new
+# Programm und Daten für den Vergleich beiseitelegen.
+$tmp = $env:RUNNER_TEMP
+Copy-Item (Split-Path $new) "$tmp\v-alt" -Recurse
+Copy-Item $data "$tmp\vorlage" -Recurse
 Note ('Vorher: Installer {0:N1} MB, installiert {1} MB' -f ((Get-Item $pub).Length / 1MB), (Folder-MB (Split-Path $new)))
 
 # 4. Update von 2.0.0 auf die neue Version, so wie es der eingebaute Updater startet, danach stille Deinstallation: Daten bleiben.
@@ -113,15 +80,11 @@ $again = Start-Process $Setup '/P','/R','/UPDATE' -PassThru
 [void]$again.WaitForExit(180000)
 Check 'Update von 2.0.0' ($again.ExitCode -eq 0 -and (WaitFor { Get-Process trm-craft -ErrorAction SilentlyContinue } 40))
 Stop-App
-Measure-App 'Nachher' $new
 Note ('Nachher: Installer {0:N1} MB, installiert {1} MB' -f ((Get-Item $Setup).Length / 1MB), (Folder-MB (Split-Path $new)))
-# Beide Versionen liefen eben auf demselben Rechner. Der Spielraum gleicht nur dessen Schwankung aus.
-$v = $script:result['Vorher (2.0.0)']; $n = $script:result['Nachher']
-if ($v -and $n) {
-  Check 'Start nicht langsamer als 2.0.0' ($n.start -le $v.start * 1.15 + 0.15) ('{0:N2} s statt {1:N2} s' -f $n.start, $v.start)
-  Check 'RAM nicht höher als 2.0.0' ($n.ram -le $v.ram * 1.1 + 5) ('{0:N0} MB statt {1:N0} MB' -f $n.ram, $v.ram)
-  Check 'CPU im Leerlauf nicht höher als 2.0.0' ($n.cpu -le $v.cpu + 0.4) ('{0:N2} % statt {1:N2} %' -f $n.cpu, $v.cpu)
-} else { Check 'Messung vorher und nachher' $false }
+Copy-Item (Split-Path $new) "$tmp\v-neu" -Recurse
+& "$PSScriptRoot\vergleich-windows.ps1" -Alt "$tmp\v-alt" -Neu "$tmp\v-neu" -Daten "$tmp\vorlage"
+Check 'nicht langsamer und nicht hungriger als 2.0.0' ($LASTEXITCODE -eq 0)
+Remove-Item Env:TRM_DATA_DIR -ErrorAction SilentlyContinue
 [void](Run (Join-Path $env:LOCALAPPDATA 'TRM-Craft\uninstall.exe') '/S' 120)
 Check 'stille Deinstallation entfernt das Programm' (WaitFor { -not (Test-Path $new) } 40)
 Check 'Daten bleiben nach der Deinstallation' (Test-Path (Join-Path $data 'servers\altserver\world\level.dat'))

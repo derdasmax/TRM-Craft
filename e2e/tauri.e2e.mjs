@@ -52,6 +52,10 @@ try {
   // 1. Willkommen-Dialog erscheint beim ersten Start und enthält keine Fehlermeldung zur Verbindung.
   const welcome = await tryFind("//*[contains(text(),'Willkommen bei TRM-Craft')]", 20000)
   check('Willkommen-Dialog beim ersten Start', !!welcome)
+  // Beim ersten Start läuft die ganze Startanimation. Ein Klick überspringt sie nur, erst danach ist die App dran.
+  let covered = true
+  for (const end = Date.now() + 10000; covered && Date.now() < end;) { covered = await script("return !!document.querySelector('#splash:not([data-open])')"); if (covered) await sleep(100) }
+  check('Startanimation gibt die App frei', !covered)
   const bodyText = await script('return document.body.innerText')
   check('keine „Verbindung fehlt“-Meldung', !/Verbindung zum Programm fehlt/.test(bodyText))
   // In kleinen Fenstern (Testrechner unter Windows) zeigt die kompakte Leiste nur Symbole, dort steht die Version in den Einstellungen.
