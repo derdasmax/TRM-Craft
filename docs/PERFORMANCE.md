@@ -24,7 +24,22 @@ Speicherlecks: 49 Runden durch alle Seiten und Reiter lassen gleich viele Elemen
 
 ## Windows
 
-@WIN@
+Windows-Rechner von GitHub ohne Grafikkarte. 2.0.0 und die neue Version liefen abwechselnd mit gleichen Daten: Fenster als Median aus 12 Starts, Inhalt aus 8, RAM aus 4 Messungen, CPU als Mittel aus 4 Minuten.
+
+| Normaler Start (ein Server in der Liste) | vorher (2.0.0) | nachher |
+|---|---|---|
+| Fenster sichtbar | 0,79 s | 0,73 s |
+| Inhalt gezeichnet | 0,91 s | 0,86 s |
+| RAM (privat, alle Prozesse) | 111,9 MB | 97,2 MB |
+| CPU im Leerlauf (eines Kerns) | 0,53 % | 0,51 % |
+| Installer | 8,0 MB | 7,7 MB |
+| Installiert | 28,1 MB | 26,7 MB |
+
+Mit offenem Willkommen-Dialog (ein Stand davor gemessen): Fenster 0,68 statt 0,78 s, Inhalt 1,07 statt 1,22 s, RAM 99,5 statt 106,2 MB, CPU 0,42 statt 0,51 %.
+
+Der RAM von 2.0.0 schwankt zwischen den Läufen (rund 100 bis 130 MB), der neue liegt bei 97 bis 104 MB. Der CPU-Unterschied ist kleiner als die Schwankung, das gilt als gleich gut. „Inhalt gezeichnet“ heißt: Die App steht, das kurze Logo fliegt noch gut eine halbe Sekunde darüber. Klicks gehen dabei schon durch.
+
+Ziele: bedienbar unter 1,2 s und RAM unter 100 MB erreicht. Nicht erreicht sind das erste Bild unter 0,3 s und 0,4 % CPU im Leerlauf, beides gemessen auf diesem Rechner ohne Grafikkarte. Minimiert wurde unter Windows nicht gemessen, unter Linux sind es im Tray 0,3 %.
 
 ## Was den Unterschied macht
 

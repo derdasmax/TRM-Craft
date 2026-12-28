@@ -84,13 +84,13 @@ Auftrag vom 28.12.2026: Fehler beheben, Redesign, neues Logo, Startanimation, Le
 - [x] Startanimation voll, kurz, aus
 
 ## 4. Leistung
-- [ ] Vorher/nachher in PERFORMANCE.md (Linux fertig, Windows kommt aus der CI)
+- [x] Vorher/nachher in PERFORMANCE.md, Linux und Windows
 - [x] Leistungstest in der CI
 
 ## 5. Abschluss
-- [ ] Alle Tests grün, Screenshots, Videos
+- [x] Alle Tests grün, Screenshots, Videos
 - [ ] Neue Version veröffentlicht
-- [ ] ABSCHLUSS-REDESIGN.md
+- [x] ABSCHLUSS-REDESIGN.md
 
 ## Entscheidungen
 

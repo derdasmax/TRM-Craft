@@ -6,7 +6,18 @@ TRM-Craft 2.1.0 hat ein neues Design auf allen Seiten, ein neues Logo und eine S
 
 | | vorher (2.0.0) | nachher |
 |---|---|---|
-@TAB@
+| **Windows** | | |
+| Fenster sichtbar | 0,79 s | 0,73 s |
+| Inhalt gezeichnet | 0,91 s | 0,86 s |
+| RAM | 111,9 MB | 97,2 MB |
+| CPU im Leerlauf | 0,53 % | 0,51 % |
+| Installer / installiert | 8,0 / 28,1 MB | 7,7 / 26,7 MB |
+| **Linux** | | |
+| Start bis zum ersten Bild | 586 ms | 543 ms |
+| Start bis bedienbar | 580 ms | 552 ms |
+| RAM (alle Prozesse, PSS) | 242–246 MB | 242–243 MB |
+| CPU im Leerlauf (eines Kerns) | 1,35–1,70 % | 0,35–0,50 % |
+| Programmdatei | 33,3 MB | 30,1 MB |
 
 Einzelheiten und Messweg: [PERFORMANCE.md](PERFORMANCE.md).
 
