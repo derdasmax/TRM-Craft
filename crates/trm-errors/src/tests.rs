@@ -124,3 +124,16 @@ fn fill_handles_unknown_and_unbalanced_braces() {
     assert_eq!(fill("offen { und zu } {", &p), "offen { und zu } {");
     assert_eq!(fill("{unbekannt}", &p), "?");
 }
+
+#[test]
+fn patterns_are_only_compiled_for_the_first_search() {
+    let d = Detector::builtin().unwrap_or_else(|e| panic!("{e}"));
+    assert!(d.entry_count() >= 80);
+    assert!(
+        d.patterns.get().is_none(),
+        "Beim Start der App darf noch kein Muster übersetzt sein"
+    );
+    let line = db().entries[0].sample.clone();
+    assert!(!d.detect(&[line], 0).is_empty());
+    assert_eq!(d.patterns.get().map(|p| p.compiled.len()), Some(d.entry_count()));
+}

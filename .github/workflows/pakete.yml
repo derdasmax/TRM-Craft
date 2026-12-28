@@ -160,9 +160,18 @@ jobs:
         with: { name: probe-windows-jetzt, path: jetzt }
       - uses: actions/download-artifact@v4
         with: { name: probe-windows-danach, path: danach }
-      - name: Stilles Update, kaputtes Update, Umzug vom MSI
+      - name: Umzug von der veröffentlichten 2.1.0
         shell: pwsh
-        run: ./e2e/update-windows.ps1 jetzt danach "${{ inputs.version }}"
+        run: ./e2e/update-windows.ps1 jetzt danach "${{ inputs.version }}" 1
+      - name: Stilles Update
+        shell: pwsh
+        run: ./e2e/update-windows.ps1 jetzt danach "${{ inputs.version }}" 2
+      - name: Kaputtes Update
+        shell: pwsh
+        run: ./e2e/update-windows.ps1 jetzt danach "${{ inputs.version }}" 3
+      - name: Umzug vom MSI
+        shell: pwsh
+        run: ./e2e/update-windows.ps1 jetzt danach "${{ inputs.version }}" 4
 
   update-linux:
     timeout-minutes: 30

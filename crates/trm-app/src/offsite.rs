@@ -592,7 +592,8 @@ impl App {
                 }
             }
             for (i, x) in all.iter_mut().enumerate() {
-                if x.s < SMALL || !x.c.is_empty() || lost.contains(&i) || x.o.is_some() {
+                // Bündel sind hier schon fertig. Übrig sind große Dateien, auch wenn sie bis zum Kopieren geschrumpft sind.
+                if !x.c.is_empty() || lost.contains(&i) {
                     continue;
                 }
                 let mut f = fs::File::open(stage.join(&x.p)).map_err(|e| e.to_string())?;
@@ -602,7 +603,7 @@ impl App {
                         .take(BLOCK as u64)
                         .read_to_end(&mut b)
                         .map_err(|e| e.to_string())?;
-                    if b.is_empty() {
+                    if b.is_empty() && !x.c.is_empty() {
                         break;
                     }
                     let id = send(b)?;
@@ -1241,6 +1242,30 @@ mod tests {
     fn against_a_real_store() {
         let set = std::env::var("TRM_OFFSITE").unwrap();
         round(&serde_json::from_str(&set).unwrap(), true);
+    }
+
+    /// Zwischen Auflisten und Kopieren darf eine große Datei klein oder leer werden, ohne aus der Sicherung zu fallen.
+    #[test]
+    fn a_shrinking_file_stays_in_the_backup() {
+        let (t, d, rt) = (
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir().unwrap(),
+            tokio::runtime::Runtime::new().unwrap(),
+        );
+        let a = app(d.path(), &rt, json!({ "kind": "folder", "path": t.path() }));
+        a.handle("offsite.connect", json!({})).unwrap();
+        let repo = a.offsite_ready().unwrap();
+        fs::write(d.path().join("klein"), "rest").unwrap();
+        fs::write(d.path().join("leer"), "").unwrap();
+        let all: Vec<Item> = [("klein", 4), ("leer", 0)]
+            .iter()
+            .map(|(p, s)| serde_json::from_value(json!({ "p": p, "s": s, "m": 1, "c": [] })).unwrap())
+            .collect();
+        let (files, _) = a
+            .offsite_upload(&repo, &mut HashSet::new(), "x", d.path(), all, &[], &HashSet::new())
+            .unwrap();
+        let body: Vec<Vec<u8>> = files.iter().map(|f| App::offsite_block(&repo, &f.c[0]).unwrap()).collect();
+        assert_eq!(body, [b"rest".to_vec(), vec![]]);
     }
 
     #[test]

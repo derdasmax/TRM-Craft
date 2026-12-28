@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 use trm_core::process::Status;
-use trm_errors::{builtin_db, parse_error_db, Detector, ErrorDb, Evidence, Fix, Severity};
+use trm_errors::{builtin_db, known_db, parse_error_db, Detector, ErrorDb, Evidence, Fix, Severity};
 use trm_loaders::info;
 use trm_remote::protocol::{ApiError, ErrorCode};
 
@@ -63,7 +63,8 @@ impl Store {
         let own = builtin_db().map_err(|e| e.to_string())?;
         let newer = fs::read_to_string(db_file)
             .ok()
-            .and_then(|t| parse_error_db(&t).ok())
+            // Geprüft wurde sie beim Herunterladen.
+            .and_then(|t| known_db(&t).ok())
             .filter(|d| cmp_version(&d.version, &own.version).is_gt());
         let updated = newer.is_some();
         Ok(Store::with(newer.unwrap_or(own), updated))

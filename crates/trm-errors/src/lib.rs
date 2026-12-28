@@ -11,6 +11,7 @@ fn compile(p: &str) -> Option<Regex> {
 }
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 const BUILTIN_JSON: &str = include_str!("../../../packages/servers/errors/db.json");
 
@@ -69,13 +70,10 @@ pub enum DbError {
 
 /// Nimmt eine (heruntergeladene) Datenbank nur an, wenn sie vollständig und gültig ist.
 pub fn parse_error_db(json: &str) -> Result<ErrorDb, DbError> {
-    let db: ErrorDb = serde_json::from_str(json)?;
-    if db.entries.len() < 10 {
-        return Err(DbError::TooSmall);
-    }
+    let db = known_db(json)?;
     for e in &db.entries {
         for p in e.patterns.iter().chain(e.param_patterns.values()) {
-            if p.len() >= 600 || compile(p).is_none() {
+            if compile(p).is_none() {
                 return Err(DbError::BadPattern(p.clone(), e.id.clone()));
             }
         }
@@ -83,8 +81,22 @@ pub fn parse_error_db(json: &str) -> Result<ErrorDb, DbError> {
     Ok(db)
 }
 
+/// Liest eine Datenbank, deren Muster schon einmal geprüft wurden (eingebaut oder beim Herunterladen).
+/// Das Übersetzen aller Muster dauert zu lange, um es bei jedem Start der App zu wiederholen.
+pub fn known_db(json: &str) -> Result<ErrorDb, DbError> {
+    let db: ErrorDb = serde_json::from_str(json)?;
+    if db.entries.len() < 10 {
+        return Err(DbError::TooSmall);
+    }
+    let long = |e: &ErrorDef| e.patterns.iter().chain(e.param_patterns.values()).find(|p| p.len() >= 600).cloned();
+    match db.entries.iter().find_map(|e| long(e).map(|p| (p, e.id.clone()))) {
+        Some((p, id)) => Err(DbError::BadPattern(p, id)),
+        None => Ok(db),
+    }
+}
+
 pub fn builtin_db() -> Result<ErrorDb, DbError> {
-    parse_error_db(BUILTIN_JSON)
+    known_db(BUILTIN_JSON)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,13 +129,18 @@ pub struct Problem {
 }
 
 struct Compiled {
-    def: ErrorDef,
     rx: Vec<Regex>,
     prx: Vec<(String, Regex)>,
 }
 
 /// Die Fehlerdatenbank mit übersetzten Mustern: einmal bauen, beliebig oft suchen.
+/// Übersetzt wird erst bei der ersten Suche. Das spart Zeit beim Start der App und Speicher, solange kein Server läuft.
 pub struct Detector {
+    db: Vec<ErrorDef>,
+    patterns: OnceLock<Patterns>,
+}
+
+struct Patterns {
     compiled: Vec<Compiled>,
     ansi: Regex,
 }
@@ -179,22 +196,29 @@ fn fill(text: &str, params: &BTreeMap<String, String>) -> String {
 
 impl Detector {
     pub fn new(db: ErrorDb) -> Detector {
-        let compiled = db
-            .entries
-            .into_iter()
-            .map(|def| {
-                let rx = def.patterns.iter().filter_map(|p| compile(p)).collect();
-                let prx = def
-                    .param_patterns
-                    .iter()
-                    .filter_map(|(k, p)| compile(p).map(|r| (k.clone(), r)))
-                    .collect();
-                Compiled { def, rx, prx }
-            })
-            .collect();
-        // Farb- und Steuercodes der Konsole entfernen.
-        let ansi = compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]").unwrap_or_else(unreachable_regex);
-        Detector { compiled, ansi }
+        Detector {
+            db: db.entries,
+            patterns: OnceLock::new(),
+        }
+    }
+
+    fn patterns(&self) -> &Patterns {
+        self.patterns.get_or_init(|| Patterns {
+            compiled: self
+                .db
+                .iter()
+                .map(|def| Compiled {
+                    rx: def.patterns.iter().filter_map(|p| compile(p)).collect(),
+                    prx: def
+                        .param_patterns
+                        .iter()
+                        .filter_map(|(k, p)| compile(p).map(|r| (k.clone(), r)))
+                        .collect(),
+                })
+                .collect(),
+            // Farb- und Steuercodes der Konsole entfernen.
+            ansi: compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]").unwrap_or_else(unreachable_regex),
+        })
     }
 
     pub fn builtin() -> Result<Detector, DbError> {
@@ -202,16 +226,17 @@ impl Detector {
     }
 
     pub fn entry_count(&self) -> usize {
-        self.compiled.len()
+        self.db.len()
     }
 
     /// Sucht Fehler in Logzeilen (neueste zuletzt). Zeilen vor `from` dienen nur als Zusammenhang für Werte
     /// (z. B. den Namen einer Mod), lösen aber selbst keinen Fund aus.
     pub fn detect(&self, lines: &[String], from: usize) -> Vec<(ErrorDef, Match)> {
-        let clean: Vec<String> = lines.iter().map(|l| self.ansi.replace_all(l, "").into_owned()).collect();
+        let Patterns { compiled, ansi } = self.patterns();
+        let clean: Vec<String> = lines.iter().map(|l| ansi.replace_all(l, "").into_owned()).collect();
         let text = clean.join("\n");
         let mut out: Vec<(ErrorDef, Match)> = Vec::new();
-        for c in &self.compiled {
+        for (def, c) in self.db.iter().zip(compiled) {
             let mut evidence = Vec::new();
             let mut params: BTreeMap<String, String> = BTreeMap::new();
             for (i, line) in clean.iter().enumerate().skip(from) {
@@ -245,9 +270,9 @@ impl Detector {
                 }
             }
             out.push((
-                c.def.clone(),
+                def.clone(),
                 Match {
-                    id: c.def.id.clone(),
+                    id: def.id.clone(),
                     params,
                     evidence,
                 },

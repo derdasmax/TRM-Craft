@@ -1,8 +1,31 @@
 # Leistung: vorher und nachher
 
+## 2.2 gegen 2.1
+
+Beide Versionen liefen abwechselnd auf demselben Rechner mit gleichen Daten. Acht neue Funktionen sind dazugekommen, kein Wert ist messbar schlechter.
+
+**Linux** (4 Kerne, Xvfb, keine Grafikkarte; je 3 Durchgänge, Median aus je 7 Starts)
+
+| Wert | 2.1 | 2.2 |
+|---|---|---|
+| Start bis zum ersten Bild | 439–469 ms | 449–481 ms |
+| Start bis bedienbar | 439–465 ms | 447–483 ms |
+| RAM (alle Prozesse, PSS) | 240–240 MB | 240–241 MB |
+| CPU im Leerlauf (eines Kerns) | 0,25–0,40 % | 0,35–0,45 % |
+| CPU im Tray (eines Kerns) | 0,1–0,25 % | 0,1–0,25 % |
+| Programmdatei | 30,1 MB | 22,9 MB |
+
+Die Unterschiede beim Start (rund 10 ms) und bei der CPU sind so groß wie die Schwankung zwischen zwei Durchgängen derselben Version.
+
+**Windows** WINTABELLE
+
+**Klein statt schnell gebaut.** Mit den neuen Funktionen war das Programm zuerst 32,2 MB groß und brauchte 5 MB mehr RAM. Jetzt baut der Compiler auf Größe (`opt-level = "s"`), nur Prüfsummen, Verschlüsselung, Packen und Textsuche weiter auf Tempo. Ein Backup von 240 MB dauert unverändert rund 1,6 s.
+
+## 2.1 gegen 2.0
+
 „Vorher“ ist TRM-Craft 2.0.0 (Stand vor dem Redesign), „nachher“ das Redesign. Beide liefen abwechselnd auf demselben Rechner.
 
-## Linux
+### Linux
 
 Testrechner ohne Grafikkarte (4 Kerne, Xvfb, Bild wird vom Prozessor gezeichnet). Auf echten PCs sind die Werte niedriger, das Verhältnis zählt.
 Median aus 21 Starts, RAM und CPU aus je 3 Messungen.
@@ -22,7 +45,7 @@ Dauertest (wie der Tray-Wert mit einem Stand kurz vor den letzten Feinheiten): 6
 
 Speicherlecks: 49 Runden durch alle Seiten und Reiter lassen gleich viele Elemente und Listener zurück (`e2e/ui/speicher.mjs`, läuft in der CI).
 
-## Windows
+### Windows
 
 Windows-Rechner von GitHub ohne Grafikkarte. 2.0.0 und die neue Version liefen abwechselnd mit gleichen Daten: Fenster als Median aus 12 Starts, Inhalt aus 8, RAM aus 4 Messungen, CPU als Mittel aus 4 Minuten.
 
@@ -41,7 +64,7 @@ Der RAM von 2.0.0 schwankt zwischen den Läufen (rund 100 bis 130 MB), der neue 
 
 Ziele: bedienbar unter 1,2 s und RAM unter 100 MB erreicht. Nicht erreicht sind das erste Bild unter 0,3 s und 0,4 % CPU im Leerlauf, beides gemessen auf diesem Rechner ohne Grafikkarte. Minimiert wurde unter Windows nicht gemessen, unter Linux sind es im Tray 0,3 %.
 
-## Was den Unterschied macht
+### Was den Unterschied macht
 
 - **Schrift wird vorgeladen.** Fehlte sie beim ersten Zeichnen, suchte das System erst nach Ersatzschriften. Das kostete unter Linux bis zu 200 ms.
 - **Kurzes Startbild kostet keine Zeit.** Erst baut sich die Oberfläche auf, dann erscheint das Fenster mit dem Logo darüber. Klicks gehen sofort durch.
@@ -70,4 +93,4 @@ dbus-run-session -- xvfb-run -a -s "-screen 0 1400x900x24" node scripts/messen.m
 ## Grenzen in der CI
 
 - Linux (`rust.yml`, Schritt „leistung“): bedienbar unter 2,5 s, RAM unter 290 MB, CPU im Leerlauf unter 2 %. Die Grenzen sind weit, weil die Rechner von GitHub schwanken.
-- Windows (`pakete.yml`, `e2e/vergleich-windows.ps1`): 2.0.0 und die neue Version laufen abwechselnd auf demselben Rechner, vier Runden mit gleichen Daten. Erlaubt sind beim Start 5 % + 0,02 s, beim RAM 3 % und bei der CPU 0,2 Prozentpunkte mehr, das gleicht Schwankungen aus. Darüber wird nichts veröffentlicht.
+- Windows (`pakete.yml`, `e2e/vergleich-windows.ps1`): die veröffentlichte 2.1.0 und die neue Version laufen abwechselnd auf demselben Rechner, vier Runden mit gleichen Daten. Erlaubt sind beim Start 5 % + 0,02 s, beim RAM 3 % und bei der CPU 0,2 Prozentpunkte mehr, das gleicht Schwankungen aus. Darüber wird nichts veröffentlicht.

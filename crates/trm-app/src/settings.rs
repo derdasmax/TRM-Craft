@@ -83,7 +83,8 @@ fn with_defaults(def: &Value, saved: &Value, path: &str) -> Value {
             }
             Value::Object(out)
         }
-        (d, s) if std::mem::discriminant(d) == std::mem::discriminant(s) && allowed(path, s) => s.clone(),
+        // Die meisten Werte sind unverändert: Dafür braucht es keine Prüfung.
+        (d, s) if d == s || std::mem::discriminant(d) == std::mem::discriminant(s) && allowed(path, s) => s.clone(),
         // Typ oder Wertebereich passt nicht (z. B. alte Datei): Vorgabe nehmen statt zu scheitern.
         (d, _) => d.clone(),
     }
