@@ -39,13 +39,11 @@ async function splash({ browser, web, check }) {
   await one('kurz unter Windows', {}, { last: '2.1.0', context: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0' } }, async (p) => {
     const r = await gone(p); const usable = await p.evaluate(() => window.__usable)
     const still = await p.locator('main .page').evaluate((e) => !e.classList.contains('page-in'))
-    // Die Attrappe meldet eine andere Version, deshalb ist hier der Dialog mit den Neuerungen offen.
-    await p.waitForSelector('[data-overlay]'); await p.keyboard.press('Escape'); await p.waitForSelector('[data-overlay]', { state: 'detached' })
     await p.locator('nav [data-nav=updates]').first().click({ timeout: 5000 }); await p.waitForSelector('main [data-page=updates]')
     check('Startbild: erste Seite steht sofort voll da, erst danach blenden Seiten ein', still && await p.locator('main .page').evaluate((e) => e.classList.contains('page-in')))
     check('Startbild: unter Windows geht das Fenster mit dem Logo auf, bevor die App steht', r.mode === 'short' && r.ui - r.on < 60 && r.ui < usable && r.ms < 1200, JSON.stringify({ fenster: r.ui - r.on, bedienbar: usable - r.on, ende: r.ms }))
   })
-  await one('Update', {}, { last: '2.0.0' }, async (p) => { const r = await gone(p); check('Startbild: nach einem Update voll mit Hinweis', r.mode === 'full' && r.text.includes('Neu in Version 2.1.0'), r.text) })
+  await one('Update', {}, { last: '2.0.0' }, async (p) => { const r = await gone(p); await p.waitForSelector('[data-updated=new]'); check('Startbild: nach einem Update kurz, dann der Hinweis', r.mode === 'short' && /Aktualisiert auf Version/.test(await p.locator('[data-updated]').innerText()), r.mode) })
   await one('Einstellung kurz', { splash: 'short' }, {}, async (p) => { check('Startbild: Einstellung „kurz“', (await gone(p)).mode === 'short') })
   await one('weniger Bewegung', {}, { context: { reducedMotion: 'reduce' } }, async (p) => { const r = await gone(p); check('Startbild: weniger Bewegung nur als Blende', r.mode === 'fade' && r.ms < 900, `${r.mode} ${Math.round(r.ms)} ms`) })
   await one('Taste', {}, {}, async (p) => { await p.waitForSelector('#splash'); await p.waitForTimeout(250); await p.keyboard.press('Space'); const r = await gone(p); check('Startbild: Taste überspringt sofort', r.open < 900, `${Math.round(r.open)} ms`) })

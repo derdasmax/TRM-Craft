@@ -5,11 +5,11 @@ import { firstFrame, playSplash, type Splash } from './splash'
 export type SplashMode = 'full' | 'short' | 'fade' | 'off'
 interface Facts { splash?: 'full' | 'short' | 'off'; motion?: 'full' | 'reduced' | 'off'; hidden?: boolean; version?: string; lastVersion: string | null; reducedMotion: boolean }
 
-/** Ganz beim ersten Start und nach einem Update, sonst kurz. Wer weniger Bewegung will, bekommt nur eine Blende. */
+/** Ganz nur beim allerersten Start, sonst kurz. Nach einem Update soll die App sofort wieder da sein. Wer weniger Bewegung will, bekommt nur eine Blende. */
 export function splashMode(f: Facts): SplashMode {
   if (f.hidden || f.splash === 'off' || f.motion === 'off') return 'off'
   if (f.reducedMotion || f.motion === 'reduced') return 'fade'
-  return f.splash !== 'short' && f.lastVersion !== (f.version ?? '') ? 'full' : 'short'
+  return f.splash !== 'short' && f.lastVersion === null ? 'full' : 'short'
 }
 
 /** Meldet dem Programm, dass etwas zu sehen ist: Erst dann erscheint das Fenster. Ohne die große Brücke, damit das erste Bild nicht wartet. */
@@ -40,7 +40,7 @@ export function boot(): void {
     return
   }
   root.replaceChildren()
-  const make = () => playSplash({ mode, sound: b.sound === true, news: last && last !== b.version ? b.version : undefined })
+  const make = () => playSplash({ mode, sound: b.sound === true })
   const lost = (splash: Splash) => () => {
     // Ohne Oberfläche hilft nur ein klarer Hinweis. Das passiert, wenn Dateien der Installation fehlen.
     splash.fail(html.lang === 'en' ? 'TRM-Craft could not load. Please reinstall it.' : 'TRM-Craft konnte nicht geladen werden. Bitte installiere es neu.')

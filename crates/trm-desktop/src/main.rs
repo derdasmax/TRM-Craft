@@ -17,9 +17,11 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use trm_app::host::{Filter, Host};
 use trm_app::http::UreqHttp;
+use trm_app::selfupdate;
 use trm_app::servers::Options;
 use trm_app::vault::SystemVault;
 use trm_app::{system, App, Services};
+use trm_platform::userinstall::{self, UserInstall};
 use trm_platform::{AppDirs, DirsInput, Os, WINDOWS};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
@@ -43,6 +45,7 @@ fn window_command(w: &WebviewWindow, command: &str, args: Option<&Value>) -> Opt
         "window.uiReady" => {
             if w.label() == "main" {
                 UI_READY.store(true, Ordering::SeqCst);
+                report_healthy();
                 if !START_HIDDEN.load(Ordering::SeqCst) {
                     let _ = w.show();
                 }
@@ -102,6 +105,18 @@ async fn trm_invoke(window: WebviewWindow, app: State<'_, Arc<App>>, command: St
     })
     .await
     .map_err(|e| internal(format!("Befehl abgebrochen: {e}")))?
+}
+
+/// Nach einem Update wartet der Wächter der alten Version auf dieses Zeichen. Bleibt es aus, holt er sie zurück.
+fn report_healthy() {
+    if let Some(f) = std::env::var_os(selfupdate::HEALTH) {
+        let _ = std::fs::write(f, env!("CARGO_PKG_VERSION"));
+    }
+}
+
+/// Ist das Fenster gerade offen (auch hinter anderen)? Nach einem Update bleibt es, wie es war.
+pub(crate) fn window_open() -> bool {
+    WATCHED.load(Ordering::SeqCst)
 }
 
 /// Hat sich die Oberfläche gemeldet? Erst dann gilt ein Start als gelungen.
@@ -296,7 +311,7 @@ fn setup(a: &tauri::App, dirs: AppDirs, gpu: bool) -> Result<(), Box<dyn std::er
         host: Arc::new(desktop::Desktop),
         vault: Arc::new(SystemVault::new(dirs.config.join("vault.json"))),
         sys: Arc::new(trm_app::sys::RealSys),
-        updates: Arc::new(updates::TauriUpdates::default()),
+        updates: Arc::new(updates::TauriUpdates::new(&dirs)),
     };
     // Nur eine veröffentlichte Version mit Schlüssel sucht nach Updates.
     if headless::running() {
@@ -314,8 +329,10 @@ fn setup(a: &tauri::App, dirs: AppDirs, gpu: bool) -> Result<(), Box<dyn std::er
     a.manage(app.clone());
     app.adopt_secrets(&trm_platform::dpapi);
     if app.startup_guard() {
-        app.shutdown(false);
         h.restart();
+    }
+    if packaged {
+        tidy(&app);
     }
     let conf = a.config().app.windows.first().ok_or("Fensterbeschreibung fehlt")?;
     let mut b = WebviewWindowBuilder::from_config(h, conf)?
@@ -352,11 +369,77 @@ fn setup(a: &tauri::App, dirs: AppDirs, gpu: bool) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// Ein Linux-Paket des Systems zieht beim Start in den Benutzerordner um und läuft von dort weiter. Danach braucht kein Update mehr ein Passwort.
+#[cfg(target_os = "linux")]
+fn move_home() {
+    use std::os::unix::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else { return };
+    if !userinstall::from_system(&exe) || std::env::var_os("APPIMAGE").is_some() || std::env::var_os("TRM_DATA_DIR").is_some() {
+        return;
+    }
+    let Some(u) = UserInstall::new(&DirsInput::from_env()) else {
+        return;
+    };
+    match u.move_in(&exe, env!("CARGO_PKG_VERSION")) {
+        Ok(own) => {
+            let e = std::process::Command::new(own).args(std::env::args_os().skip(1)).exec();
+            eprintln!("TRM-Craft: Die Installation im Benutzerordner startet nicht: {e}");
+        }
+        Err(e) => eprintln!("TRM-Craft: Läuft weiter aus dem System-Paket: {e}"),
+    }
+}
+
+/// Hält Menüeintrag, Symbole und Autostart aktuell. Läuft im Hintergrund und nur einmal je Version.
+fn tidy(app: &Arc<App>) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = app.repair_autostart() {
+            app.warn(&format!("Autostart: {}", e.error));
+        }
+        let stamp = app.dirs.cache.join("integriert");
+        let Some(u) = UserInstall::new(&DirsInput::from_env()).filter(|_| !WINDOWS) else {
+            return;
+        };
+        let exe = std::env::var_os("APPIMAGE").map_or_else(|| u.exe(), std::path::PathBuf::from);
+        // Gibt es beides, gehört der Menüeintrag der festen Installation.
+        if !exe.is_file() || (exe != u.exe() && u.exe().is_file()) {
+            return;
+        }
+        let want = format!("{} {}", env!("CARGO_PKG_VERSION"), exe.display());
+        if std::fs::read_to_string(&stamp).is_ok_and(|t| t == want) {
+            return;
+        }
+        match u.integrate(&exe) {
+            Ok(()) => {
+                u.refresh();
+                let _ = std::fs::write(stamp, want);
+            }
+            Err(e) => app.warn(&format!("Menüeintrag: {e}")),
+        }
+    });
+}
+
 fn args_flyout(args: &[String]) -> bool {
     args.iter().any(|a| a == "--flyout")
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == userinstall::SELF_TEST) {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if args.get(1).is_some_and(|a| a == selfupdate::ARG) {
+        let done = selfupdate::Plan::load(std::path::Path::new(args.get(2).map_or("", String::as_str)));
+        std::process::exit(i32::from(done.and_then(|p| selfupdate::run(&p)).is_err()));
+    }
+    updates::crash_for_test();
+    #[cfg(target_os = "linux")]
+    {
+        move_home();
+        // Unter Wayland sucht KDE Symbol und Namen über diese Kennung. Sie muss wie der Menüeintrag heißen.
+        gtk::glib::set_prgname(Some(userinstall::APP_ID));
+    }
     let dirs = match trm_app::setup::prepare(Os::current(), &DirsInput::from_env(), env!("CARGO_PKG_VERSION")) {
         Ok(d) => d,
         Err(e) => fail(&format!("Die Ordner für die Daten lassen sich nicht bestimmen: {e}")),

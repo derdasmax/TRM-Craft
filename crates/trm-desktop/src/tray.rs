@@ -19,6 +19,8 @@ pub struct Status {
     pub running: usize,
     pub players: usize,
     pub problems: u64,
+    /// Ein Update wird geladen (Prozent) oder gerade eingesetzt (101).
+    pub update: Option<u8>,
 }
 
 impl Status {
@@ -30,6 +32,7 @@ impl Status {
             servers: list.len(),
             running: list.iter().filter(on).count(),
             players: list.iter().map(|s| s["players"].as_array().map_or(0, Vec::len)).sum(),
+            update: update_progress(&app.handle("updater.getState", Value::Null).unwrap_or_default()),
             problems: counts.as_object().map_or(0, |o| o.values().filter_map(Value::as_u64).sum()),
         }
     }
@@ -44,8 +47,13 @@ impl Status {
     }
 
     pub fn tooltip(&self) -> String {
+        match self.update {
+            Some(p @ 0..=100) => return format!("TRM-Craft – Update wird geladen, {p} %"),
+            Some(_) => return "TRM-Craft – Update wird installiert".into(),
+            None => {}
+        }
         if self.servers == 0 {
-            return format!("TRM-Craft {}", env!("CARGO_PKG_VERSION"));
+            return format!("TRM-Craft {}", trm_app::updater::label(env!("CARGO_PKG_VERSION")));
         }
         let (n, p) = (self.running, self.players);
         let mut t = if n == 0 {
@@ -59,6 +67,15 @@ impl Status {
             t += &format!(" · {} Problem{e}", self.problems);
         }
         t
+    }
+}
+
+fn update_progress(u: &Value) -> Option<u8> {
+    match u["phase"].as_str()? {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        "downloading" => Some(u["percent"].as_f64().unwrap_or(0.0).clamp(0.0, 100.0) as u8),
+        "countdown" | "installing" => Some(101),
+        _ => None,
     }
 }
 
@@ -288,6 +305,7 @@ mod tests {
             running,
             players,
             problems,
+            update: None,
         };
         assert_eq!(
             (s(1, 0, 0, 0).state(), s(1, 1, 0, 0).state(), s(1, 1, 0, 2).state()),
@@ -297,6 +315,20 @@ mod tests {
         assert_eq!(s(2, 1, 1, 0).tooltip(), "TRM-Craft – 1 Server online, 1 Spieler");
         assert_eq!(s(2, 0, 0, 1).tooltip(), "TRM-Craft – alle Server aus · 1 Problem");
         assert_eq!(s(2, 2, 3, 2).tooltip(), "TRM-Craft – 2 Server online, 3 Spieler · 2 Probleme");
+    }
+
+    #[test]
+    fn the_update_shows_in_the_tooltip() {
+        let s = |u: Value| Status {
+            update: update_progress(&u),
+            ..Status::default()
+        };
+        assert_eq!(
+            s(json!({"phase":"downloading","percent":42.7})).tooltip(),
+            "TRM-Craft – Update wird geladen, 42 %"
+        );
+        assert_eq!(s(json!({"phase":"installing"})).tooltip(), "TRM-Craft – Update wird installiert");
+        assert_eq!(s(json!({"phase":"ready"})).update, None);
     }
 
     #[test]

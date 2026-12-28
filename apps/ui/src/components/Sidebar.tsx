@@ -7,6 +7,7 @@ import { useT, type Key } from '../lib/i18n'
 import { useRenderCount } from '../lib/renderDebug'
 import { toggleShell } from '../lib/shell'
 import { useServerIds } from '../lib/servers'
+import { appVersion } from '../lib/format'
 import { ActivePill } from './ui'
 import { Logo } from './Logo'
 import { ServerIcon } from './ServerIcon'
@@ -84,7 +85,7 @@ export const Sidebar = memo(function Sidebar() {
           <span data-brand-logo className="block shrink-0"><Logo size={32} id="side" /></span>
           <span className="min-w-0 text-left compact:hidden">
             <span className="block text-[14.5px] font-bold leading-tight tracking-[-0.015em]">TRM-Craft</span>
-            <span className="block text-[11.5px] leading-tight text-muted">Version <span className="font-mono">v{version}</span></span>
+            <span className="block text-[11.5px] leading-tight text-muted">Version <span className="font-mono">{appVersion(version)}</span></span>
           </span>
         </button>
       </div>

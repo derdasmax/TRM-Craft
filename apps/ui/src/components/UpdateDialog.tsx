@@ -2,6 +2,7 @@ import { Download, RefreshCw } from 'lucide-react'
 import { groupChangelog } from '../lib/changelog'
 import { act } from '../lib/act'
 import { invoke } from '../lib/bridge'
+import { appVersion } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 import { Counter } from './Counter'
@@ -32,7 +33,7 @@ export function UpdateDialog() {
       <div className="p-7 text-center">
         <span className="inline-block"><Logo size={56} id="upd" /></span>
         <h2 className="mt-4 text-[21px] font-bold tracking-[-0.02em]">{t('upd.title.installing')}</h2>
-        <p className="mt-1 font-mono text-[13px] text-muted">{u.currentVersion} → <span className="text-accent">{u.version}</span></p>
+        <p className="mt-1 font-mono text-[13px] text-muted">{appVersion(u.currentVersion)} → <span className="text-accent">{appVersion(u.version)}</span></p>
         {u.phase === 'countdown'
           ? <><div className="mt-6 text-[52px] font-bold leading-none tracking-[-0.03em]"><Counter value={left} /></div><p className="mt-3 text-[13px] text-muted" role="status">{t('upd.countdown', { s: left })}</p><Button variant="ghost" className="mt-5" onClick={() => void act(() => invoke('updater.skipCountdown'))}>{t('upd.skip')}</Button></>
           : <><div className="mt-6"><Bar value={null} label={t('upd.installing')} /></div><p className="mt-3 text-[13px] text-muted" role="status">{t('upd.sub.installing')}</p></>}
@@ -57,7 +58,7 @@ export function UpdateToast() {
     <aside role="region" aria-label={t('upd.dialog.title')} data-update-card className="mat-sheet sheet-in fixed bottom-5 right-5 z-40 w-[360px] max-w-[calc(100vw-40px)] rounded-card p-5">
       <div className="flex items-center gap-3">
         <Logo size={38} id="updcard" />
-        <div className="min-w-0 flex-1"><h3 className="text-[14.5px] font-semibold leading-snug">{t('upd.popup.title', { v })}</h3><p className="text-[12px] text-muted">{t('upd.popup.sub', { c: u.currentVersion, k: channel === 'beta' ? 'Beta' : 'Stable' })}</p></div>
+        <div className="min-w-0 flex-1"><h3 className="text-[14.5px] font-semibold leading-snug">{t('upd.popup.title', { v: appVersion(v) })}</h3><p className="text-[12px] text-muted">{t('upd.popup.sub', { c: appVersion(u.currentVersion), k: channel === 'beta' ? 'Beta' : 'Stable' })}</p></div>
       </div>
       {items.length > 0 && <ul className="mt-3 space-y-1 text-[12.5px] text-dim">{items.map((it, i) => <li key={i} className="line-clamp-1">{it}</li>)}</ul>}
       {u.phase !== 'available' && <div className="mt-3.5"><Bar value={ready ? 100 : p} label={t('upd.title.downloading')} /><p className="mt-1.5 text-[12px] tabular-nums text-muted">{ready ? t('upd.sub.ready') : `${t('upd.popup.loading', { p })}${u.bytesPerSecond ? ` · ${(u.bytesPerSecond / 1048576).toFixed(1)} MB/s` : ''}`}</p></div>}

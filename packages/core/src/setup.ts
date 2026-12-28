@@ -24,6 +24,8 @@ export interface SetupState {
   fastStartupAdvice: string | null
   migration: { servers: number; backup: string; keys: number; lostKeys: string[] } | null
   autostart: AutostartMode
+  /** Neben der App im Benutzerordner liegt noch eine Installation für alle Benutzer. */
+  oldInstall: 'deb' | 'msi' | null
 }
 
 export interface SetupPartition {
@@ -63,5 +65,6 @@ export interface SetupCommands {
   'setup.legacy': { args: void; result: { path: string; servers: string[] }[] }
   'setup.import': { args: { path: string }; result: MigrationReport }
   'setup.migrationSeen': { args: void; result: void }
+  'setup.removeOldInstall': { args: void; result: void }
   'setup.autostart': { args: { mode: AutostartMode }; result: AutostartMode }
 }

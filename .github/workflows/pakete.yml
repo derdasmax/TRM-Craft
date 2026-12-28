@@ -1,7 +1,8 @@
 name: Pakete
 
 # Baut Installer und Pakete für Windows und Linux und probiert sie aus: Windows samt Brücken-Update von der
-# Electron-Version, Linux in einem frischen Debian 13. Aufgerufen von rust.yml (mit Wegwerf-Schlüssel) und release.yml.
+# Electron-Version, Linux in einem frischen Debian 13. Mit `probe` entsteht zusätzlich die nächste Version, und die App muss sich
+# selbst still darauf aktualisieren (auch: kaputtes Update, zurück zur alten Version). Aufgerufen von rust.yml (mit Wegwerf-Schlüssel) und release.yml.
 on:
   workflow_call:
     inputs:
@@ -16,21 +17,34 @@ permissions:
   contents: read
 
 jobs:
+  # Ein Wegwerf-Schlüssel für alle Probe-Pakete dieses Laufs.
+  probeschluessel:
+    if: inputs.probe
+    runs-on: ubuntu-latest
+    steps:
+      - run: npx --yes -p @tauri-apps/cli@2.13.1 tauri signer generate --ci -p probe -w probe.key > /dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-schluessel, path: 'probe.key*', retention-days: 1 }
+
   bauen:
+    needs: probeschluessel
+    if: ${{ !cancelled() && !failure() }}
     strategy:
       fail-fast: false
       matrix:
+        os: [windows, linux]
+        fassung: ${{ inputs.probe && fromJSON('["jetzt", "danach"]') || fromJSON('["jetzt"]') }}
         include:
-          - { os: windows-latest, name: windows, bundles: 'nsis,msi' }
+          - { os: windows, runner: windows-latest, bundles: nsis }
           # Älteres Ubuntu, damit die Pakete auch auf Debian 12 und Ubuntu 22.04 laufen.
-          - { os: ubuntu-22.04, name: linux, bundles: 'deb,appimage' }
-    runs-on: ${{ matrix.os }}
+          - { os: linux, runner: ubuntu-22.04, bundles: 'deb,appimage' }
+    runs-on: ${{ matrix.runner }}
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with: { key: paket }
+        with: { key: 'paket-${{ matrix.fassung }}' }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
@@ -41,7 +55,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libsoup-3.0-dev librsvg2-dev patchelf file xdg-utils
       - run: pnpm --filter @trm/ui build
-      - run: node scripts/set-version.mjs "${{ inputs.version }}"
+      # „danach“ ist eine Fehlerbehebung weiter. Sie dient nur als Ziel des Updates und muss nicht schnell sein.
+      - name: Version setzen
+        run: |
+          v="${{ inputs.version }}"
+          if [ "${{ matrix.fassung }}" = danach ]; then
+            v="${v%.*}.$((${v##*.} + 1))"
+            { echo "CARGO_PROFILE_RELEASE_LTO=off"; echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16"; echo "CARGO_PROFILE_RELEASE_OPT_LEVEL=1"; } >> "$GITHUB_ENV"
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          node scripts/set-version.mjs "$v"
+      - uses: actions/download-artifact@v4
+        if: inputs.probe
+        with: { name: probe-schluessel, path: probe }
       - name: Schlüssel bereitstellen
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -50,8 +76,9 @@ jobs:
           APT: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
           if [ "${{ inputs.probe }}" = "true" ]; then
-            pnpm tauri signer generate --ci -p probe -w "$RUNNER_TEMP/probe.key" > /dev/null
-            KEY=$(cat "$RUNNER_TEMP/probe.key"); PUB=$(cat "$RUNNER_TEMP/probe.key.pub"); PASS=probe
+            KEY=$(cat probe/probe.key); PUB=$(cat probe/probe.key.pub); PASS=probe
+            # Nur Probe-Pakete dürfen ihr Update von einem Testserver holen.
+            echo "TRM_UPDATE_PROBE=1" >> "$GITHUB_ENV"; HTTP=',"dangerousInsecureTransportProtocol":true'
           fi
           # Beim Einfügen in GitHub rutschen leicht Zeilenumbrüche mit hinein; sie gehören nie dazu.
           KEY=$(printf %s "$KEY" | tr -d ' \r\n'); PUB=$(printf %s "$PUB" | tr -d ' \r\n'); PASS=$(printf %s "$PASS" | tr -d '\r\n')
@@ -60,7 +87,7 @@ jobs:
           KEY=$(pad "$KEY"); PUB=$(pad "$PUB")
           echo "::add-mask::$PASS"; echo "::add-mask::$KEY"
           { echo "TAURI_SIGNING_PRIVATE_KEY=$KEY"; echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASS"; echo "TRM_UPDATE_PUBKEY=$PUB"; } >> "$GITHUB_ENV"
-          echo "{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$PUB\"}}}" > release.conf.json
+          echo "{\"bundle\":{\"createUpdaterArtifacts\":true},\"plugins\":{\"updater\":{\"pubkey\":\"$PUB\"${HTTP:-}}}}" > release.conf.json
           echo '{}' > apt.conf.json
           if [ "$RUNNER_OS" = Linux ] && [ "${{ inputs.probe }}" = "true" ]; then
             gpg --batch --passphrase '' --quick-generate-key 'TRM-Craft Probe <probe@example.invalid>' rsa3072 sign 1d
@@ -72,12 +99,11 @@ jobs:
             id=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10;exit}')
             scripts/apt-files.sh "$RUNNER_TEMP/apt" "$id" > apt.conf.json
           fi
-      # Windows Installer kennt keine Vorabversionen: Betas gibt es dort nur als .exe.
       - name: Pakete bauen
-        run: |
-          bundles="${{ matrix.bundles }}"
-          case "${{ inputs.version }}" in *-*) bundles="${bundles/,msi/}" ;; esac
-          pnpm tauri build --ci --bundles "$bundles" -c release.conf.json -c apt.conf.json
+        run: pnpm tauri build --ci --bundles "${{ matrix.bundles }}" -c release.conf.json -c apt.conf.json
+      - name: Archiv für Updates im Benutzerordner
+        if: runner.os == 'Linux'
+        run: scripts/linux-archive.sh "$VERSION"
       # Für dpkg ist „2.0.0-beta.1“ neuer als „2.0.0“; erst mit „~“ kommt die Beta vor der fertigen Version.
       - name: Versionsnummer der Beta im .deb
         if: runner.os == 'Linux' && contains(inputs.version, '-')
@@ -94,37 +120,70 @@ jobs:
       - run: node scripts/check-signatures.mjs target/release/bundle
       - uses: actions/upload-artifact@v4
         with:
-          name: paket-${{ matrix.name }}
+          name: ${{ inputs.probe && 'probe' || 'paket' }}-${{ matrix.os }}-${{ matrix.fassung }}
           if-no-files-found: error
           path: |
             target/release/bundle/nsis/*-setup.exe*
-            target/release/bundle/msi/*.msi*
             target/release/bundle/deb/*.deb*
             target/release/bundle/appimage/*.AppImage*
+            target/release/bundle/archiv/*.tar.gz*
 
   windows:
     timeout-minutes: 45
     needs: bauen
-    if: ${{ !contains(inputs.version, '-') }}
+    if: ${{ !cancelled() && needs.bauen.result == 'success' && !contains(inputs.version, '-') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: paket-windows, path: paket }
+        with: { name: "${{ inputs.probe && 'probe' || 'paket' }}-windows-jetzt", path: paket }
       - name: Installieren, Brücken-Update, Deinstallieren
         shell: pwsh
         run: |
           $setup = (Get-ChildItem paket -Recurse -Filter *-setup.exe).FullName
-          $msi = (Get-ChildItem paket -Recurse -Filter *.msi).FullName
-          ./e2e/paket-windows.ps1 $setup $msi
+          ./e2e/paket-windows.ps1 $setup
 
-  debian13:
+  # Die App findet, lädt und installiert die nächste Version selbst. Dabei darf kein fremdes Fenster erscheinen.
+  update-windows:
     timeout-minutes: 30
     needs: bauen
+    if: ${{ !cancelled() && inputs.probe && needs.bauen.result == 'success' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: probe-windows-jetzt, path: jetzt }
+      - uses: actions/download-artifact@v4
+        with: { name: probe-windows-danach, path: danach }
+      - name: Stilles Update, kaputtes Update, Umzug vom MSI
+        shell: pwsh
+        run: ./e2e/update-windows.ps1 jetzt danach "${{ inputs.version }}"
+
+  update-linux:
+    timeout-minutes: 30
+    needs: bauen
+    if: ${{ !cancelled() && inputs.probe && needs.bauen.result == 'success' }}
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: paket-linux, path: paket }
+        with: { name: probe-linux-jetzt, path: jetzt }
+      - uses: actions/download-artifact@v4
+        with: { name: probe-linux-danach, path: danach }
+      - run: v="${{ inputs.version }}"; ./e2e/update-linux.sh jetzt "$v" danach "${v%.*}.$((${v##*.} + 1))"
+        shell: bash
+
+  debian13:
+    timeout-minutes: 30
+    needs: bauen
+    if: ${{ !cancelled() && needs.bauen.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.probe && 'probe' || 'paket' }}-linux-jetzt", path: paket }
       - run: ./e2e/paket-linux.sh "$(find paket -name '*.deb')" "$(find paket -name '*.AppImage')"

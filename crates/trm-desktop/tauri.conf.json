@@ -30,7 +30,6 @@
     "active": true,
     "targets": [
       "nsis",
-      "msi",
       "deb",
       "appimage"
     ],
@@ -65,12 +64,8 @@
         ],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",
-        "installerHooks": "pakete/installer.nsh"
-      },
-      "wix": {
-        "language": [
-          "de-DE"
-        ]
+        "installerHooks": "pakete/installer.nsh",
+        "template": "pakete/installer.nsi"
       }
     },
     "linux": {
@@ -80,10 +75,32 @@
         "recommends": [
           "pkexec",
           "libsecret-1-0"
-        ]
+        ],
+        "files": {
+          "/usr/share/icons/hicolor/16x16/apps/trm-craft-app.png": "icons/16x16.png",
+          "/usr/share/icons/hicolor/24x24/apps/trm-craft-app.png": "icons/24x24.png",
+          "/usr/share/icons/hicolor/32x32/apps/trm-craft-app.png": "icons/32x32.png",
+          "/usr/share/icons/hicolor/48x48/apps/trm-craft-app.png": "icons/48x48.png",
+          "/usr/share/icons/hicolor/64x64/apps/trm-craft-app.png": "icons/64x64.png",
+          "/usr/share/icons/hicolor/128x128/apps/trm-craft-app.png": "icons/128x128.png",
+          "/usr/share/icons/hicolor/256x256/apps/trm-craft-app.png": "icons/256x256.png",
+          "/usr/share/icons/hicolor/512x512/apps/trm-craft-app.png": "icons/512x512.png",
+          "/usr/share/icons/hicolor/scalable/apps/trm-craft-app.svg": "icons/icon.svg"
+        }
       },
       "appimage": {
-        "bundleMediaFramework": false
+        "bundleMediaFramework": false,
+        "files": {
+          "/usr/share/icons/hicolor/16x16/apps/trm-craft-app.png": "icons/16x16.png",
+          "/usr/share/icons/hicolor/24x24/apps/trm-craft-app.png": "icons/24x24.png",
+          "/usr/share/icons/hicolor/32x32/apps/trm-craft-app.png": "icons/32x32.png",
+          "/usr/share/icons/hicolor/48x48/apps/trm-craft-app.png": "icons/48x48.png",
+          "/usr/share/icons/hicolor/64x64/apps/trm-craft-app.png": "icons/64x64.png",
+          "/usr/share/icons/hicolor/128x128/apps/trm-craft-app.png": "icons/128x128.png",
+          "/usr/share/icons/hicolor/256x256/apps/trm-craft-app.png": "icons/256x256.png",
+          "/usr/share/icons/hicolor/512x512/apps/trm-craft-app.png": "icons/512x512.png",
+          "/usr/share/icons/hicolor/scalable/apps/trm-craft-app.svg": "icons/icon.svg"
+        }
       }
     }
   },

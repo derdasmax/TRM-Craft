@@ -18,7 +18,7 @@ pub fn xdg_autostart_desktop(exe: &str) -> Result<String, String> {
         return Err("Der Programmpfad enthält unerlaubte Zeichen.".into());
     }
     let escaped = exe.replace('\\', "\\\\").replace(' ', "\\ ");
-    Ok(format!("[Desktop Entry]\nType=Application\nName=TRM-Craft\nComment=Minecraft-Server verwalten\nTryExec={exe}\nExec={escaped} --hidden\nIcon=trm-craft\nTerminal=false\nCategories=Game;Utility;\nX-GNOME-Autostart-enabled=true\n"))
+    Ok(format!("[Desktop Entry]\nType=Application\nName=TRM-Craft\nComment=Minecraft-Server verwalten\nTryExec={exe}\nExec={escaped} --hidden\nIcon=trm-craft-app\nTerminal=false\nCategories=Game;Utility;\nX-GNOME-Autostart-enabled=true\n"))
 }
 
 /// Windows: Wert unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.

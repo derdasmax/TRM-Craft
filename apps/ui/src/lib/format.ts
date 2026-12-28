@@ -6,6 +6,9 @@ export const dateTime = (t: number | string): string => new Date(t).toLocaleStri
 export const day = (t: number | string): string => new Date(t).toLocaleDateString(locale(), { dateStyle: 'medium' })
 export const clock = (t: number | string): string => new Date(t).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
+/** Versionen der App: Ein größeres Update heißt „2.2“, nicht „2.2.0“. */
+export const appVersion = (v: string | null | undefined): string => (v ?? '').replace(/^(\d+\.\d+)\.0$/, '$1')
+
 const KB = 1024, MB = KB * 1024, GB = MB * 1024
 export function fileSize(bytes: number): string {
   if (bytes < KB) return `${bytes} B`

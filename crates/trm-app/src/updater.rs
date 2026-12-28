@@ -10,7 +10,6 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use trm_platform::Os;
 use trm_remote::protocol::ApiError;
 
 const REPO: &str = "derdasmax/TRM-Craft";
@@ -24,15 +23,28 @@ pub struct Found {
     pub notes: String,
 }
 
+/// Name einer Version für Menschen: Ein größeres Update heißt „2.2“, nicht „2.2.0“.
+pub fn label(version: &str) -> &str {
+    match version.strip_suffix(".0") {
+        Some(v) if v.split('.').count() == 2 && v.split('.').all(|p| p.parse::<u32>().is_ok()) => v,
+        _ => version,
+    }
+}
+
 /// Was die Fensterhülle für Updates kann. Alle Aufrufe dürfen dauern.
 pub trait Updates: Send + Sync {
     /// Liest die Versionsangaben unter `manifest`. `None`: Es gibt nichts Neueres (bei `any` zählt jede andere Version).
     fn find(&self, manifest: &str, any: bool) -> Result<Option<Found>, String>;
     /// Lädt das zuletzt Gefundene und prüft die Signatur. `progress(gelesen, gesamt)`.
     fn download(&self, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<(), String>;
-    /// Installiert das Geladene. Unter Windows endet dabei die App; `relaunch` öffnet sie danach wieder.
-    fn install(&self, relaunch: bool) -> Result<(), String>;
-    /// Geht das ohne Rückfrage (Passwort)? Nur dann wird beim Beenden still installiert.
+    /// Prüft das Geladene und setzt es ein bzw. legt alles dafür bereit. Danach folgt immer `finish`, sobald die Server stehen.
+    fn install(&self) -> Result<(), String>;
+    /// Schließt das Update ab. Mit `relaunch` endet die App dabei, und die neue Version öffnet sich.
+    /// `false`: Den Neustart muss der Aufrufer übernehmen.
+    fn finish(&self, relaunch: bool) -> bool;
+    /// Setzt die aufgehobene vorige Version wieder ein, ohne Internet. `false`: Sie ist nicht mehr da.
+    fn restore(&self, version: &str) -> bool;
+    /// Geht das ohne Rückfrage (Passwort)? Nur dann wird von selbst installiert.
     fn silent(&self) -> bool;
 }
 
@@ -323,20 +335,14 @@ impl App {
             s.phase = "installing";
             s.seconds_left = None;
         });
-        // Unter Linux lässt sich die App im Betrieb ersetzen. Bricht jemand die Passwort-Abfrage ab, laufen die Server einfach weiter.
-        let first = self.dirs.os != Os::Windows;
-        if first {
-            if let Err(e) = u.with.install(true) {
-                return self.updater_fail(&format!("Die Installation ist fehlgeschlagen: {e}"));
-            }
+        // Erst prüfen und bereitlegen, dann stoppen: Taugt das Update nichts, laufen die Server einfach weiter.
+        if let Err(e) = u.with.install() {
+            return self.updater_fail(&format!("Die Installation ist fehlgeschlagen: {e}"));
         }
         self.shutdown(true);
-        if !first {
-            if let Err(e) = u.with.install(true) {
-                self.updater_fail(&format!("Die Installation ist fehlgeschlagen: {e}"));
-            }
+        if !u.with.finish(true) {
+            self.host.relaunch();
         }
-        self.host.relaunch();
     }
 
     fn updater_install_later(&self) {
@@ -364,8 +370,9 @@ impl App {
         let auto = self.setting("updates")["autoInstall"] == true && !self.updater_left();
         if auto && self.updater.phase() == "ready" && self.updater.with.silent() {
             if let Some(_busy) = self.updater_begin() {
-                if let Err(e) = self.updater.with.install(false) {
-                    self.warn(&format!("Update beim Beenden: {e}"));
+                match self.updater.with.install() {
+                    Ok(()) => drop(self.updater.with.finish(false)),
+                    Err(e) => self.warn(&format!("Update beim Beenden: {e}")),
                 }
             }
         }
@@ -406,12 +413,21 @@ impl App {
                 self.version
             ));
             let w = &self.updater.with;
-            let done = w.find(&manifest(Some(&target)), true).and_then(|f| match f {
-                Some(f) if f.version == target => w.download(&mut |_, _| {}).and_then(|()| w.install(true)),
-                _ => Err("Diese Version gibt es nicht mehr.".into()),
-            });
+            // Die vorige Version liegt normalerweise noch hier. Nur sonst wird sie neu geladen.
+            let done = if w.restore(&target) {
+                Ok(())
+            } else {
+                w.find(&manifest(Some(&target)), true).and_then(|f| match f {
+                    Some(f) if f.version == target => w.download(&mut |_, _| {}).and_then(|()| w.install()),
+                    _ => Err("Diese Version gibt es nicht mehr.".into()),
+                })
+            };
             match done {
-                Ok(()) => return true,
+                Ok(()) => {
+                    self.shutdown(false);
+                    w.finish(true);
+                    return true;
+                }
                 // Zum Beispiel ohne Internet: normal weiterstarten.
                 Err(e) => self.warn(&format!("Zurückholen nicht möglich: {e}")),
             }
@@ -465,8 +481,10 @@ impl App {
             self.updater_check(false);
             if before != "ready" && self.updater.phase() == "ready" && self.setting("notifications")["desktop"] == true {
                 let v = lock(&self.updater.state).version.clone().unwrap_or_default();
-                self.host
-                    .notify("TRM-Craft", &format!("Version {v} ist geladen und kann installiert werden."));
+                self.host.notify(
+                    "TRM-Craft",
+                    &format!("Version {} ist geladen und kann installiert werden.", label(&v)),
+                );
             }
         }
         if self.updater.phase() != "ready" || self.updater_left() {
@@ -478,7 +496,8 @@ impl App {
             Some("night") => in_window(Local::now().time(), s["nightTime"].as_str().unwrap_or("04:00")),
             _ => false,
         };
-        if now {
+        // Von selbst nur, wenn dabei kein Fenster mit einer Passwort-Frage aufgeht.
+        if now && self.updater.with.silent() {
             self.updater_install_later();
         }
     }
@@ -519,6 +538,8 @@ pub mod testing {
         /// Adresse der Versionsangaben → Version.
         pub offers: Mutex<Vec<(String, String)>>,
         pub fail_install: AtomicBool,
+        /// Liegt die vorige Version noch auf der Platte?
+        pub kept: AtomicBool,
         pub log: Mutex<Vec<String>>,
     }
 
@@ -543,12 +564,20 @@ pub mod testing {
             self.note("download".into());
             Ok(())
         }
-        fn install(&self, relaunch: bool) -> Result<(), String> {
-            self.note(format!("install {relaunch}"));
+        fn install(&self) -> Result<(), String> {
+            self.note("install".into());
             if self.fail_install.load(Ordering::SeqCst) {
                 return Err("abgebrochen".into());
             }
             Ok(())
+        }
+        fn finish(&self, relaunch: bool) -> bool {
+            self.note(format!("finish {relaunch}"));
+            false
+        }
+        fn restore(&self, version: &str) -> bool {
+            self.note(format!("restore {version}"));
+            self.kept.load(Ordering::SeqCst)
         }
         fn silent(&self) -> bool {
             true

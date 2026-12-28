@@ -244,6 +244,7 @@ export const commandRoles: Record<CommandName, Role> = {
   'setup.import': 'owner',
   'setup.migrationSeen': 'owner',
   'setup.autostart': 'owner',
+  'setup.removeOldInstall': 'owner',
   'updater.getState': 'viewer',
   'updater.check': 'admin',
   'updater.download': 'admin',

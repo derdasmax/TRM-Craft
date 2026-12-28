@@ -15,6 +15,7 @@ pub mod power;
 mod proc;
 mod secret;
 pub mod services;
+pub mod userinstall;
 
 pub use dirs::{AppDirs, DirsInput};
 pub use distro::{parse_os_release, Distro, DistroKind};

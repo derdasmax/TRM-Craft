@@ -45,7 +45,9 @@ Beim ersten Start fragt TRM-Craft nach dem System. Wählst du das falsche, sagt 
 
 **Fehlt „WebView2“?** Windows 11 bringt es mit. Unter Windows 10 lädt der Installer es bei Bedarf selbst nach.
 
-**Für Admins:** Es gibt zusätzlich ein MSI-Paket (`TRM-Craft-<Version>.msi`). Es installiert für alle Benutzer.
+**Updates** laufen still: kein Installer-Fenster, keine Rückfrage. Die App lädt im Hintergrund und erneuert sich beim Beenden oder mit „Jetzt neu starten“.
+
+**Hattest du das MSI-Paket (bis 2.1)?** Das gibt es nicht mehr. Nach dem nächsten Update läuft TRM-Craft aus deinem Benutzerordner. Oben erscheint dann „Alte Installation entfernen“, dafür fragt Windows einmal nach Administratorrechten.
 
 ### Du hast schon TRM-Craft 1.x
 
@@ -79,38 +81,16 @@ Beim Deinstallieren wirst du gefragt, ob die Server gelöscht werden sollen. Ohn
    sudo apt install ./Downloads/trm-craft_*_amd64.deb
    ```
 
-3. Starte **TRM-Craft** über das Startmenü.
-
-### Updates zusammen mit dem System
-
-Mit dieser Paketquelle kommt TRM-Craft über die normale Systemaktualisierung. Sie ist signiert.
-
-> Die Paketquelle gibt es, sobald in einem Release die Datei `InRelease` liegt. Fehlt sie, aktualisiert sich TRM-Craft trotzdem selbst, siehe unten.
-
-```bash
-sudo curl -fsSL -o /usr/share/keyrings/trm-craft.gpg https://github.com/derdasmax/TRM-Craft/releases/latest/download/trm-craft-archive-keyring.gpg
-```
-
-```bash
-sudo tee /etc/apt/sources.list.d/trm-craft.sources > /dev/null <<'QUELLE'
-Types: deb
-URIs: https://github.com/derdasmax/TRM-Craft/releases/latest/download/
-Suites: ./
-Signed-By: /usr/share/keyrings/trm-craft.gpg
-QUELLE
-```
-
-```bash
-sudo apt update && sudo apt install trm-craft
-```
-
-Ohne Paketquelle lädt die App ihre Updates selbst, prüft die Signatur und fragt beim Installieren nach deinem Passwort.
+3. Starte **TRM-Craft** über das Startmenü. Beim ersten Start legt es sich in deinen Benutzerordner (`~/.local/opt/trm-craft`). Ab dann aktualisiert es sich still und ohne Passwort.
+4. Oben erscheint „Alte Installation entfernen“: Das System-Paket wird nicht mehr gebraucht. Dafür fragt Linux einmal nach deinem Passwort. Du kannst es auch behalten, es stört nicht.
 
 ### Ohne Installation: AppImage
 
 ```bash
 chmod +x TRM-Craft-*-x86_64.AppImage && ./TRM-Craft-*-x86_64.AppImage
 ```
+
+Das AppImage trägt sich selbst ins Startmenü ein und erneuert sich an Ort und Stelle.
 
 Auf gehärteten Systemen kann das AppImage scheitern. Nimm dann das `.deb`:
 
@@ -121,7 +101,7 @@ Auf gehärteten Systemen kann das AppImage scheitern. Nimm dann das `.deb`:
 
 ### TRM-Craft auf gehärteten Systemen
 
-- **`noexec`:** TRM-Craft führt nichts aus `/tmp` aus. Java, PHP und `cloudflared` liegen unter `~/.local/share/trm-craft/tools`. Ist auch dein persönlicher Ordner mit `noexec` eingebunden, können Server nicht starten. Der Error-Assistent erkennt das und sagt, welcher Ordner betroffen ist.
+- **`noexec`:** TRM-Craft führt nichts aus `/tmp` aus. Java, PHP und `cloudflared` liegen unter `~/.local/share/trm-craft/tools`. Ist auch dein persönlicher Ordner mit `noexec` eingebunden, können Server nicht starten. TRM-Craft selbst läuft dann aus dem System-Paket weiter und fragt bei Updates nach dem Passwort. Der Error-Assistent erkennt das und sagt, welcher Ordner betroffen ist.
 - **AppArmor:** Es liegt kein eigenes Profil bei. Debian beschränkt nur Programme, für die ein Profil existiert, und für TRM-Craft, Java, den Bedrock-Server und playit gibt es keines. Ein eigenes Profil würde also nichts freischalten. Blockiert deine Installation doch etwas, steht es hier:
 
   ```bash

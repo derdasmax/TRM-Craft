@@ -6479,10 +6479,13 @@ name = "trm-desktop"
 version = "2.0.0-dev"
 dependencies = [
  "arboard",
+ "flate2",
+ "gtk",
  "open",
  "rfd",
  "serde",
  "serde_json",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-global-shortcut",

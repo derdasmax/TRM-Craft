@@ -1,7 +1,7 @@
 # Prüft die Windows-Pakete wie auf einem echten PC: alte Electron-Version 1.1.0 installieren, Daten anlegen,
 # Brücken-Update genau so starten wie ihr Updater, danach Daten, Startzeit, Speicher und Deinstallation prüfen.
-# Aufruf: pwsh e2e/paket-windows.ps1 <setup.exe> <paket.msi>     (nur in der CI: Das Skript verändert den Benutzerordner.)
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Msi)
+# Aufruf: pwsh e2e/paket-windows.ps1 <setup.exe>     (nur in der CI: Das Skript verändert den Benutzerordner.)
+param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Dieses Skript ist nur für die CI gedacht.' }
 $script:failed = 0
@@ -63,10 +63,10 @@ $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TRM-Craft.lnk'
 $target = if (Test-Path $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } else { 'fehlt' }
 Check 'Verknüpfung zeigt auf die neue Version' ($target -like '*trm-craft.exe' -and $target -notlike '*Programs*') $target
 Stop-App
-# Vergleich mit der veröffentlichten 2.0.0 auf demselben Rechner. Sie wird darüber installiert, danach kommt die neue wieder darauf.
-$pub = Join-Path $env:RUNNER_TEMP 'v200.exe'
-Invoke-WebRequest 'https://github.com/derdasmax/TRM-Craft/releases/download/v2.0.0/TRM-Craft-Setup-2.0.0.exe' -OutFile $pub
-Check 'veröffentlichte 2.0.0 installiert' ((Run $pub '/S' 180) -eq 0)
+# Vergleich mit der veröffentlichten 2.1.0 auf demselben Rechner. Sie wird darüber installiert, danach kommt die neue wieder darauf.
+$pub = Join-Path $env:RUNNER_TEMP 'v210.exe'
+Invoke-WebRequest 'https://github.com/derdasmax/TRM-Craft/releases/download/v2.1.0/TRM-Craft-Setup-2.1.0.exe' -OutFile $pub
+Check 'veröffentlichte 2.1.0 installiert' ((Run $pub '/S' 180) -eq 0)
 Stop-App
 # Programm und Daten für den Vergleich beiseitelegen.
 $tmp = $env:RUNNER_TEMP
@@ -74,29 +74,20 @@ Copy-Item (Split-Path $new) "$tmp\v-alt" -Recurse
 Copy-Item $data "$tmp\vorlage" -Recurse
 Note ('Vorher: Installer {0:N1} MB, installiert {1} MB' -f ((Get-Item $pub).Length / 1MB), (Folder-MB (Split-Path $new)))
 
-# 4. Update von 2.0.0 auf die neue Version, so wie es der eingebaute Updater startet, danach stille Deinstallation: Daten bleiben.
+# 4. Update von 2.1.0 auf die neue Version, so wie es der eingebaute Updater startet, danach stille Deinstallation: Daten bleiben.
 # Nicht mit -Wait: Das wartet auch auf die App, die der Installer danach öffnet.
 $again = Start-Process $Setup '/P','/R','/UPDATE' -PassThru
 [void]$again.WaitForExit(180000)
-Check 'Update von 2.0.0' ($again.ExitCode -eq 0 -and (WaitFor { Get-Process trm-craft -ErrorAction SilentlyContinue } 40))
+Check 'Update von 2.1.0' ($again.ExitCode -eq 0 -and (WaitFor { Get-Process trm-craft -ErrorAction SilentlyContinue } 40))
 Stop-App
 Note ('Nachher: Installer {0:N1} MB, installiert {1} MB' -f ((Get-Item $Setup).Length / 1MB), (Folder-MB (Split-Path $new)))
 Copy-Item (Split-Path $new) "$tmp\v-neu" -Recurse
 & "$PSScriptRoot\vergleich-windows.ps1" -Alt "$tmp\v-alt" -Neu "$tmp\v-neu" -Daten "$tmp\vorlage"
-Check 'nicht langsamer und nicht hungriger als 2.0.0' ($LASTEXITCODE -eq 0)
+Check 'nicht langsamer und nicht hungriger als 2.1.0' ($LASTEXITCODE -eq 0)
 Remove-Item Env:TRM_DATA_DIR -ErrorAction SilentlyContinue
 [void](Run (Join-Path $env:LOCALAPPDATA 'TRM-Craft\uninstall.exe') '/S' 120)
 Check 'stille Deinstallation entfernt das Programm' (WaitFor { -not (Test-Path $new) } 40)
 Check 'Daten bleiben nach der Deinstallation' (Test-Path (Join-Path $data 'servers\altserver\world\level.dat'))
-
-# 5. MSI
-$code = Run 'msiexec' @('/i', "`"$Msi`"", '/qn', '/norestart') 240
-# Das MSI nimmt den Ordner einer früheren Installation, sonst „Programme“.
-$msiExe = @((Join-Path $env:ProgramFiles 'TRM-Craft\trm-craft.exe'), $new) | Where-Object { Test-Path $_ } | Select-Object -First 1
-Check 'MSI installiert' ($code -eq 0 -and $msiExe) "Code $($code) $msiExe"
-if (-not $msiExe) { Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU:\SOFTWARE\TRM' -Recurse -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { "$_" -match 'TRM' } | Format-List | Out-String | Write-Host }
-$code = Run 'msiexec' @('/x', "`"$Msi`"", '/qn', '/norestart') 240
-Check 'MSI deinstalliert' ($code -eq 0 -and $msiExe -and -not (Test-Path $msiExe)) "Code $($code)"
 
 if ($script:failed) { Write-Host "$($script:failed) Prüfung(en) fehlgeschlagen"; exit 1 }
 Write-Host 'Alle Paket-Prüfungen bestanden'

@@ -12,7 +12,7 @@ use trm_core::records::ServerFile;
 use trm_platform::boot::{self, Boot, Visit};
 use trm_platform::dirs::DirsError;
 use trm_platform::dualboot::{self as dual, FastStartup, Partition};
-use trm_platform::firewall::{elevate_windows, Cmd};
+use trm_platform::firewall::{elevate_linux, elevate_windows, Cmd};
 use trm_platform::{check_choice, parse_os_release, services, user_ids, AppDirs, DirsInput, Os};
 use trm_remote::protocol::{ApiError, ErrorCode};
 
@@ -142,6 +142,7 @@ impl App {
                 Ok(Value::Null)
             }
             "autostart" => self.set_autostart(a),
+            "removeOldInstall" => self.remove_old_install(),
             _ => return None,
         })
     }
@@ -172,6 +173,7 @@ impl App {
             "toolsDir": self.dirs.tools.to_string_lossy(),
             "fastStartup": fast, "fastStartupAdvice": (fast == FastStartup::On).then_some(dual::FAST_STARTUP_ADVICE),
             "migration": read_json(&self.dirs.config.join(REPORT)), "autostart": self.autostart(),
+            "oldInstall": self.old_install().map(|o| o.kind()),
         })
     }
 
@@ -456,6 +458,65 @@ impl App {
         serde_json::to_value(r).map_err(internal)
     }
 
+    // ---------- Frühere Installation für alle Benutzer ----------
+
+    /// Bis 2.1 gab es Installationen, die dem ganzen Computer gehören. Läuft die App schon im Benutzerordner, ist die alte überflüssig.
+    fn old_install(&self) -> Option<OldInstall> {
+        let exe = own_exe().ok()?;
+        let quick = Duration::from_secs(10);
+        if self.dirs.os == Os::Linux {
+            if trm_platform::userinstall::from_system(&exe) || !self.packaged {
+                return None;
+            }
+            let r = self.sys.run("dpkg-query", &["-W", "-f=${db:Status-Status}", "trm-craft"], quick);
+            return (r.code == 0 && r.stdout.trim() == "installed").then_some(OldInstall::Deb);
+        }
+        let key = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+        let r = self.sys.run("reg", &["query", key, "/s", "/f", "TRM-Craft", "/d", "/e"], quick);
+        msi_code(&r.stdout).map(OldInstall::Msi)
+    }
+
+    /// Fragt genau einmal nach Admin-Rechten. Server, Welten und Einstellungen gehören nicht zur Installation und bleiben.
+    fn remove_old_install(&self) -> Res {
+        let old = self.old_install().ok_or_else(|| bad("Es gibt keine alte Installation mehr."))?;
+        let limit = Duration::from_secs(300);
+        let exe = own_exe().map_err(internal)?;
+        // Das MSI kann im selben Ordner liegen. Dann nähme es das laufende Programm mit.
+        let keep = self.dirs.cache.join("programm.sicher");
+        let r = match &old {
+            OldInstall::Deb => {
+                // Die Bibliotheken kamen mit dem Paket. Ohne diese Zeile räumt `apt autoremove` sie später weg.
+                let script = "for p in $(dpkg-query -W -f='${Depends}' trm-craft | tr ',|' '\\n\\n' | sed 's/(.*//'); do apt-mark manual \"$p\" >/dev/null 2>&1; done; exec dpkg -r trm-craft";
+                let c = elevate_linux("/bin/sh", &["-c", script]);
+                self.sys
+                    .run(&c.program, &c.args.iter().map(String::as_str).collect::<Vec<_>>(), limit)
+            }
+            OldInstall::Msi(code) => {
+                std::fs::copy(&exe, &keep).map_err(internal)?;
+                let c = elevate_windows("msiexec.exe", &["/x", code, "/qn", "/norestart"]);
+                self.sys
+                    .run(&c.program, &c.args.iter().map(String::as_str).collect::<Vec<_>>(), limit)
+            }
+        };
+        if matches!(old, OldInstall::Msi(_)) {
+            if !exe.is_file() {
+                std::fs::copy(&keep, &exe).map_err(internal)?;
+            }
+            let _ = std::fs::remove_file(keep);
+        }
+        if r.missing {
+            return Err(internal(
+                "Die Passwort-Abfrage (pkexec) ist nicht installiert. Installiere das Paket „pkexec“.",
+            ));
+        }
+        if self.old_install().is_some() {
+            return Err(internal(
+                "Die alte Installation ist noch da. Bestätige die Abfrage des Systems, dann klappt es.",
+            ));
+        }
+        Ok(Value::Null)
+    }
+
     // ---------- Start mit dem Computer ----------
 
     fn config_home(&self) -> PathBuf {
@@ -477,16 +538,33 @@ impl App {
         }
     }
 
+    /// Zeigt der Autostart noch auf eine frühere Installation (Umzug, verschobenes AppImage), bekommt er das laufende Programm.
+    pub fn repair_autostart(&self) -> Result<bool, ApiError> {
+        if self.autostart() != "login" {
+            return Ok(false);
+        }
+        let exe = own_exe().map_err(internal)?;
+        let now = if self.dirs.os == Os::Windows {
+            let key = format!("HKCU\\{}", services::WINDOWS_RUN_KEY);
+            self.sys
+                .run("reg", &["query", &key, "/v", "TRM-Craft"], Duration::from_secs(10))
+                .stdout
+        } else {
+            std::fs::read_to_string(self.config_home().join("autostart/trm-craft.desktop")).unwrap_or_default()
+        };
+        if now.contains(&*exe.to_string_lossy()) && !now.contains("Icon=trm-craft\n") {
+            return Ok(false);
+        }
+        self.set_autostart(&json!({ "mode": "login" })).map(|_| true)
+    }
+
     fn set_autostart(&self, a: &Value) -> Res {
         let mode = a["mode"].as_str().unwrap_or("");
         let known = ["off", "login"].contains(&mode) || (mode == "service" && self.dirs.os == Os::Linux);
         if !known {
             return Err(bad("Unbekannte Startart."));
         }
-        // Als AppImage läuft das Programm aus einem flüchtigen Ordner; `APPIMAGE` nennt die Datei selbst.
-        let exe = std::env::var("APPIMAGE")
-            .map_or_else(|_| std::env::current_exe(), |p| Ok(p.into()))
-            .map_err(internal)?;
+        let exe = own_exe().map_err(internal)?;
         let exe = exe.to_string_lossy();
         let quick = Duration::from_secs(20);
         if self.dirs.os == Os::Windows {
@@ -540,6 +618,36 @@ impl App {
         }
         Ok(mode.into())
     }
+}
+
+/// Installation für alle Benutzer aus einer früheren Version.
+enum OldInstall {
+    Deb,
+    /// Kennung des Pakets, zum Beispiel `{1234…}`.
+    Msi(String),
+}
+
+impl OldInstall {
+    fn kind(&self) -> &'static str {
+        match self {
+            OldInstall::Deb => "deb",
+            OldInstall::Msi(_) => "msi",
+        }
+    }
+}
+
+/// Sucht in der Ausgabe von `reg query … /s` nach einem Windows-Installer-Paket (Schlüssel in geschweiften Klammern).
+fn msi_code(out: &str) -> Option<String> {
+    let hit = |l: &&str| l.starts_with("HKEY_LOCAL_MACHINE") && l.trim_end().ends_with('}');
+    let line = out.lines().find(hit)?.trim_end();
+    let code = &line[line.rfind('{')?..];
+    let ok = code.len() == 38 && code[1..37].chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    ok.then(|| code.to_string())
+}
+
+/// Als AppImage läuft das Programm aus einem flüchtigen Ordner; `APPIMAGE` nennt die Datei selbst.
+fn own_exe() -> std::io::Result<PathBuf> {
+    std::env::var("APPIMAGE").map_or_else(|_| std::env::current_exe(), |p| Ok(p.into()))
 }
 
 fn read_json(p: &Path) -> Option<Value> {

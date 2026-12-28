@@ -14,7 +14,7 @@ import { loaderLabel, supportsMods } from '../lib/ext'
 import { useT, type Key } from '../lib/i18n'
 import { byAge } from '../lib/servers'
 import { useStore } from '../lib/store'
-import { clock, locale } from '../lib/format'
+import { appVersion, clock, locale } from '../lib/format'
 
 type ItemState = 'idle' | 'running' | 'done' | 'error'
 const STEPS: Key[] = ['uc.step.download', 'uc.step.verify', 'uc.step.stop', 'uc.step.install', 'uc.step.restart']
@@ -113,10 +113,11 @@ export function UpdatesPage() {
     void scan()
   }
   const pending = tasks.length + (phase === 'available' ? 1 : 0)
-  const v = { v: u?.version ?? '' }
+  const v = { v: appVersion(u?.version) }
   const line = phase === 'available' ? t('upd.available', v) : phase === 'downloading' ? t('upd.downloading', v) : phase === 'ready' ? t('upd.ready', v)
     : phase === 'countdown' ? t('upd.countdown', { s: u?.secondsLeft ?? 0 }) : phase === 'installing' ? t('upd.installing') : phase === 'error' ? t('upd.error', { e: u?.error ?? '' }) : phase === 'checking' ? t('upd.checking') : t('upd.uptodate')
   const mode = settings.installMode
+  const now = releases?.find((r) => r.current)
 
   return (
     <div className="page-pad mx-auto max-w-[1080px]">
@@ -129,7 +130,7 @@ export function UpdatesPage() {
         <div className="flex flex-wrap items-center gap-4">
           <Logo size={54} id="upage" />
           <div className="min-w-0 flex-1">
-            <h2 className="t-head">TRM-Craft <span className="font-mono text-[14px] font-medium text-muted">{u?.currentVersion}{appPending && u?.version ? <> → <span className="text-accent">{u.version}</span></> : null}</span></h2>
+            <h2 className="t-head">TRM-Craft <span className="font-mono text-[14px] font-medium text-muted">{appVersion(u?.currentVersion)}{appPending && u?.version ? <> → <span className="text-accent">{appVersion(u.version)}</span></> : null}</span></h2>
             <p className={clsx('mt-0.5 text-[13px]', phase === 'error' ? 'text-danger' : 'text-muted')}>{line}</p>
           </div>
           {phase === 'available' && <Button onClick={() => void act(() => invoke('updater.download'))}><Download size={15} strokeWidth={2} />{t('upd.dialog.now')}</Button>}
@@ -146,6 +147,13 @@ export function UpdatesPage() {
           <p className="w-full text-[12.5px] text-muted">{t(mode === 'idle' ? 'uc.when.idle.hint' : mode === 'night' ? 'uc.when.night.hint' : 'uc.when.manual.hint')}</p>
         </div>
       </section>
+
+      {now?.notes && !appPending && (
+        <section className="mb-6" data-news={now.version}>
+          <h2 className="mb-2 px-1 text-[13px] font-semibold text-dim">{t('uc.news', { v: appVersion(now.version) })}</h2>
+          <div className="card max-h-[340px] overflow-y-auto px-6 py-5"><Changelog notes={now.notes} /></div>
+        </section>
+      )}
 
       <section className="mb-6">
         <h2 className="mb-2 px-1 text-[13px] font-semibold text-dim">{t('uc.items')}</h2>
@@ -189,11 +197,11 @@ export function UpdatesPage() {
           {relError && !releases ? <p className="py-5 text-[13px] text-muted">{t('uc.timeline.error')}</p> : !releases ? <div className="skeleton my-4 h-12 rounded-[12px]" /> : releases.map((r) => (
             <div key={r.version} className="py-3.5" data-release={r.version}>
               <div className="flex min-h-[28px] flex-wrap items-center gap-2.5">
-                <span className="font-mono text-[14px] font-medium">{r.version}</span>
+                <span className="font-mono text-[14px] font-medium">{appVersion(r.version)}</span>
                 {r.current && <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[12px] font-medium text-accent">{t('uc.running')}</span>}
                 {r.prerelease && <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[12px] font-medium text-warn">Beta</span>}
                 <span className="text-[12.5px] text-muted">{r.date ? new Date(r.date).toLocaleDateString(locale(), { day: '2-digit', month: 'short', year: 'numeric' }) : ''}</span>
-                {!r.current && r.installable !== false && <Button variant="ghost" size="sm" className="ml-auto" onClick={async () => { if (await askConfirm(t('uc.rollback.confirm', { v: r.version }), { confirm: t('uc.rollback'), danger: true })) await act(() => invoke('updater.rollback', r.version)) }}>{t('uc.rollback')}</Button>}
+                {!r.current && r.installable !== false && <Button variant="ghost" size="sm" className="ml-auto" onClick={async () => { if (await askConfirm(t('uc.rollback.confirm', { v: appVersion(r.version) }), { confirm: t('uc.rollback'), danger: true })) await act(() => invoke('updater.rollback', r.version)) }}>{t('uc.rollback')}</Button>}
               </div>
               {r.notes && <p className="mt-1 line-clamp-2 text-[13px] text-muted">{r.notes.replace(/^#+\s*/gm, '').replace(/^[-*]\s*/gm, '').replace(/\n+/g, ' · ')}</p>}
             </div>

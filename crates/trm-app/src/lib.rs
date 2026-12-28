@@ -33,6 +33,7 @@ mod proxy;
 pub mod remote;
 pub mod schedule;
 pub mod security;
+pub mod selfupdate;
 pub mod servers;
 pub mod settings;
 pub mod setup;

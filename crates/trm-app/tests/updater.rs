@@ -117,16 +117,14 @@ fn finds_loads_and_installs_with_countdown_for_running_servers() {
         .filter_map(|(_, p)| p["secondsLeft"].as_u64())
         .collect();
     assert_eq!((left.first(), left.last(), left.len()), (Some(&60), Some(&1), 60));
-    if !trm_platform::WINDOWS {
-        assert!(running(), "nach abgebrochener Installation läuft der Server weiter");
-        t.up.fail_install.store(false, Ordering::SeqCst);
-        t.call("updater.check", Value::Null);
-        t.call("updater.download", Value::Null);
-        t.call("updater.installNow", Value::Null);
-        t.until("Countdown", || t.state()["phase"] == "countdown");
-        t.call("updater.skipCountdown", Value::Null);
-        t.until("Neustart", || relaunched(&t));
-    }
+    assert!(running(), "taugt das Update nichts, läuft der Server weiter");
+    t.up.fail_install.store(false, Ordering::SeqCst);
+    t.call("updater.check", Value::Null);
+    t.call("updater.download", Value::Null);
+    t.call("updater.installNow", Value::Null);
+    t.until("Countdown", || t.state()["phase"] == "countdown");
+    t.call("updater.skipCountdown", Value::Null);
+    t.until("Neustart", || relaunched(&t));
     t.app.shutdown(false);
 }
 
@@ -156,7 +154,7 @@ fn channels_releases_and_rollback() {
     assert!(t.app.handle("updater.rollback", json!("1.0.0")).is_err(), "gibt es nicht");
     t.call("updater.rollback", json!("1.9.0"));
     t.until("Neustart", || relaunched(&t));
-    assert!(t.log().ends_with("download\ninstall true"), "{}", t.log());
+    assert!(t.log().ends_with("download\ninstall\nfinish true"), "{}", t.log());
 }
 
 #[test]
@@ -168,7 +166,7 @@ fn quits_with_a_silent_install_and_beta_can_go_back() {
     assert!(t.log().contains("latest.json true"));
     t.app.shutdown(false);
     t.app.install_on_quit();
-    assert!(t.log().ends_with("install false"));
+    assert!(t.log().ends_with("install\nfinish false"));
 }
 
 #[test]
@@ -191,6 +189,9 @@ fn broken_version_is_replaced_and_not_offered_again() {
         let t = start(d.path(), "2.1.0", &[("v2.0.0/latest.json", "2.0.0")]);
         assert_eq!(t.app.startup_guard(), i == 4, "Start {i}");
         t.app.shutdown(false);
+        if i == 4 {
+            assert!(t.log().ends_with("restore 2.0.0\nfind https://github.com/derdasmax/TRM-Craft/releases/download/v2.0.0/latest.json true\ndownload\ninstall\nfinish true"), "{}", t.log());
+        }
     }
     let t = start(d.path(), "2.0.0", &[(STABLE, "2.1.0")]);
     assert!(!t.app.startup_guard());
@@ -198,6 +199,23 @@ fn broken_version_is_replaced_and_not_offered_again() {
     t.call("updater.check", Value::Null);
     assert_eq!(t.state()["phase"], "uptodate", "die defekte Version wird nicht wieder angeboten");
     t.app.shutdown(false);
+}
+
+#[test]
+fn the_kept_version_comes_back_without_internet() {
+    let d = tempfile::tempdir().unwrap();
+    let t = start(d.path(), "2.2.0", &[]);
+    assert!(!t.app.startup_guard());
+    t.app.mark_healthy();
+    t.app.shutdown(false);
+    drop(t);
+    for i in 1..=4 {
+        let t = start(d.path(), "2.2.1", &[]);
+        t.up.kept.store(true, Ordering::SeqCst);
+        assert_eq!(t.app.startup_guard(), i == 4, "Start {i}");
+        assert_eq!(t.log(), if i == 4 { "restore 2.2.0\nfinish true" } else { "" });
+        t.app.shutdown(false);
+    }
 }
 
 #[test]
@@ -246,8 +264,8 @@ fn quitting_during_the_countdown_does_not_reopen_the_app() {
     t.until("Countdown beendet", || t.state()["phase"] != "countdown");
     std::thread::sleep(Duration::from_millis(300));
     // Installiert wird einmal und still, ohne die App wieder zu öffnen.
-    let done: Vec<String> = t.log().lines().filter(|l| l.starts_with("install")).map(str::to_string).collect();
-    assert_eq!(done, ["install false"]);
+    let done: Vec<String> = t.log().lines().filter(|l| l.starts_with("finish")).map(str::to_string).collect();
+    assert_eq!(done, ["finish false"]);
     assert!(!relaunched(&t));
 }
 
@@ -280,7 +298,7 @@ fn a_version_left_by_hand_does_not_come_back_on_its_own() {
     t.call("updater.download", Value::Null);
     assert_eq!(t.state()["phase"], "ready");
     std::thread::sleep(Duration::from_millis(1500));
-    assert!(!did(&t, "install true"), "{}", t.log());
+    assert!(!did(&t, "install"), "{}", t.log());
     t.call("updater.installNow", Value::Null);
     t.until("Neustart", || relaunched(&t));
     drop(t);

@@ -1,7 +1,7 @@
 name: Release
 
 # Push auf `main`  -> stabile Version        Push auf `beta`  -> Vorabversion
-# Baut Windows (.exe, .msi) und Linux (.deb, .AppImage, APT-Repository). Schlägt ein Test fehl, wird NICHTS veröffentlicht.
+# Baut Windows (.exe) und Linux (.deb, .AppImage, Archiv, APT-Repository). Schlägt ein Test fehl, wird NICHTS veröffentlicht.
 # Einmalig nötige Schlüssel: siehe docs/release.md
 
 on:
@@ -23,6 +23,7 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       tag: ${{ steps.ver.outputs.tag }}
+      name: ${{ steps.ver.outputs.name }}
       skip: ${{ steps.ver.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +71,7 @@ jobs:
 
   veroeffentlichen:
     needs: [version, tests, pakete]
-    # Bei Betas entfällt der Windows-Pakettest (kein MSI); übersprungene Schritte zählen nicht als Fehler.
+    # Bei Betas entfällt der Windows-Pakettest; übersprungene Schritte zählen nicht als Fehler.
     if: ${{ !cancelled() && needs.version.outputs.skip == 'false' && needs.tests.result == 'success' && needs.pakete.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
@@ -78,7 +79,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { path: pakete }
+        with: { path: pakete, pattern: '{paket-*,notes}' }
       - run: node scripts/release-files.mjs "${{ needs.version.outputs.version }}" pakete dateien pakete/notes/release-notes.md
       - name: APT-Repository erzeugen
         env:
@@ -94,4 +95,4 @@ jobs:
         run: |
           FLAGS=""; case "${{ needs.version.outputs.version }}" in *-*) FLAGS="--prerelease" ;; esac
           gh release create "${{ needs.version.outputs.tag }}" --target "${{ github.sha }}" \
-            --title "TRM-Craft ${{ needs.version.outputs.version }}" --notes-file pakete/notes/release-notes.md $FLAGS dateien/*
+            --title "TRM-Craft ${{ needs.version.outputs.name }}" --notes-file pakete/notes/release-notes.md $FLAGS dateien/*

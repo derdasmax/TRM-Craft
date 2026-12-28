@@ -79,7 +79,7 @@ function chime(at: number): void {
   } catch { /* Ohne Tonausgabe bleibt es still. */ }
 }
 
-export function playSplash(o: { mode: Exclude<SplashMode, 'off'>; sound: boolean; news?: string }): Splash {
+export function playSplash(o: { mode: Exclude<SplashMode, 'off'>; sound: boolean }): Splash {
   const T = TIMES[o.mode]
   const en = document.documentElement.lang === 'en'
   const full = o.mode === 'full'
@@ -96,7 +96,7 @@ export function playSplash(o: { mode: Exclude<SplashMode, 'off'>; sound: boolean
   if (!full) tile.firstElementChild!.insertAdjacentHTML('beforeend', `<g transform="translate(100 100) scale(.78) translate(-96 -104)" fill="none" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"><path d="${BOW}" stroke="url(#sp-r)"/><path d="${LEG}" stroke="url(#sp-r)"/><path d="M48 52H128M88 52V152" stroke="url(#sp-t)"/></g>`)
   const parts = full ? mark(logo) : null
   const sheen = div('sp-sheen', logo, '<i></i>').firstElementChild!
-  const text = div('sp-text', box, full ? `<span>TRM</span><span>-</span><span>Craft</span><div class="sp-by">${o.news ? `${en ? 'New in version' : 'Neu in Version'} ${o.news}` : (en ? 'by TRMservices' : 'von TRMservices')}</div>` : '')
+  const text = div('sp-text', box, full ? `<span>TRM</span><span>-</span><span>Craft</span><div class="sp-by">${en ? 'by TRMservices' : 'von TRMservices'}</div>` : '')
   const wait = div('sp-wait', box, `<span>${en ? 'Checking your servers …' : 'Server werden geprüft …'}</span><div><b></b></div>`)
   const bar = wait.querySelector('b')!
   document.body.appendChild(box)

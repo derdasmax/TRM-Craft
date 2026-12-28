@@ -1,5 +1,5 @@
 import type { AutostartMode, MigrationReport, SetupPartition, SetupState } from '@trm/core'
-import { FolderSync, HardDrive, Info, TriangleAlert } from 'lucide-react'
+import { FolderSync, HardDrive, Info, PackageMinus, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { act } from '../lib/act'
 import { askConfirm } from '../lib/ask'
@@ -139,9 +139,12 @@ export function ImportPanel() {
   )
 }
 
+const KEEP = 'trm.keepOldInstall'
 /** Hinweise über der Seite: Daten der alten Version übernommen, gemeinsamer Ordner fehlt. */
 export function SystemNotices() {
   const t = useT()
+  const [keep, setKeep] = useState(() => { try { return localStorage.getItem(KEEP) === '1' } catch { return false } })
+  const [busy, setBusy] = useState(false)
   const { state, load } = useSetup()
   if (!state) return null
   const m = state.migration
@@ -153,6 +156,15 @@ export function SystemNotices() {
           <b>{t('sys.migrated')}</b> {t('sys.migrated.body', { n: m.servers, backup: m.backup })}{m.keys > 0 && ` ${t('sys.migrated.keys', { n: m.keys })}`}
           {m.lostKeys.length > 0 && <div className="mt-1 text-warn">{t('sys.migrated.lost', { names: m.lostKeys.join(', ') })}</div>}
           <div className="mt-2"><Button variant="ghost" onClick={async () => { await act(() => invoke('setup.migrationSeen')); void load() }}>{t('sys.ok')}</Button></div>
+        </Note></div>
+      )}
+      {state.oldInstall && !keep && (
+        <div className="page-pad !pb-0" data-old-install={state.oldInstall}><Note icon={<PackageMinus size={16} className="mt-0.5 shrink-0 text-accent" />}>
+          <b>{t('sys.old')}</b> {t('sys.old.body', { os: osLabel(state.os) })}
+          <div className="mt-2 flex gap-2">
+            <Button disabled={busy} onClick={async () => { setBusy(true); const ok = await act(async () => { await invoke('setup.removeOldInstall'); return true }); setBusy(false); if (ok) useStore.getState().notify(t('sys.old.done')); void load() }}>{t('sys.old.remove')}</Button>
+            <Button variant="ghost" onClick={() => { try { localStorage.setItem(KEEP, '1') } catch { /* ignorieren */ } setKeep(true) }}>{t('sys.old.later')}</Button>
+          </div>
         </Note></div>
       )}
       {state.shared && !state.shared.active && (

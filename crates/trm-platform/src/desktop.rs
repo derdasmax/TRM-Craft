@@ -7,7 +7,8 @@ pub fn notify(title: &str, body: &str, installed: bool) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let _ = installed;
-        n.icon("trm-craft").hint(notify_rust::Hint::DesktopEntry("trm-craft".into()));
+        use crate::userinstall::{APP_ID, ICON};
+        n.icon(ICON).hint(notify_rust::Hint::DesktopEntry(APP_ID.into()));
     }
     #[cfg(windows)]
     if installed {
@@ -26,6 +27,18 @@ pub fn acrylic() -> bool {
     };
     #[cfg(not(windows))]
     false
+}
+
+/// Windows zeigt in „Installierte Apps“ die Version aus der Registry. Nach einem Rückfall muss sie wieder stimmen.
+pub fn set_installed_version(version: &str) {
+    #[cfg(windows)]
+    {
+        let key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TRM-Craft";
+        let k = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey_with_flags(key, winreg::enums::KEY_SET_VALUE);
+        let _ = k.and_then(|k| k.set_value("DisplayVersion", &version));
+    }
+    #[cfg(not(windows))]
+    let _ = version;
 }
 
 /// Wartet, bis das System das Programm beenden will (systemd, Strg+C).

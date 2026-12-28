@@ -129,6 +129,7 @@
   "setup.migrationSeen": "owner",
   "setup.mount": "owner",
   "setup.partitions": "owner",
+  "setup.removeOldInstall": "owner",
   "setup.share": "owner",
   "setup.state": "owner",
   "setup.unshare": "owner",

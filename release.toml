@@ -1,0 +1,8 @@
+# Welche Version als Nächstes erscheint. Gelesen von scripts/release.mjs bei jedem Push auf `main` oder `beta`.
+#
+# Normalfall: nichts ändern. Jedes Release zählt nur die letzte Stelle hoch (2.2.0 -> 2.2.1 -> 2.2.2),
+# egal ob `fix:` oder `feat:` in den Commits steht.
+#
+# Größeres Update (neues Aussehen, viele neue Funktionen, Umbau): hier die neue Nummer eintragen, zum Beispiel "2.3".
+# Ist diese Version einmal veröffentlicht, wirkt der Eintrag nicht mehr. Er darf also stehen bleiben.
+groesser = "2.2"

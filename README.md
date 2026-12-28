@@ -40,7 +40,7 @@ Beide Systeme auf einem PC? → [Dual-Boot einrichten](docs/DUALBOOT.md)
 | **Netzwerk** | Prüfung von außen, UPnP, Firewall-Regeln, Cloudflare-Domain, dynamisches DNS, playit.gg, Tailscale, Einladung mit QR-Code |
 | **Fernzugriff** | Steuern über die TRM-Webseite mit Kopplung, Rollen und Verlauf |
 | **Leistung** | CPU, RAM, TPS und Spieler als Verlauf, Gesundheitsampel, Diagnose, Empfehlungen zum Anklicken |
-| **App** | Tray-Menü und Schnellansicht, Befehlspalette (`Strg+K`, auch „starte Survival“), Hell/Dunkel, Autostart oder Dienst, signierte Updates mit Rückkehr zur letzten guten Version |
+| **App** | Tray-Menü und Schnellansicht, Befehlspalette (`Strg+K`, auch „starte Survival“), Hell/Dunkel, Autostart oder Dienst, stille, signierte Updates ohne Installer-Fenster und mit Rückkehr zur letzten guten Version |
 
 Die Oberfläche ist deutsch. Englisch lässt sich einstellen, ein Teil der Texte bleibt dabei deutsch.
 
@@ -98,7 +98,7 @@ Die App stellt **keine** Zertifikate automatisch aus.
 - Dateimanager, Mods, Uploads, Archive und SFTP bleiben im Ordner des Servers.
 - Konsolen- und Spielerbefehle können keine weiteren Befehle einschleusen.
 - Fernzugriff: standardmäßig aus, nur auf `127.0.0.1`, nur für die eingetragene Webseite, einmalige Kopplungscodes, Geräte-Token nur als Prüfwert gespeichert. Lokale Befehle (Fenster, Schlüssel, Pfade) sind aus der Ferne gesperrt.
-- Administratorrechte braucht TRM-Craft nur für einzelne Schritte (Firewall, Dienst, Partition einbinden, `.deb` aktualisieren) und fragt dann jedes Mal.
+- Administratorrechte braucht TRM-Craft nur für einzelne Schritte (Firewall, Dienst, Partition einbinden, alte System-Installation entfernen) und fragt dann jedes Mal.
 
 **Wen ruft die App auf?** Die Anbieter der Server-Software (Mojang, PaperMC, Purpur, Fabric, Quilt, Forge, NeoForge, SpigotMC, GeyserMC, PocketMine), Adoptium (Java), Modrinth, Hangar, CurseForge (mit deinem Schlüssel), GitHub (Updates, playit, `cloudflared`), ipify.org (öffentliche IP), mc-heads.net (Spielerköpfe) und auf Knopfdruck mcsrvstat.us. Cloudflare, Discord und die KI-Erklärung nur, wenn du sie einrichtest.
 
@@ -110,6 +110,11 @@ Die App stellt **keine** Zertifikate automatisch aus.
 - **Bedrock unter Linux** und PocketMine gibt es nur für 64-Bit-Prozessoren von Intel und AMD.
 - **Beenden der App** stoppt die Server sauber. Sollen sie weiterlaufen: Fenster schließen (Tray) oder unter Linux den Dienst einschalten.
 - Was noch niemand auf echter Hardware geprüft hat, steht in [docs/TESTPLAN-MAX.md](docs/TESTPLAN-MAX.md).
+
+## Versionsnummern
+
+**Letzte Stelle** (2.2 → 2.2.1): jedes normale Update. **Mittlere Stelle** (2.2 → 2.3): nur größere Updates, dafür steht die Nummer in `release.toml`. **Erste Stelle:** nur auf ausdrücklichen Wunsch.
+Die Pipeline rät nichts aus den Commits. Einzelheiten: [docs/release.md](docs/release.md#versionsnummern).
 
 ## Entwicklung
 

@@ -9,7 +9,7 @@ import { setVersion } from './set-version.mjs'
 const build = (v, skip = []) => {
   const d = mkdtempSync(join(tmpdir(), 'trm-rel-'))
   mkdirSync(join(d, 'bundle'))
-  for (const f of [`TRM-Craft_${v}_x64-setup.exe`, `TRM-Craft_${v}_x64_de-DE.msi`, `TRM-Craft_${v}_amd64.deb`, `TRM-Craft_${v}_amd64.AppImage`]) {
+  for (const f of [`TRM-Craft_${v}_x64-setup.exe`, `TRM-Craft-${v}-linux.tar.gz`, `TRM-Craft_${v}_amd64.deb`, `TRM-Craft_${v}_amd64.AppImage`]) {
     if (skip.some((s) => f.endsWith(s))) continue
     writeFileSync(join(d, 'bundle', f), `inhalt ${f}`)
     if (!skip.includes('sig')) writeFileSync(join(d, 'bundle', `${f}.sig`), `sig-${f}\n`)
@@ -23,7 +23,7 @@ describe('Release-Dateien', () => {
     expect(collect('2.0.0', join(d, 'bundle'), out, '- neu', '2026-12-27T00:00:00.000Z')).toHaveLength(4)
     const j = JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'))
     expect(j).toMatchObject({ version: '2.0.0', notes: '- neu' })
-    expect(Object.keys(j.platforms).sort()).toEqual(['linux-x86_64', 'linux-x86_64-appimage', 'linux-x86_64-deb', 'windows-x86_64', 'windows-x86_64-msi', 'windows-x86_64-nsis'])
+    expect(Object.keys(j.platforms).sort()).toEqual(['linux-x86_64', 'linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-user', 'windows-x86_64', 'windows-x86_64-nsis'])
     expect(j.platforms['linux-x86_64-deb']).toEqual({ signature: 'sig-TRM-Craft_2.0.0_amd64.deb', url: 'https://github.com/derdasmax/TRM-Craft/releases/download/v2.0.0/trm-craft_2.0.0_amd64.deb' })
     const yml = readFileSync(join(out, 'latest.yml'), 'utf8')
     const exe = readFileSync(join(out, 'TRM-Craft-Setup-2.0.0.exe'))
@@ -31,9 +31,9 @@ describe('Release-Dateien', () => {
     expect(yml).toContain(`size: ${exe.length}`)
     expect(readFileSync(join(out, 'beta.yml'), 'utf8')).toBe(yml)
   })
-  it('Beta: ohne MSI und ohne latest.yml', () => {
-    const d = build('2.1.0-beta.1', ['.msi']), out = join(d, 'out')
-    expect(collect('2.1.0-beta.1', join(d, 'bundle'), out, '')).toHaveLength(3)
+  it('Beta: ohne latest.yml', () => {
+    const d = build('2.1.0-beta.1'), out = join(d, 'out')
+    expect(collect('2.1.0-beta.1', join(d, 'bundle'), out, '')).toHaveLength(4)
     expect(existsSync(join(out, 'latest.yml'))).toBe(false)
     expect(existsSync(join(out, 'beta.yml'))).toBe(true)
   })

@@ -53,7 +53,7 @@ Klappt etwas nicht: *Probleme → Bericht kopieren* und schreib dazu, bei welche
 26. **Tastenkürzel** `Strg+Alt+M` unter Wayland. KDE darf einmal nach Erlaubnis fragen.
 27. **Als Dienst.** *System & Dual-Boot → Als Dienst*, PC neu starten, **nicht** anmelden. Kann ein Freund beitreten?
 28. **KWallet.** Einen CurseForge-Schlüssel speichern, App neu starten: Er ist noch da.
-29. **Paketquelle** (sobald eingerichtet): `sudo apt update` läuft ohne Warnung zu TRM-Craft.
+29. **Umzug in den Benutzerordner.** Nach dem Update auf 2.2 oben auf „Alte Installation entfernen“ klicken. Linux fragt einmal nach dem Passwort. TRM-Craft startet danach weiter über das Startmenü, und es gibt dort genau einen Eintrag.
 30. **Aussehen.** Schrift scharf, nichts abgeschnitten, Verschieben und Größe ändern des Fensters geht. Auch bei 125 % und 150 % Skalierung.
 
 ## Teil 4: Dual-Boot (ca. 30 Minuten)
@@ -68,6 +68,20 @@ Nach [DUALBOOT.md](DUALBOOT.md) einrichten. **Vorher eine Sicherung der Server m
 36. **Schnellstart-Probe.** Schnellstart wieder einschalten, Windows herunterfahren, Linux starten: TRM-Craft warnt oder meldet die Partition als nicht erreichbar und beschädigt nichts. Danach Schnellstart wieder aus.
 37. **Partition fehlt.** Partition in der Datenträgerverwaltung den Buchstaben wegnehmen, TRM-Craft starten: Hinweis oben, kein Absturz. Buchstabe zurückgeben, neu starten: alles wieder da.
 
-## Teil 5: Nächstes Update
+## Teil 5: Update auf 2.2 und das neue Logo
 
-38. Beim ersten Update nach 2.0.0: *Updates → installieren* unter Windows und unter Linux. Unter Linux fragt das System nach dem Passwort. Danach zeigt *Über* die neue Version und die Server laufen wieder.
+38. **Windows.** *Updates → Jetzt neu starten*: Die App schließt sich und kommt nach wenigen Sekunden als 2.2 wieder. Es darf kein Installer-Fenster erscheinen. Unten rechts steht „Aktualisiert auf Version 2.2“.
+39. **WildOS, einmalig.** Das Update von 2.1 auf 2.2 fragt ein letztes Mal nach dem Passwort. Alle weiteren laufen still.
+40. **Neues Logo unter WildOS (KDE, Wayland).** Dunkle Kachel mit weißem T und grünem R. Schau an allen sieben Stellen nach:
+    1. Startmenü (nach „TRM“ suchen)
+    2. Taskleiste, während die App läuft
+    3. `Alt+Tab`
+    4. Symbol neben der Uhr, einmal ohne und einmal mit laufendem Server (dann mit grünem Punkt)
+    5. Benachrichtigung (*Einstellungen → Benachrichtigungen → Testen*)
+    6. Desktop-Verknüpfung, falls du eine hast
+    7. *Einstellungen → Über*
+41. **Falls irgendwo noch das alte Bild steht:** ab- und wieder anmelden. Hilft das nicht, leert dieser Befehl den Zwischenspeicher von KDE:
+
+    ```bash
+    rm -f ~/.cache/icon-cache.kcache ~/.cache/ksycoca6* && kbuildsycoca6 --noincremental
+    ```

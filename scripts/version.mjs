@@ -1,6 +1,8 @@
-// Berechnet die nächste Version aus Conventional-Commit-Messages.
-// Regeln: BREAKING (`!:` oder "BREAKING CHANGE") = Major, feat = Minor,
-// fix/perf/refactor = Patch. chore/docs/test/ci/style/build lösen keinen Release aus.
+// Berechnet die nächste Version. Regeln:
+//   letzte Stelle   jedes normale Release (Fehlerbehebungen, kleine Verbesserungen und Funktionen)
+//   mittlere Stelle nur, wenn release.toml ein größeres Update nennt; die letzte Stelle beginnt dann wieder bei 0
+//   erste Stelle    ebenso, und nur auf ausdrücklichen Wunsch
+// chore/docs/test/ci/style/build allein lösen kein Release aus.
 
 const RELEASE_TYPES = new Set(['feat', 'fix', 'perf', 'refactor'])
 const HEADER = /^(\w+)(\([^)]*\))?(!)?:\s*(.+)$/
@@ -14,62 +16,42 @@ export function parseCommit(message) {
   return { type: m[1].toLowerCase(), scope: m[2] ? m[2].slice(1, -1) : null, subject: m[4].trim(), breaking }
 }
 
-export function bumpLevel(commits) {
-  let level = null
-  for (const c of commits) {
-    if (c.breaking) return 'major'
-    if (c.type === 'feat') level = 'minor'
-    else if (RELEASE_TYPES.has(c.type) && level !== 'minor') level = 'patch'
-  }
-  return level
-}
+/** Lohnt sich ein Release? Nur Doku, Tests oder Pipeline ändern nichts am Programm. */
+export const worthRelease = (commits) => commits.some((c) => c.breaking || RELEASE_TYPES.has(c.type))
 
-export function bump(version, level) {
-  const [maj, min, pat] = version.split('-')[0].split('.').map(Number)
-  if (level === 'major') return `${maj + 1}.0.0`
-  if (level === 'minor') return `${maj}.${min + 1}.0`
-  return `${maj}.${min}.${pat + 1}`
+const parts = (v) => v.split('-')[0].split('.').map(Number)
+export const compare = (a, b) => { const x = parts(a), y = parts(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] }
+
+/** Eintrag `groesser = "2.3"` aus release.toml als volle Version, sonst null. */
+export function markedVersion(toml) {
+  const line = /^\s*groesser\s*=\s*(.*)$/m.exec(toml)
+  if (!line) return null
+  const v = /^"(\d+\.\d+)"\s*(#.*)?$/.exec(line[1])
+  if (!v) throw new Error(`release.toml: groesser erwartet zum Beispiel "2.3", gefunden: ${line[1]}`)
+  return `${v[1]}.0`
 }
 
 /**
- * @param lastStable  letzte stabile Version (z. B. "1.4.2"), oder null beim ersten Release
+ * Ohne Eintrag zählt immer nur die letzte Stelle hoch. Aus `feat:` oder `fix:` wird nichts mehr geraten.
+ * @param lastStable  letzte stabile Version (z. B. "2.2.0"), oder null beim ersten Release
  * @param messages    Commit-Messages seit dem letzten stabilen Tag
  * @param channel     "stable" | "beta"
- * @param existingBetaTags  vorhandene Beta-Versionen (z. B. ["1.5.0-beta.1"])
+ * @param marked      größeres Update laut release.toml (z. B. "2.3.0") oder null
+ * @param existingBetaTags  vorhandene Beta-Versionen (z. B. ["2.3.0-beta.1"])
  * @returns Version oder null, wenn kein Release nötig ist
  */
-/** `Release-As: 1.0.0` in einer Commit-Message erzwingt diese Version (nur wenn sie höher ist als die letzte stabile). */
-export function forcedVersion(messages, lastStable) {
-  const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] }
-  let best = null
-  for (const m of messages) {
-    const f = /^Release-As:\s*(\d+\.\d+\.\d+)\s*$/im.exec(m)
-    if (f && (!lastStable || cmp(f[1], lastStable) > 0) && (!best || cmp(f[1], best) > 0)) best = f[1]
-  }
-  return best
-}
-
-export function nextVersion({ lastStable, messages, channel, existingBetaTags = [] }) {
-  const forced = forcedVersion(messages, lastStable)
-  if (forced) {
-    if (channel === 'stable') return forced
-    const n = existingBetaTags.filter((t) => t.startsWith(`${forced}-beta.`)).map((t) => Number(t.split('-beta.')[1])).reduce((a, b) => Math.max(a, b), 0)
-    return `${forced}-beta.${n + 1}`
-  }
-  const commits = messages.map(parseCommit)
-  if (lastStable === null) {
-    return channel === 'beta' ? '0.1.0-beta.1' : '0.1.0'
-  }
-  const level = bumpLevel(commits)
-  if (!level) return null
-  const base = bump(lastStable, level)
+export function nextVersion({ lastStable, messages, channel, marked = null, existingBetaTags = [] }) {
+  const bigger = marked && (!lastStable || compare(marked, lastStable) > 0)
+  if (!bigger && lastStable && !worthRelease(messages.map(parseCommit))) return null
+  const [maj, min, pat] = lastStable ? parts(lastStable) : [0, 1, -1]
+  const base = bigger ? marked : `${maj}.${min}.${pat + 1}`
   if (channel === 'stable') return base
-  const n = existingBetaTags
-    .filter((t) => t.startsWith(`${base}-beta.`))
-    .map((t) => Number(t.split('-beta.')[1]))
-    .reduce((a, b) => Math.max(a, b), 0)
+  const n = existingBetaTags.filter((t) => t.startsWith(`${base}-beta.`)).map((t) => Number(t.split('-beta.')[1])).reduce((a, b) => Math.max(a, b), 0)
   return `${base}-beta.${n + 1}`
 }
+
+/** Name für Menschen: „2.2“ statt „2.2.0“. */
+export const label = (v) => v.replace(/^(\d+\.\d+)\.0$/, '$1')
 
 const SECTIONS = [
   ['feat', 'Neu'],

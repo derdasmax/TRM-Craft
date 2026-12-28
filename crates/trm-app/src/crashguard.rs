@@ -66,6 +66,18 @@ impl Guard {
         target
     }
 
+    /// `bad` ist beim Update nicht gestartet: nie wieder anbieten und beim nächsten Start melden.
+    pub fn reject(&self, bad: &str) {
+        let mut s = self.load();
+        if !s.bad_versions.iter().any(|v| v == bad) {
+            s.bad_versions.push(bad.into());
+        }
+        s.failed_starts = 0;
+        s.version.clone_from(&self.version);
+        s.rollback_notice = Some(bad.into());
+        self.save(&s);
+    }
+
     /// Die App lief lange genug oder wurde normal beendet.
     pub fn healthy(&self) {
         let mut s = self.load();

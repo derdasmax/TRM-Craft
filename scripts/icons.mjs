@@ -18,6 +18,7 @@ copyFileSync(png(512), join(icons, 'icon.png'))
 copyFileSync(join(src, 'TRM-Craft.ico'), join(icons, 'icon.ico'))
 const svg = readFileSync(join(src, 'TRM-Craft.svg'), 'utf8')
 writeFileSync(join(root, 'apps/ui/public/logo.svg'), svg)
+writeFileSync(join(icons, 'icon.svg'), svg)
 copyFileSync(png(32), join(root, 'apps/ui/public/favicon.png'))
 
 // Tray: das Zeichen, dazu unten rechts ein Punkt. Grün: Ein Server läuft. Gelb: Es gibt ein Problem.

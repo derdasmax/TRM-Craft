@@ -8,14 +8,13 @@ on:
   pull_request:
     paths: ['crates/**', 'apps/ui/**', 'Cargo.toml', 'Cargo.lock', 'docs/remote-api.md']
 
-  # Vor einem Release laufen dieselben Tests (ohne Probe-Pakete, die baut release.yml selbst).
+  # Vor einem Release laufen dieselben Tests, auch die Probe-Pakete mit dem Update von Version zu Version.
   workflow_call:
 
 jobs:
   pakete:
-    if: ${{ github.workflow == 'Rust' }}
     uses: ./.github/workflows/pakete.yml
-    with: { version: 2.1.0, probe: true }
+    with: { version: 2.2.0, probe: true }
 
   test:
     strategy:

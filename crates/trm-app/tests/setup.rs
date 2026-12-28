@@ -277,3 +277,37 @@ fn autostart_modes() {
         .any(|l| l.contains("CurrentVersion\\Run") && l.contains("--hidden")));
     a.shutdown(false);
 }
+
+#[test]
+fn autostart_follows_the_program_and_the_old_msi_goes_away() {
+    let pc = Pc::new();
+    let a = pc.start(Os::Linux);
+    assert!(!a.repair_autostart().unwrap());
+    a.handle("setup.autostart", json!({ "mode": "login" })).unwrap();
+    assert!(!a.repair_autostart().unwrap(), "zeigt schon auf dieses Programm");
+    let f = pc.input().xdg_config_home.unwrap().join("autostart/trm-craft.desktop");
+    fs::write(
+        &f,
+        "[Desktop Entry]\nName=TRM-Craft\nExec=/usr/bin/trm-craft --hidden\nIcon=trm-craft\n",
+    )
+    .unwrap();
+    assert!(a.repair_autostart().unwrap());
+    let t = fs::read_to_string(&f).unwrap();
+    assert!(!t.contains("/usr/bin/trm-craft") && t.contains("Icon=trm-craft-app"), "{t}");
+    a.shutdown(false);
+
+    let pc = Pc::new();
+    let a = pc.start(Os::Windows);
+    let state = || a.handle("setup.state", Value::Null).unwrap()["oldInstall"].clone();
+    assert_eq!(state(), Value::Null);
+    assert!(a.handle("setup.removeOldInstall", Value::Null).is_err());
+    let code = "{0A1B2C3D-0000-1111-2222-333344445555}";
+    let hit = format!("\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{code}\r\n    DisplayName    REG_SZ    TRM-Craft\r\n");
+    pc.sys.answer("reg query HKLM\\SOFTWARE", 0, &hit);
+    assert_eq!(state(), "msi");
+    // Abgelehnt: Das wird nicht als Erfolg gemeldet.
+    assert!(a.handle("setup.removeOldInstall", Value::Null).is_err());
+    let log = pc.sys.log.lock().unwrap().join("\n");
+    assert!(log.contains("msiexec.exe") && log.contains(code) && log.contains("RunAs"), "{log}");
+    a.shutdown(false);
+}

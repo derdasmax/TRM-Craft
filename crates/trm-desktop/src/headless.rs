@@ -69,11 +69,12 @@ pub fn run(dirs: AppDirs) {
         Ok(r) => r,
         Err(e) => return stop(&e.to_string()),
     };
+    let updates = Arc::new(crate::updates::TauriUpdates::new(&dirs));
     let with = Services {
         host: Arc::new(Journal),
         vault: Arc::new(SystemVault::new(dirs.config.join("vault.json"))),
         sys: Arc::new(trm_app::sys::RealSys),
-        updates: Arc::new(crate::updates::TauriUpdates::default()),
+        updates,
     };
     let o = Options {
         rt: rt.handle().clone(),
