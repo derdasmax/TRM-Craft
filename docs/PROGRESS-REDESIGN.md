@@ -68,6 +68,8 @@ Auftrag vom 28.12.2026: Fehler beheben, Redesign, neues Logo, Startanimation, Le
 | 55 | Zeitplan nahm 0, leere und unsinnige Angaben an | ja | `ablauf.mjs`: Eingaben |
 | 56 | „Alles aktualisieren“ hörte beim Suchen zu früh auf | ja | `ablauf.mjs`: Alles aktualisieren |
 | 57 | Text zu schwach lesbar oder abgeschnitten (heller Modus, Plaketten) | ja | `pruefen.mjs`: layout |
+| 58 | Suche verlor die ersten Buchstaben, wenn man nach Strg+K sofort tippte | ja | `ablauf.mjs`: Suche |
+| 59 | Fehlende Schrift beim ersten Zeichnen hielt den Start unter Linux um bis zu 200 ms auf | ja | `scripts/messen.mjs --grenzen` |
 
 ## 2. Redesign
 - [x] Farben, Materialien, Schrift, Bewegung

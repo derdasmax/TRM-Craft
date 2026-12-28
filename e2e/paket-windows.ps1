@@ -25,23 +25,24 @@ function Note($line) { Write-Host $line; if ($env:GITHUB_STEP_SUMMARY) { Add-Con
 $script:result = @{}
 function Measure-App($label, $exe) {
   $times = @()
-  foreach ($n in 1..3) {
+  foreach ($n in 1..5) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process $exe -PassThru
     # Das kleine Startbild der alten App zählt nicht: Gemessen wird bis zum Hauptfenster.
     $ok = WaitFor { $q = Get-Process -Id $p.Id -ErrorAction SilentlyContinue; $q -and $q.MainWindowHandle -ne 0 -and [Win]::Width($q.MainWindowHandle) -ge 700 } 60
     $times += $sw.Elapsed.TotalSeconds
     if (-not $ok) { Check "$label zeigt ein Fenster" $false; break }
-    if ($n -eq 3) {
+    if ($n -eq 5) {
       Start-Sleep 12
       $ids = Tree $p.Id
       $a = (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum
       $mem = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $ids -contains [int]$_.IDProcess } | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB
-      Start-Sleep 15
+      # Windows zählt CPU-Zeit in Schritten von 16 ms: Erst eine Minute macht Werte unter 1 % aussagekräftig.
+      Start-Sleep 60
       $b = (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum
-      $line = '{0}: Start {1:N2} / {2:N2} / {3:N2} s | RAM (privat) {4:N0} MB in {5} Prozessen | CPU im Leerlauf {6:N1} % eines Kerns' -f $label, $times[0], $times[1], $times[2], $mem, $ids.Count, (($b - $a) / 15 * 100)
+      $line = '{0}: Start {1:N2} s (Median aus {2}) | RAM (privat) {3:N0} MB in {4} Prozessen | CPU im Leerlauf {5:N2} % eines Kerns' -f $label, ($times | Sort-Object)[2], ($times | ForEach-Object { '{0:N2}' -f $_ } | Join-String -Separator ', '), $mem, $ids.Count, (($b - $a) / 60 * 100)
       Note $line
-      $script:result[$label] = @{ start = ($times | Sort-Object)[1]; ram = $mem; cpu = ($b - $a) / 15 * 100 }
+      $script:result[$label] = @{ start = ($times | Sort-Object)[2]; ram = $mem; cpu = ($b - $a) / 60 * 100 }
     }
     Tree $p.Id | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
     Start-Sleep 2
@@ -119,7 +120,7 @@ $v = $script:result['Vorher (2.0.0)']; $n = $script:result['Nachher']
 if ($v -and $n) {
   Check 'Start nicht langsamer als 2.0.0' ($n.start -le $v.start * 1.15 + 0.15) ('{0:N2} s statt {1:N2} s' -f $n.start, $v.start)
   Check 'RAM nicht höher als 2.0.0' ($n.ram -le $v.ram * 1.1 + 5) ('{0:N0} MB statt {1:N0} MB' -f $n.ram, $v.ram)
-  Check 'CPU im Leerlauf nicht höher als 2.0.0' ($n.cpu -le $v.cpu + 1) ('{0:N1} % statt {1:N1} %' -f $n.cpu, $v.cpu)
+  Check 'CPU im Leerlauf nicht höher als 2.0.0' ($n.cpu -le $v.cpu + 0.4) ('{0:N2} % statt {1:N2} %' -f $n.cpu, $v.cpu)
 } else { Check 'Messung vorher und nachher' $false }
 [void](Run (Join-Path $env:LOCALAPPDATA 'TRM-Craft\uninstall.exe') '/S' 120)
 Check 'stille Deinstallation entfernt das Programm' (WaitFor { -not (Test-Path $new) } 40)

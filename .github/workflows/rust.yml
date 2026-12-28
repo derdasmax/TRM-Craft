@@ -81,6 +81,9 @@ jobs:
       - run: pnpm --filter @trm/ui build
       - run: npm install -g playwright@1.63.0 && playwright install --with-deps chromium
       - run: NODE_PATH=$(npm root -g) node e2e/ui/pruefen.mjs ${{ matrix.teil }}
+      - name: Speicher bleibt beim Seitenwechsel gleich
+        if: matrix.teil == 'ablauf'
+        run: NODE_PATH=$(npm root -g) node e2e/ui/speicher.mjs
 
   # Bekannte Lücken, Lizenzen und Herkunft der Abhängigkeiten.
   abhaengigkeiten:
