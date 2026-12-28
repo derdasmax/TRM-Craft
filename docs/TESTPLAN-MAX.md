@@ -70,7 +70,7 @@ Nach [DUALBOOT.md](DUALBOOT.md) einrichten. **Vorher eine Sicherung der Server m
 
 ## Teil 5: Update auf 2.2 und das neue Logo
 
-38. **Windows.** *Updates → Jetzt neu starten*: Die App schließt sich und kommt nach wenigen Sekunden als 2.2 wieder. Es darf kein Installer-Fenster erscheinen. Unten rechts steht „Aktualisiert auf Version 2.2“.
+38. **Windows.** *Updates → Jetzt neu starten*: Die App schließt sich und kommt nach wenigen Sekunden als 2.2 wieder. Es darf kein Installer-Fenster erscheinen. Unten rechts steht „Aktualisiert auf Version 2.2“. Kam deine alte Version als `.msi`, fragt die App, ob sie die alte Installation entfernen soll. Windows will dafür einmal eine Bestätigung, danach ist auch das zweite Symbol auf dem Desktop weg.
 39. **WildOS, einmalig.** Das Update von 2.1 auf 2.2 fragt ein letztes Mal nach dem Passwort. Alle weiteren laufen still.
 40. **Neues Logo unter WildOS (KDE, Wayland).** Dunkle Kachel mit weißem T und grünem R. Schau an allen sieben Stellen nach:
     1. Startmenü (nach „TRM“ suchen)

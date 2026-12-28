@@ -2,24 +2,33 @@
 
 ## 2.2 gegen 2.1
 
-Beide Versionen liefen abwechselnd auf demselben Rechner mit gleichen Daten. Acht neue Funktionen sind dazugekommen, kein Wert ist messbar schlechter.
+Beide Versionen liefen abwechselnd auf demselben Rechner mit gleichen Daten. Acht neue Funktionen sind dazugekommen, trotzdem startet 2.2 schneller und braucht weniger RAM.
 
 **Linux** (4 Kerne, Xvfb, keine Grafikkarte; je 3 Durchgänge, Median aus je 7 Starts)
 
 | Wert | 2.1 | 2.2 |
 |---|---|---|
-| Start bis zum ersten Bild | 439–469 ms | 449–481 ms |
-| Start bis bedienbar | 439–465 ms | 447–483 ms |
-| RAM (alle Prozesse, PSS) | 240–240 MB | 240–241 MB |
-| CPU im Leerlauf (eines Kerns) | 0,25–0,40 % | 0,35–0,45 % |
+| Start bis zum ersten Bild | 470–654 ms | 388–423 ms |
+| Start bis bedienbar | 466–643 ms | 381–415 ms |
+| RAM (alle Prozesse, PSS) | 239–240 MB | 229–230 MB |
+| CPU im Leerlauf (eines Kerns) | 0,30–0,45 % | 0,20–0,35 % |
 | CPU im Tray (eines Kerns) | 0,1–0,25 % | 0,1–0,25 % |
 | Programmdatei | 30,1 MB | 22,9 MB |
 
-Die Unterschiede beim Start (rund 10 ms) und bei der CPU sind so groß wie die Schwankung zwischen zwei Durchgängen derselben Version.
+Der Testrechner schwankt stark, deshalb stehen hier Spannen. In jedem der drei Durchgänge war 2.2 schneller.
 
-**Windows** WINTABELLE
+**Windows** (GitHub-Rechner mit Windows Server, installierte Versionen im Wechsel)
+
+| Wert | 2.1 | 2.2 |
+|---|---|---|
+| Start bis zum Fenster (Median aus 12) | 0,46 s | 0,37 s |
+| Start bis zum Inhalt (Median aus 8) | 0,67 s | 0,59 s |
+| RAM (privat, alle Prozesse) | 97,5 MB | 87,5 MB |
+| CPU im Leerlauf (Mittel aus 4 Minuten) | 0,38 % | 0,22 % |
 
 **Klein statt schnell gebaut.** Mit den neuen Funktionen war das Programm zuerst 32,2 MB groß und brauchte 5 MB mehr RAM. Jetzt baut der Compiler auf Größe (`opt-level = "s"`), nur Prüfsummen, Verschlüsselung, Packen und Textsuche weiter auf Tempo. Ein Backup von 240 MB dauert unverändert rund 1,6 s.
+
+**Muster erst übersetzen, wenn sie gebraucht werden.** Bisher bereitete die App bei jedem Start alle Suchmuster der Fehlerdatenbank vor, und das zweimal. Das passiert jetzt bei der ersten Suche im Log eines Servers. Es spart rund 90 ms beim Start und, solange kein Server läuft, 10 MB RAM.
 
 ## 2.1 gegen 2.0
 

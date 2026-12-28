@@ -3,38 +3,38 @@
 Auftrag: neues Logo unter Linux, stille Updates, acht neue Funktionen. Abgehakt wird erst, wenn es gebaut und getestet ist (Windows und Linux).
 
 ## 0. Versionsnummern
-- [ ] Standard ist die letzte Stelle, die mittlere nur mit Eintrag in `release.toml`
-- [ ] Anzeige „2.2“ statt „2.2.0“, README
+- [x] Standard ist die letzte Stelle, die mittlere nur mit Eintrag in `release.toml`
+- [x] Anzeige „2.2“ statt „2.2.0“, README
 
 ## 1. Logo unter Linux
-- [ ] Neuer Symbolname, alle Größen und SVG, Menüeintrag passt zur App-ID
-- [ ] Caches, alte Reste, Tray, AppImage
+- [x] Neuer Symbolname, alle Größen und SVG, Menüeintrag passt zur App-ID
+- [x] Caches, alte Reste, Tray, AppImage
 
 ## 2. Stille Updates
-- [ ] Wächter: tauschen, starten, bei Fehler zurück
-- [ ] Windows: kein Installer-Fenster, auch beim Sprung von 2.1
-- [ ] Linux: Benutzer-Installation, Umzug vom `.deb`
-- [ ] Alte System-Installation (MSI, `.deb`) entfernen
-- [ ] CI-Test A → B und kaputtes Update
+- [x] Wächter: tauschen, starten, bei Fehler zurück
+- [x] Windows: kein Installer-Fenster, auch beim Sprung von 2.1
+- [x] Linux: Benutzer-Installation, Umzug vom `.deb`
+- [x] Alte System-Installation (MSI, `.deb`) entfernen
+- [x] CI-Test A → B und kaputtes Update
 
 ## 3. Fehlersuche
-- [ ] Vorher
-- [ ] Nachher
+- [x] Vorher
+- [x] Nachher
 
 ## 4. Neue Funktionen
-- [ ] Discord-Bot
-- [ ] Modpack für Freunde
-- [ ] Test-Server
-- [ ] Zweites Backup-Ziel
-- [ ] Einstellungen als Formular
-- [ ] Statistik
-- [ ] Benachrichtigungen aufs Handy
-- [ ] Welt vorgenerieren
+- [x] Discord-Bot
+- [x] Modpack für Freunde
+- [x] Test-Server
+- [x] Zweites Backup-Ziel
+- [x] Einstellungen als Formular
+- [x] Statistik
+- [x] Benachrichtigungen aufs Handy
+- [x] Welt vorgenerieren
 
 ## 5. Abschluss
-- [ ] Leistung vorher/nachher
+- [x] Leistung vorher/nachher
 - [ ] Veröffentlicht
-- [ ] ABSCHLUSS-2.2.md
+- [x] ABSCHLUSS-2.2.md
 
 ## Entscheidungen
 

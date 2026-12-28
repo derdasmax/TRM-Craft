@@ -1,6 +1,6 @@
 # Abschluss: TRM-Craft 2.2
 
-TRM-Craft 2.2 aktualisiert sich still, zeigt unter Linux überall das neue Logo und hat acht neue Funktionen. Start, Speicher und Ruhelast sind nicht schlechter als bei 2.1.
+TRM-Craft 2.2 aktualisiert sich still, zeigt unter Linux überall das neue Logo und hat acht neue Funktionen. Sie startet schneller und braucht weniger Speicher als 2.1.
 
 ## Neu
 
@@ -44,19 +44,22 @@ In den neuen Teilen, vor der Veröffentlichung gefunden:
 | | 2.1 | 2.2 |
 |---|---|---|
 | **Windows** | | |
-WINZEILEN
+| Start bis zum Fenster | 0,46 s | 0,37 s |
+| Start bis zum Inhalt | 0,67 s | 0,59 s |
+| RAM (alle Prozesse, privat) | 97,5 MB | 87,5 MB |
+| CPU im Leerlauf (eines Kerns) | 0,38 % | 0,22 % |
 | **Linux** | | |
-| Start bis bedienbar | 439–465 ms | 447–483 ms |
-| RAM (alle Prozesse, PSS) | 240 MB | 240–241 MB |
-| CPU im Leerlauf (eines Kerns) | 0,25–0,40 % | 0,35–0,45 % |
+| Start bis bedienbar | 466–643 ms | 381–415 ms |
+| RAM (alle Prozesse, PSS) | 239–240 MB | 229–230 MB |
+| CPU im Leerlauf (eines Kerns) | 0,30–0,45 % | 0,20–0,35 % |
 | CPU im Tray (eines Kerns) | 0,1–0,25 % | 0,1–0,25 % |
 | Programmdatei | 30,1 MB | 22,9 MB |
 
-Beide Versionen liefen abwechselnd auf demselben Rechner. Die Unterschiede bei Start und CPU liegen innerhalb der Schwankung. Einzelheiten: [PERFORMANCE.md](PERFORMANCE.md).
+Beide Versionen liefen abwechselnd auf demselben Rechner. Der schnellere Start kommt daher, dass die App die Suchmuster ihrer Fehlerdatenbank erst vorbereitet, wenn ein Server läuft. Einzelheiten: [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Geprüft
 
-- 383 Rust-Tests, 74 Tests der Oberfläche und Skripte, `clippy` und ESLint ohne Warnung.
+- 384 Rust-Tests, 74 Tests der Oberfläche und Skripte, `clippy` und ESLint ohne Warnung.
 - 975 Layout-Prüfungen, 80 Klick-Prüfungen über alle Seiten (groß und kompakt), 148 Abläufe.
 - Das echte Programm mit echtem Minecraft-Server auf Windows und Linux (GitHub-Rechner).
 - 14 Server-Arten mit echten Downloads erstellt, gestartet und gestoppt, auf beiden Systemen.
