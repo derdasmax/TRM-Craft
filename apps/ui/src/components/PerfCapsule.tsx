@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { BatteryCharging, BatteryMedium, HardDrive, Plug, Stethoscope, Thermometer, Upload, type LucideIcon } from 'lucide-react'
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { invoke } from '../lib/bridge'
 import { num } from '../lib/format'
 import { useT } from '../lib/i18n'
 import { useRenderCount } from '../lib/renderDebug'
@@ -57,6 +58,11 @@ function PerfDetails({ onClose }: { onClose: () => void }) {
   const u = useStore((s) => s.usage)
   const setPage = useStore((s) => s.setPage)
   const ids = useServerIds()
+  useEffect(() => {
+    const say = (on: boolean) => { void invoke('window.usageDetails', on).catch(() => {}) }
+    say(true)
+    return () => say(false)
+  }, [])
   if (!u) return null
   const gb = (mb: number) => mb / 1024
   return (
@@ -69,7 +75,7 @@ function PerfDetails({ onClose }: { onClose: () => void }) {
       {u.diskFreeGb !== undefined && <Line icon={HardDrive} label={t('perf.disk')}>{u.diskFreeGb} GB</Line>}
       {u.uploadMbit !== undefined && <Line icon={Upload} label={t('perf.upload')}><Counter value={u.uploadMbit} decimals={1} /> Mbit/s</Line>}
       {u.battery && <Line icon={u.battery.plugged ? BatteryCharging : BatteryMedium} label={t(u.battery.plugged ? 'perf.plugged' : 'perf.battery')}><Counter value={u.battery.percent} /> %</Line>}
-      {!u.battery && <Line icon={Plug} label={t('perf.power')}>{t('perf.mains')}</Line>}
+      {!u.battery && u.diskFreeGb !== undefined && <Line icon={Plug} label={t('perf.power')}>{t('perf.mains')}</Line>}
       {u.temperature !== undefined && <Line icon={Thermometer} label={t('perf.temp')}><Counter value={u.temperature} /> °C</Line>}
       <div className="mt-1 border-t border-line/[0.07] pt-1 empty:hidden">{ids.map((id) => <ServerLoad key={id} id={id} />)}</div>
       <Button variant="ghost" className="mt-3 w-full" onClick={() => { onClose(); setPage('diagnose') }}><Stethoscope size={14} strokeWidth={1.9} />{t('perf.open')}</Button>

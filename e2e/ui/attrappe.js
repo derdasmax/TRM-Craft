@@ -70,6 +70,7 @@
     'storage.scan': () => ({ breakdown: [{ key: 'worlds', label: 'Welten', bytes: 3.2e9 }, { key: 'backups', label: 'Backups', bytes: 1.2e9 }, { key: 'java', label: 'Java', bytes: 4e8 }], items: [{ id: 'l1', kind: 'old-log', label: 'latest.log.gz', detail: '30 Tage alt', bytes: 2e6 }], reclaimable: 2e6, freeGb: 182, totalGb: 931 }), 'storage.trash': () => [],
     'bench.history': () => [], 'secrets.has': () => false, 'app.crash.get': () => null, 'window.isMaximized': () => false, 'window.toggleMaximize': () => false,
     'setup.state': () => ({ os: 'windows', distro: null, choice: 'windows', dual: false, shared: null, dataDir: 'C:\\TRM', configDir: 'C:\\TRM', toolsDir: 'C:\\TRM', fastStartup: 'off', fastStartupAdvice: null, migration: null, autostart: 'off' }), 'setup.partitions': () => [], 'setup.sources': () => [],
+    'window.usageDetails': () => null,
     'window.uiReady': () => { window.__uiReady = performance.now() }, 'window.usable': () => { window.__usable = performance.now() },
     'tray.state': () => ({ tooltip: 'TRM-Craft', state: 'ok', popup: null }),
   }

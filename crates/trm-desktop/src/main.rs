@@ -55,6 +55,16 @@ fn window_command(w: &WebviewWindow, command: &str, args: Option<&Value>) -> Opt
             mark("bedienbar");
             Ok(Value::Null)
         }
+        "window.usageDetails" => {
+            let on = args.and_then(Value::as_bool).unwrap_or(false);
+            if let Some(app) = w.app_handle().try_state::<Arc<App>>() {
+                app.servers.usage_detail.store(on, Ordering::SeqCst);
+                if on {
+                    app.servers.usage_now.notify_one();
+                }
+            }
+            Ok(Value::Null)
+        }
         "window.minimize" => done(w.minimize()),
         "window.toggleMaximize" => {
             let max = w.is_maximized().map_err(internal);

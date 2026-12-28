@@ -66,9 +66,24 @@ impl Meter {
         }
     }
 
-    pub fn read(&mut self) -> Value {
+    /// `detail`: auch Netzwerk, Laufwerk, Akku und Temperatur. Unter Windows kostet das mehr als alles andere im Leerlauf,
+    /// deshalb nur, solange jemand diese Werte sieht.
+    pub fn read(&mut self, detail: bool) -> Value {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
+        let mb = |b: u64| b / 1_048_576;
+        let total = self.sys.total_memory();
+        let mut v = json!({
+            "cpu": self.sys.global_cpu_usage().round() as u32,
+            "ramUsedMb": mb(total.saturating_sub(self.sys.available_memory())),
+            "ramTotalMb": mb(total),
+        });
+        if !detail {
+            // Beim nächsten Öffnen beginnt die Upload-Messung neu und alles wird sofort gelesen.
+            self.last = None;
+            self.n = 0;
+            return v;
+        }
         self.net.refresh(true);
         let secs = self.last.replace(Instant::now()).map(|t| t.elapsed().as_secs_f64());
         let sent: u64 = self
@@ -98,13 +113,6 @@ impl Meter {
             };
         }
         self.n = self.n.wrapping_add(1);
-        let mb = |b: u64| b / 1_048_576;
-        let total = self.sys.total_memory();
-        let mut v = json!({
-            "cpu": self.sys.global_cpu_usage().round() as u32,
-            "ramUsedMb": mb(total.saturating_sub(self.sys.available_memory())),
-            "ramTotalMb": mb(total),
-        });
         if let Some(s) = secs {
             v["uploadMbit"] = json!(mbit(sent, s));
         }
@@ -157,8 +165,12 @@ mod tests {
     #[test]
     fn reads_the_real_machine() {
         let mut m = Meter::new(&std::env::temp_dir());
-        assert!(m.read().get("uploadMbit").is_none());
-        let v = m.read();
+        assert!(m.read(true).get("uploadMbit").is_none());
+        let v = m.read(true);
         assert!(v["ramTotalMb"].as_u64().unwrap() > 0 && v["uploadMbit"].as_f64().is_some(), "{v}");
+        // Geschlossen: nur, was in der Titelleiste steht. Danach beginnt die Upload-Messung neu.
+        let v = m.read(false);
+        assert_eq!(v.as_object().unwrap().len(), 3, "{v}");
+        assert!(m.read(true).get("uploadMbit").is_none());
     }
 }

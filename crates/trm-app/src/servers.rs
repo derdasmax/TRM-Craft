@@ -134,6 +134,9 @@ pub struct Servers {
     pub(crate) shutting_down: AtomicBool,
     /// Ob gerade ein Fenster zu sehen ist. Sonst entfallen Messungen, die nur der Anzeige dienen.
     pub watched: AtomicBool,
+    /// Sind Netzwerk, Laufwerk, Akku und Temperatur gerade zu sehen? Nur dann werden sie gelesen.
+    pub usage_detail: AtomicBool,
+    pub usage_now: tokio::sync::Notify,
     /// RCON-Port suchen und belegen in einem Schritt: Gleichzeitig startende Server bekommen nie denselben.
     rcon_lock: Mutex<()>,
     /// Wird vor jedem Start gerufen, auch beim Autostart, Aufwecken und bei Zeitplänen.
@@ -343,6 +346,8 @@ impl Servers {
             java_lock: Mutex::new(()),
             shutting_down: AtomicBool::new(false),
             watched: AtomicBool::new(true),
+            usage_detail: AtomicBool::new(false),
+            usage_now: tokio::sync::Notify::new(),
             rcon_lock: Mutex::new(()),
             guard: std::sync::OnceLock::new(),
         })

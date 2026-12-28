@@ -85,12 +85,17 @@ impl Servers {
         let me = self.clone();
         self.o.rt.spawn(async move {
             let meter = Arc::new(Mutex::new(crate::usage::Meter::new(&me.dirs.data)));
-            while me.pause(2).await {
+            loop {
+                // Öffnet jemand die Einzelheiten, kommen sie sofort und nicht erst mit der nächsten Messung.
+                tokio::select! {
+                    go = me.pause(2) => if !go { break },
+                    () = me.usage_now.notified() => {}
+                }
                 // Schaut niemand hin, wird nichts gemessen und nichts geschickt.
                 let (me, meter) = (me.clone(), meter.clone());
                 let _ = tokio::task::spawn_blocking(move || {
                     if me.watched.load(Ordering::Relaxed) {
-                        me.emit("system.usage", lock(&meter).read());
+                        me.emit("system.usage", lock(&meter).read(me.usage_detail.load(Ordering::Relaxed)));
                     }
                 })
                 .await;

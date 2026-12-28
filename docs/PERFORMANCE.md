@@ -13,7 +13,14 @@ Median aus 21 Starts, RAM und CPU aus je 3 Messungen.
 | Start bis bedienbar | 536 ms | 502 ms |
 | RAM (alle Prozesse, PSS) | 244–246 MB | 239–246 MB |
 | CPU im Leerlauf (eines Kerns) | 0,4–1,8 % | 0,4–0,6 % |
-| Programmdatei | @V@ MB | @N@ MB |
+| CPU im Tray (eines Kerns) | 0,5 % | 0,3 % |
+| Programmdatei | 33,3 MB | 30,1 MB |
+
+Dashboard mit drei Servern und Live-Werten: 0,5 % des Hauptfadens (Ziel unter 3 %, gemessen im Browser).
+
+Dauertest: @SOAK@
+
+Speicherlecks: 49 Runden durch alle Seiten und Reiter lassen gleich viele Elemente und Listener zurück (`e2e/ui/speicher.mjs`, läuft in der CI).
 
 ## Windows
 
@@ -25,6 +32,7 @@ Median aus 21 Starts, RAM und CPU aus je 3 Messungen.
 - **Kurzes Startbild kostet keine Zeit.** Erst baut sich die Oberfläche auf, dann erscheint das Fenster mit dem Logo darüber. Klicks gehen sofort durch.
 - **Leistungsanzeige zeichnet nur, wenn sich eine sichtbare Zahl ändert.** Ein animierter Ring in der Titelleiste hatte zwischendurch 5 % eines Kerns gekostet.
 - **Seiten laden erst, wenn die Maus oder der Fokus auf ihrem Eintrag steht**, nicht alle auf Vorrat.
+- **Das Programm wird beim Bauen als Ganzes optimiert** (`lto = "fat"`) und ist dadurch 3 MB kleiner.
 - **Verdeckt oder minimiert misst die App nichts** und sendet keine Werte an die Oberfläche.
 
 ## Selbst messen

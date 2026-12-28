@@ -47,6 +47,8 @@ export interface CommandMap extends SetupCommands {
   'window.uiReady': { args: void; result: void }
   /** Die erste Seite steht und lässt sich bedienen (Zeitmarke für `scripts/messen.mjs`). */
   'window.usable': { args: void; result: void }
+  /** Das Fenster der Leistungsanzeige ist offen (true) oder zu: Nur dann misst die App Upload, Speicherplatz, Akku und Temperatur. */
+  'window.usageDetails': { args: boolean; result: void }
   'window.minimize': { args: void; result: void }
   'window.toggleMaximize': { args: void; result: boolean }
   'window.close': { args: void; result: void }
@@ -225,6 +227,7 @@ export const commandRoles: Record<CommandName, Role> = {
   'settings.update': 'admin',
   'window.uiReady': 'owner',
   'window.usable': 'owner',
+  'window.usageDetails': 'owner',
   'window.minimize': 'owner',
   'window.toggleMaximize': 'owner',
   'window.close': 'owner',

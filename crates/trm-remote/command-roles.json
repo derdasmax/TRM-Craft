@@ -169,6 +169,7 @@
   "window.toggleMaximize": "owner",
   "window.uiReady": "owner",
   "window.usable": "owner",
+  "window.usageDetails": "owner",
   "worlds.export": "admin",
   "worlds.import": "admin",
   "worlds.list": "viewer",

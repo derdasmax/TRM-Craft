@@ -84,6 +84,7 @@ export async function flows(k) {
       const t = await pop.innerText()
       check('Leistung: Fenster zeigt Speicher, Upload, Akku und Temperatur', ['182', '4,8', '86', '52', 'Survival mit Freunden'].every((x) => t.includes(x)), t.replace(/\s+/g, ' '))
       await p.keyboard.press('Escape'); await settle(p); check('Leistung: Esc schließt', await pop.count() === 0)
+      check('Leistung: Einzelheiten werden nur bei offenem Fenster gemessen', (await p.evaluate(() => window.__calls.filter((c) => c[0] === 'window.usageDetails').map((c) => c[1]))).join() === 'true,false')
       await p.locator('[data-perf]').click(); await settle(p); await p.mouse.click(500, 700); await settle(p); check('Leistung: Klick daneben schließt', await pop.count() === 0)
       await p.locator('[data-perf]').click(); await settle(p); await pop.getByText('Diagnose öffnen').click(); await settle(p)
       check('Leistung: führt zur Diagnose', await p.locator('[data-page=diagnose]').isVisible())
