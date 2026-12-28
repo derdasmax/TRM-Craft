@@ -122,6 +122,7 @@ fn create(app: &AppHandle, v: View) -> tauri::Result<WebviewWindow> {
     let url = format!("index.html?view={}&mat={}", v.label(), u8::from(mat));
     let mut b = WebviewWindowBuilder::new(app, v.label(), WebviewUrl::App(url.into()))
         .title("TRM-Craft")
+        .additional_browser_args(crate::BROWSER_ARGS)
         .inner_size(v.width(), st(|s| s.views[v as usize].height))
         .visible(false)
         .decorations(false)

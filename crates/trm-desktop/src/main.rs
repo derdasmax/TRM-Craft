@@ -269,6 +269,11 @@ fn graphics(data: &std::path::Path) -> bool {
     gpu && !off
 }
 
+/// Schalter für WebView2 unter Windows (andere Systeme kennen sie nicht). Vorn stehen die drei Vorgaben von Tauri.
+/// Der Rest spart RAM und CPU: Die App braucht keine Nachladeteile und keine Hintergrunddienste des Browsers.
+/// WebView2 selbst aktualisiert Windows. Alle Fenster müssen dieselben Schalter haben, sonst öffnen sie sich nicht.
+pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-component-update --disable-background-networking --disable-domain-reliability --disable-sync";
+
 /// Was das Startbild wissen muss, bevor die Oberfläche nachfragen kann.
 fn boot_facts(setting: impl Fn(&str) -> Value, gpu: bool, hidden: bool) -> String {
     let ui = setting("ui");
@@ -313,11 +318,9 @@ fn setup(a: &tauri::App, dirs: AppDirs, gpu: bool) -> Result<(), Box<dyn std::er
         h.restart();
     }
     let conf = a.config().app.windows.first().ok_or("Fensterbeschreibung fehlt")?;
-    let mut b = WebviewWindowBuilder::from_config(h, conf)?.initialization_script(boot_facts(
-        |k| app.setting(k),
-        gpu,
-        START_HIDDEN.load(Ordering::SeqCst),
-    ));
+    let mut b = WebviewWindowBuilder::from_config(h, conf)?
+        .additional_browser_args(BROWSER_ARGS)
+        .initialization_script(boot_facts(|k| app.setting(k), gpu, START_HIDDEN.load(Ordering::SeqCst)));
     if app.setting("theme") == "light" {
         b = b.background_color(tauri::window::Color(243, 245, 246, 255));
     }

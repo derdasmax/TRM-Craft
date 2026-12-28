@@ -19,12 +19,13 @@ function Snapshot($root) {
   $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, CommandLine, UserModeTime, KernelModeTime
   $ids = [System.Collections.Generic.List[int]]@($root)
   for ($i = 0; $i -lt $ids.Count; $i++) { $all | Where-Object { $_.ParentProcessId -eq $ids[$i] -and -not $ids.Contains([int]$_.ProcessId) } | ForEach-Object { $ids.Add([int]$_.ProcessId) } }
-  $cpu = @{}
+  $cpu = @{}; $kinds = @{}
   foreach ($p in $all | Where-Object { $ids.Contains([int]$_.ProcessId) }) {
     $kind = if ($p.ProcessId -eq $root) { 'kern' } elseif ($p.CommandLine -match '--utility-sub-type=([\w.]+)') { $Matches[1].Split('.')[-1] } elseif ($p.CommandLine -match '--type=([\w-]+)') { $Matches[1] } else { 'browser' }
+    $kinds[[int]$p.ProcessId] = $kind
     $cpu[$kind] = [double]$cpu[$kind] + ($p.UserModeTime + $p.KernelModeTime) / 1e7
   }
-  @{ ids = $ids; cpu = $cpu }
+  @{ ids = $ids; cpu = $cpu; kind = $kinds }
 }
 function Start-Once($exe) {
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -53,7 +54,9 @@ foreach ($r in 0..$Runden) {
     foreach ($n in 1..3) { $p, $t = Start-Once $exe; $res[$v].start += $t; if ($n -lt 3) { Start-Sleep 1; Stop-Tree $p.Id } }
     Start-Sleep 12
     $a = Snapshot $p.Id
-    $ram = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $a.ids -contains [int]$_.IDProcess } | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB
+    $mem = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $a.ids -contains [int]$_.IDProcess }
+    $ram = ($mem | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB
+    $rams = foreach ($m in $mem) { '{0} {1:N1}' -f $a.kind[[int]$m.IDProcess], ($m.WorkingSetPrivate / 1MB) }
     # Windows zählt CPU-Zeit in Schritten von 16 ms: Erst eine Minute macht Werte unter 1 % aussagekräftig.
     Start-Sleep 60
     $b = Snapshot $p.Id
@@ -61,7 +64,7 @@ foreach ($r in 0..$Runden) {
     $sum = 0
     $parts = foreach ($k in $b.cpu.Keys | Sort-Object) { $x = ($b.cpu[$k] - [double]$a.cpu[$k]) / 60 * 100; $sum += $x; if ($x -gt 0.005) { '{0} {1:N2}' -f $k, $x } }
     $res[$v].ram += $ram; $res[$v].cpu += $sum
-    Write-Host ('{0} Runde {1}: RAM {2:N1} MB, CPU {3:N2} % ({4})' -f $v, $r, $ram, $sum, ($parts -join ', '))
+    Write-Host ('{0} Runde {1}: RAM {2:N1} MB ({5}), CPU {3:N2} % ({4})' -f $v, $r, $ram, $sum, ($parts -join ', '), (($rams | Sort-Object) -join ', '))
   }
 }
 $o = @{}

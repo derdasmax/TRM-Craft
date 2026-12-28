@@ -105,6 +105,9 @@ html[data-compact='1'] .t-title { font-size: 26px; }
 .mat-side { background: var(--side-mat); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
 .mat-bar { background: var(--bar-mat); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); }
 .mat-pop { background: var(--pop-mat); border: 1px solid rgb(var(--line) / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--pop-shadow); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); }
+/* Dialoge und Karten bleiben lange offen: deckende Fläche. Mit Unschärfe rechnet die Grafik den Hintergrund bei jeder neuen Zahl neu. */
+.mat-sheet { background: rgb(28 33 38); border: 1px solid rgb(var(--line) / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), var(--pop-shadow); }
+[data-theme='light'] .mat-sheet { background: rgb(252 253 253); }
 /* Ohne Weichzeichner (reduzierte Transparenz, ruhige Darstellung, keine Grafikkarte): fast deckend, damit alles lesbar bleibt. */
 html[data-glass='0'] .mat-side { background: rgb(var(--side) / 0.985); -webkit-backdrop-filter: none; backdrop-filter: none; }
 html[data-glass='0'] .mat-bar { background: rgb(var(--bg) / 0.97); -webkit-backdrop-filter: none; backdrop-filter: none; }

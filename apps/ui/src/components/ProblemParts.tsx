@@ -91,7 +91,7 @@ export function ProblemCard() {
   return (
     <>
       {show && (
-        <div className="mat-pop sheet-in fixed bottom-5 right-5 z-30 w-[380px] max-w-[calc(100vw-40px)] rounded-card p-5" role="alert" data-problem-card={p.defId}>
+        <div className="mat-sheet sheet-in fixed bottom-5 right-5 z-30 w-[380px] max-w-[calc(100vw-40px)] rounded-card p-5" role="alert" data-problem-card={p.defId}>
           <div className="flex items-start gap-3">
             <SeverityIcon s={p.severity} />
             <div className="min-w-0 flex-1">

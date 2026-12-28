@@ -212,7 +212,7 @@ export function Dialog({ label, onClose, children, width = 560, locked = false, 
   }
   return createPortal(
     <div className="scrim fixed inset-0 z-50 grid place-items-center overflow-y-auto p-5" data-overlay onMouseDown={(e) => { if (e.target === e.currentTarget && !locked) onClose() }}>
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={trap} style={{ maxWidth: width }} className={clsx('mat-pop sheet-in relative flex max-h-[calc(100vh-40px)] w-full flex-col overflow-hidden rounded-[24px] outline-none', className)} {...rest}>
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={trap} style={{ maxWidth: width }} className={clsx('mat-sheet sheet-in relative flex max-h-[calc(100vh-40px)] w-full flex-col overflow-hidden rounded-[24px] outline-none', className)} {...rest}>
         {closeButton && !locked && <IconButton label={t('win.close')} icon={X} size={30} onClick={onClose} className="absolute right-3.5 top-3.5 z-10 bg-line/[0.07]" />}
         {children}
       </div>

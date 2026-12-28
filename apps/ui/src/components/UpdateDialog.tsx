@@ -54,7 +54,7 @@ export function UpdateToast() {
   const p = Math.round(u.percent ?? 0)
   const ready = u.phase === 'ready'
   return (
-    <aside role="region" aria-label={t('upd.dialog.title')} data-update-card className="mat-pop sheet-in fixed bottom-5 right-5 z-40 w-[360px] max-w-[calc(100vw-40px)] rounded-card p-5">
+    <aside role="region" aria-label={t('upd.dialog.title')} data-update-card className="mat-sheet sheet-in fixed bottom-5 right-5 z-40 w-[360px] max-w-[calc(100vw-40px)] rounded-card p-5">
       <div className="flex items-center gap-3">
         <Logo size={38} id="updcard" />
         <div className="min-w-0 flex-1"><h3 className="text-[14.5px] font-semibold leading-snug">{t('upd.popup.title', { v })}</h3><p className="text-[12px] text-muted">{t('upd.popup.sub', { c: u.currentVersion, k: channel === 'beta' ? 'Beta' : 'Stable' })}</p></div>
