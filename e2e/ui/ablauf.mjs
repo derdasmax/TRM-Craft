@@ -38,6 +38,9 @@ async function splash({ browser, web, check }) {
   await one('kurz', {}, { last: '2.1.0' }, async (p) => { const r = await gone(p); check('Startbild: danach kurz', r.mode === 'short' && r.open < 600 && r.ms < 1200, `${r.mode} ${Math.round(r.open)} / ${Math.round(r.ms)} ms`) })
   await one('kurz unter Windows', {}, { last: '2.1.0', context: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0' } }, async (p) => {
     const r = await gone(p); const usable = await p.evaluate(() => window.__usable)
+    const still = await p.locator('main .page').evaluate((e) => !e.classList.contains('page-in'))
+    await p.locator('nav [data-nav=updates]').first().click(); await p.waitForSelector('main [data-page=updates]')
+    check('Startbild: erste Seite steht sofort voll da, erst danach blenden Seiten ein', still && await p.locator('main .page').evaluate((e) => e.classList.contains('page-in')))
     check('Startbild: unter Windows geht das Fenster mit dem Logo auf, bevor die App steht', r.mode === 'short' && r.ui - r.on < 60 && r.ui < usable && r.ms < 1200, JSON.stringify({ fenster: r.ui - r.on, bedienbar: usable - r.on, ende: r.ms }))
   })
   await one('Update', {}, { last: '2.0.0' }, async (p) => { const r = await gone(p); check('Startbild: nach einem Update voll mit Hinweis', r.mode === 'full' && r.text.includes('Neu in Version 2.1.0'), r.text) })

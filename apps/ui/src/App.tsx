@@ -129,6 +129,9 @@ export default function App() {
   const [pageKey, setPageKey] = useState(0)
   const [blank, setBlank] = useState<string | null>(null)
   const where = `${page}:${page === 'server' ? tab : ''}`
+  // Die erste Seite steht sofort voll da: Beim Start blendet schon das Startbild über. Erst danach blenden Seiten ein.
+  const [start] = useState(`${page}:${pageKey}`), [moved, setMoved] = useState(false)
+  if (!moved && start !== `${page}:${pageKey}`) setMoved(true)
   useEffect(() => { setBlank(null) }, [where])
   useBlankGuard(where, ready, (stage, why) => { if (stage === 'retry') setPageKey((k) => k + 1); else setBlank(why) })
   useEffect(() => { void init() }, [init])
@@ -168,7 +171,7 @@ export default function App() {
       <div className="relative min-w-0 flex-1" data-app-content>
         <main ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden pt-[52px]">
           {/* Seitenübergang per CSS (.page-in): Er kann den Inhalt nie unsichtbar hängen lassen. */}
-          <div key={`${page}:${pageKey}`} data-page={page} data-tab={page === 'server' ? tab : undefined} className="page page-in min-h-full">
+          <div key={`${page}:${pageKey}`} data-page={page} data-tab={page === 'server' ? tab : undefined} className={clsx('page min-h-full', moved && 'page-in')}>
             {bootError && (page === 'dashboard' || page === 'server') && <div className="page-pad"><ErrorState title="Die Serverliste konnte nicht geladen werden" message={bootError} onRetry={() => void loadCore()} /></div>}
             {onboardingDone && <ErrorBoundary variant="inline"><Later><LazyHost of={SystemNotices} /></Later></ErrorBoundary>}
             <ErrorBoundary variant="page" resetKey={where}>
