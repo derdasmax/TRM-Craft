@@ -8,6 +8,11 @@
 !define TRM_ALT "Software\24ed6563-675c-5f0b-a0b8-0b0edc1b6156"
 
 !macro NSIS_HOOK_PREINSTALL
+  ; Updates legen keine Verknüpfungen an. Wer vom MSI kommt (für alle Benutzer), hat im Benutzerordner aber noch
+  ; nichts: Das ist hier eine erste Installation und braucht Symbole, die auf das neue Programm zeigen.
+  ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    StrCpy $UpdateMode 0
+  ${EndIf}
   ReadRegStr $R0 HKCU "${TRM_ALT}" "InstallLocation"
   ${If} $R0 != ""
   ${AndIf} ${FileExists} "$R0\Uninstall TRM-Craft.exe"

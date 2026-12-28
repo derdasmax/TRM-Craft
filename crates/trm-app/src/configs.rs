@@ -30,7 +30,8 @@ const NOT_FILES: [&str; 13] = [
     "help.yml",
     "resource_packs.json",
 ];
-const NOT_DIRS: [&str; 18] = [
+const NOT_DIRS: [&str; 19] = [
+    "tasks",
     "logs",
     "crash-reports",
     "libraries",
@@ -94,7 +95,7 @@ fn walk(dir: &Path, rel: &str, group: &str, depth: usize, out: &mut Vec<Found>) 
         // Verknüpfungen könnten aus dem Server-Ordner hinausführen.
         let Ok(t) = e.file_type() else { continue };
         if t.is_dir() {
-            if depth > 0 && !low.starts_with('.') && !NOT_DIRS.contains(&low.as_str()) {
+            if depth > 0 && !low.starts_with('.') && !low.starts_with("tmp") && !NOT_DIRS.contains(&low.as_str()) {
                 // In `plugins/<Name>` gehört alles zu diesem Plugin; in `config/<Name>` genauso.
                 let g = if matches!(rel, "plugins" | "config" | "mods") {
                     name.as_str()
@@ -388,6 +389,8 @@ mod tests {
             "# Farbe\nops-name-color: 'none'\nspawn:\n  delay: 3\n",
         );
         w("plugins/EssentialsX/userdata/1.yml", "a: 1\n");
+        w("plugins/Chunky/tasks/world.properties", "cancelled=false\n");
+        w("plugins/spark/tmp-client/about.txt", "x");
         w("config/create-common.toml", "[a]\nb = 1\n");
         let l = a.handle("configs.list", json!("a1")).unwrap();
         let names: Vec<_> = l["files"]

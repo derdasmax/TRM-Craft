@@ -44,6 +44,8 @@ Auftrag: neues Logo unter Linux, stille Updates, acht neue Funktionen. Abgehakt 
 - **Das `.deb` bleibt der Weg für die erste Installation**, weil es die nötigen Bibliotheken mitbringt. Beim ersten Start zieht sich die App selbst in den Benutzerordner um.
 - **Windows: nur noch der eine Installer (`.exe`)**, kein MSI mehr. Das MSI installiert für alle Benutzer und braucht bei jedem Update Admin-Rechte. Wer es hat, bekommt mit dem nächsten Update die Benutzer-Installation.
 
+- **Programm auf Größe statt Tempo gebaut** (`opt-level = "s"`), außer bei Prüfsummen, Verschlüsselung, Packen und Textsuche. Die acht Funktionen hätten sonst rund 5 MB mehr RAM gekostet.
+- **Modpack für Freunde lässt reine Server-Werkzeuge weg** (Chunky, LuckPerms …), auch wenn Modrinth sie als „im Spiel möglich“ führt. Jede Mod lässt sich von Hand dazunehmen.
 - **Kein Google Drive als Backup-Ziel.** Dafür müsste Max bei Google eine App anmelden und freigeben lassen. WebDAV, S3, USB-Stick und Netzlaufwerk gehen ohne das.
 - **Backups werden vor dem Hochladen verschlüsselt**, mit einem zufälligen Schlüssel, den die App einmal zeigt. Übertragen wird nur, was sich geändert hat.
 - **Der Server hält das Speichern der Welt nur kurz an.** Erst entsteht eine lokale Kopie, hochgeladen wird daraus.

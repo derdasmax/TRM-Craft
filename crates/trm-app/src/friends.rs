@@ -19,6 +19,8 @@ use trm_remote::protocol::{ApiError, ErrorCode};
 use trm_remote::share::Pack;
 use zip::write::SimpleFileOptions;
 
+/// Werkzeuge, die nur der Server braucht, bei Modrinth aber als „im Spiel möglich“ stehen.
+const SERVER_TOOLS: [&str; 5] = ["chunky", "chunkyborder", "spark", "luckperms", "ledger"];
 /// Größer wird die Beschreibung einer Mod nie.
 const MAX_INFO: u64 = 1024 * 1024;
 
@@ -281,7 +283,9 @@ impl App {
             let hit = &known[sha1.as_str()];
             let p = project(&hit["project_id"]);
             let side = p.and_then(|p| p["client_side"].as_str()).unwrap_or("unknown");
+            let tool = side != "required" && p.and_then(|p| p["slug"].as_str()).is_some_and(|s| SERVER_TOOLS.contains(&s));
             let client = match side {
+                _ if tool => false,
                 "required" | "optional" => true,
                 "unsupported" => false,
                 _ => !server_only(path),
@@ -703,7 +707,7 @@ mod tests {
             .insert("POST https://api.modrinth.com/v2/version_files".into(), known.to_string());
         for ids in [["S", "L"], ["L", "S"]] {
             let url = format!("https://api.modrinth.com/v2/projects?ids={}", enc(&json!(ids).to_string()));
-            let p = json!([{ "id": "S", "title": "Sodium", "client_side": "required", "server_side": "unsupported" }, { "id": "L", "title": "Lithium", "client_side": "unsupported", "server_side": "required" }]);
+            let p = json!([{ "id": "S", "title": "Sodium", "client_side": "required", "server_side": "unsupported" }, { "id": "L", "slug": "ledger", "title": "Ledger", "client_side": "optional", "server_side": "required" }]);
             http.texts.insert(url, p.to_string());
         }
         let a = crate::tests::app_with(d.path(), &rt, http);
@@ -776,7 +780,7 @@ mod tests {
         let v = a
             .handle("friends.choose", json!({ "id": "f1", "file": "lithium.jar", "include": true }))
             .unwrap();
-        assert_eq!(inc(&v), ["Lithium", "Sodium"]);
+        assert_eq!(inc(&v), ["Ledger", "Sodium"]);
         a.handle("friends.newLink", json!("f1")).unwrap();
         assert!(a.pack_serve(&m.token, false).is_none());
         let to = d.path().join("x.mrpack");
