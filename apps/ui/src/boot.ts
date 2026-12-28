@@ -58,10 +58,12 @@ export function boot(): void {
     }).catch(lost(splash))
     return
   }
+  // Unter Windows zeichnet WebView2 in eigenen Prozessen: Das Fenster geht sofort mit dem Logo auf, die App baut sich dahinter auf.
+  // Unter Linux bremst ein offenes Fenster das erste Zeichnen (gemessen), deshalb dort andersherum.
   // Kurz: Zuerst baut sich die Oberfläche auf (meist gut 100 ms), dann kommt das Logo darüber und das Fenster geht auf.
   // So kostet das Startbild keine Zeit. Dauert es länger, erscheint das Logo nach 250 ms allein.
   let splash: Splash | undefined
   const show = () => { if (!splash) { splash = make(); setTimeout(sayReady, 0) } return splash }
-  setTimeout(show, 250)
+  if (navigator.userAgent.includes('Windows')) show(); else setTimeout(show, 250)
   void app.then((m) => { void m.preload(); m.start(root, () => show().ready()) }).catch(() => lost(show())())
 }

@@ -67,13 +67,26 @@ foreach ($r in 0..$Runden) {
     Write-Host ('{0} Runde {1}: RAM {2:N1} MB ({5}), CPU {3:N2} % ({4})' -f $v, $r, $ram, $sum, ($parts -join ', '), (($rams | Sort-Object) -join ', '))
   }
 }
+# Wann der Inhalt zu sehen ist (nicht nur das Fenster): letzte große Zeichnung laut Browser. Dafür braucht es den Debug-Zugang.
+$pol = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item -Force $pol | New-ItemProperty -Name 'trm-craft.exe' -Value '--remote-debugging-port=9223' | Out-Null
+$inhalt = @{ alt = @(); neu = @() }
+foreach ($r in 1..8) {
+  foreach ($v in $(if ($r % 2) { 'alt', 'neu' } else { 'neu', 'alt' })) {
+    $env:TRM_DATA_DIR = Join-Path $env:RUNNER_TEMP "daten-$v"
+    $sec = [double](node "$PSScriptRoot\inhalt-windows.mjs" (Join-Path $(if ($v -eq 'alt') { $Alt } else { $Neu }) 'trm-craft.exe') 9223)
+    if ($sec -le 0) { throw "Kein Messwert für den Inhalt ($v)." }
+    $inhalt[$v] += $sec
+  }
+}
+Remove-Item $pol -Recurse
 $o = @{}
 foreach ($v in 'alt', 'neu') {
-  $o[$v] = @{ start = Median $res[$v].start; ram = Median $res[$v].ram; cpu = Avg $res[$v].cpu }
-  Note ('Vergleich {0}: Start {1:N2} s (Median aus {2}) | RAM (privat) {3:N1} MB | CPU im Leerlauf {4:N2} % eines Kerns (Mittel aus {5} Minuten)' -f $v, $o[$v].start, $res[$v].start.Count, $o[$v].ram, $o[$v].cpu, $Runden)
+  $o[$v] = @{ start = Median $res[$v].start; inhalt = Median $inhalt[$v]; ram = Median $res[$v].ram; cpu = Avg $res[$v].cpu }
+  Note ('Vergleich {0}: Fenster nach {1:N2} s (Median aus {2}), Inhalt nach {6:N2} s (Median aus 8) | RAM (privat) {3:N1} MB | CPU im Leerlauf {4:N2} % eines Kerns (Mittel aus {5} Minuten)' -f $v, $o[$v].start, $res[$v].start.Count, $o[$v].ram, $o[$v].cpu, $Runden, $o[$v].inhalt)
 }
 $bad = 0
-foreach ($c in @(@('Start', 'start', 1.1, 0.05), @('RAM', 'ram', 1.03, 0), @('CPU im Leerlauf', 'cpu', 1, 0.2))) {
+foreach ($c in @(@('Start bis zum Fenster', 'start', 1.05, 0.02), @('Start bis zum Inhalt', 'inhalt', 1.05, 0.02), @('RAM', 'ram', 1.03, 0), @('CPU im Leerlauf', 'cpu', 1, 0.2))) {
   $limit = $o.alt[$c[1]] * $c[2] + $c[3]
   $ok = $o.neu[$c[1]] -le $limit; if (-not $ok) { $bad++ }
   Write-Host ('{0} {1} nicht schlechter als vorher: {2:N2} statt {3:N2} (Grenze {4:N2})' -f $(if ($ok) { 'OK  ' } else { 'FEHLER' }), $c[0], $o.neu[$c[1]], $o.alt[$c[1]], $limit)

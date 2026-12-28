@@ -9,16 +9,16 @@ Median aus 21 Starts, RAM und CPU aus je 3 Messungen.
 
 | Wert | vorher | nachher |
 |---|---|---|
-| Start bis zum ersten Bild | 550 ms | 505 ms |
-| Start bis bedienbar | 536 ms | 502 ms |
-| RAM (alle Prozesse, PSS) | 244–246 MB | 239–246 MB |
-| CPU im Leerlauf (eines Kerns) | 0,4–1,8 % | 0,4–0,6 % |
+| Start bis zum ersten Bild | 491 ms | 450 ms |
+| Start bis bedienbar | 487 ms | 451 ms |
+| RAM (alle Prozesse, PSS) | 242–244 MB | 240–244 MB |
+| CPU im Leerlauf (eines Kerns) | 1,1–1,6 % | 0,4–0,6 % |
 | CPU im Tray (eines Kerns) | 0,5 % | 0,3 % |
 | Programmdatei | 33,3 MB | 30,1 MB |
 
-Dashboard mit drei Servern und Live-Werten: 0,5 % des Hauptfadens (Ziel unter 3 %, gemessen im Browser).
+Dashboard mit zwei laufenden Servern, gemessen in Chromium über alle Prozesse: 0,7 % statt 7,6 % (Ziel unter 3 %).
 
-Dauertest: @SOAK@
+Dauertest (wie der Tray-Wert mit einem Stand kurz vor den letzten Feinheiten): 60 Minuten offen, alle 5 Minuten gemessen. Nach 5 Minuten 241 MB, nach 60 Minuten 239 MB, dazwischen 239–242 MB. Ein einzelner Wert lag bei 169 MB, die Ursache ist nicht geklärt.
 
 Speicherlecks: 49 Runden durch alle Seiten und Reiter lassen gleich viele Elemente und Listener zurück (`e2e/ui/speicher.mjs`, läuft in der CI).
 
@@ -31,6 +31,11 @@ Speicherlecks: 49 Runden durch alle Seiten und Reiter lassen gleich viele Elemen
 - **Schrift wird vorgeladen.** Fehlte sie beim ersten Zeichnen, suchte das System erst nach Ersatzschriften. Das kostete unter Linux bis zu 200 ms.
 - **Kurzes Startbild kostet keine Zeit.** Erst baut sich die Oberfläche auf, dann erscheint das Fenster mit dem Logo darüber. Klicks gehen sofort durch.
 - **Leistungsanzeige zeichnet nur, wenn sich eine sichtbare Zahl ändert.** Ein animierter Ring in der Titelleiste hatte zwischendurch 5 % eines Kerns gekostet.
+- **Dialoge haben eine deckende Fläche.** Die Unschärfe dahinter wurde bei jeder neuen CPU-Zahl neu gerechnet und kostete unter Windows rund 0,5 % eines Kerns.
+- **Der grüne Punkt pulsiert nicht mehr.** Die Daueranimation war mit laufenden Servern fast die ganze Ruhelast.
+- **Upload, Speicherplatz, Akku und Temperatur** misst die App nur, solange die Leistungsanzeige offen ist.
+- **Der Hauptteil der Oberfläche lädt zusammen mit der Seite**, nicht erst eine Runde später.
+- **WebView2 läuft ohne Hintergrunddienste**, die die App nicht braucht.
 - **Seiten laden erst, wenn die Maus oder der Fokus auf ihrem Eintrag steht**, nicht alle auf Vorrat.
 - **Das Programm wird beim Bauen als Ganzes optimiert** (`lto = "fat"`) und ist dadurch 3 MB kleiner.
 - **Verdeckt oder minimiert misst die App nichts** und sendet keine Werte an die Oberfläche.
@@ -50,4 +55,4 @@ dbus-run-session -- xvfb-run -a -s "-screen 0 1400x900x24" node scripts/messen.m
 ## Grenzen in der CI
 
 - Linux (`rust.yml`, Schritt „leistung“): bedienbar unter 2,5 s, RAM unter 290 MB, CPU im Leerlauf unter 2 %. Die Grenzen sind weit, weil die Rechner von GitHub schwanken.
-- Windows (`pakete.yml`, `e2e/paket-windows.ps1`): 2.0.0 und die neue Version laufen nacheinander auf demselben Rechner. Ist die neue langsamer oder braucht sie mehr RAM oder CPU (mit etwas Spielraum für Schwankungen), wird nichts veröffentlicht.
+- Windows (`pakete.yml`, `e2e/vergleich-windows.ps1`): 2.0.0 und die neue Version laufen abwechselnd auf demselben Rechner, vier Runden mit gleichen Daten. Erlaubt sind beim Start 5 % + 0,02 s, beim RAM 3 % und bei der CPU 0,2 Prozentpunkte mehr, das gleicht Schwankungen aus. Darüber wird nichts veröffentlicht.
