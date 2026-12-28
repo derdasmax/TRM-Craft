@@ -329,8 +329,9 @@ impl Ctx<'_> {
             self.run(&args, &trm_platform::files::full_path(&work), 30, "Spigot wird gebaut")
         };
         // BuildTools lädt aus vielen Quellen und wiederholt nichts selbst. Schon Geladenes nutzt der zweite Versuch weiter.
-        let lost = |e: &ApiError| ["java.net.", "java.io.", "javax.net."].iter().any(|x| e.error.contains(x));
-        build().or_else(|e| if lost(&e) { build() } else { Err(e) }).map_err(|e| match e.error.contains("special characters") {
+        // Bei Abbruch, Zeitüberschreitung oder einem unzulässigen Pfad hilft ein zweiter Versuch nicht.
+        let again = |e: &ApiError| e.error.contains("(Code ") && !e.error.contains("special characters");
+        build().or_else(|e| if again(&e) { build() } else { Err(e) }).map_err(|e| match e.error.contains("special characters") {
             true => failed(format!("Spigot lässt sich in diesem Ordner nicht bauen, weil sein Pfad Sonderzeichen enthält: {}. Nimm stattdessen Paper, es ist mit Spigot-Plugins kompatibel.", self.dir.display())),
             false => e,
         })?;

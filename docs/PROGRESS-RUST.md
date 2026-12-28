@@ -7,7 +7,7 @@
 ## Stand
 
 Die App ist vollständig in Rust. Electron und Node.js sind nicht mehr enthalten (Node baut nur noch die Oberfläche). Alle 174 Befehle sind umgesetzt.
-Version 2.0.0 geht über `main` heraus, sobald alle Tests grün sind. Der Update-Schlüssel ist angelegt.
+**Version 2.0.0 ist veröffentlicht.** Mit den veröffentlichten Dateien geprüft: Beide Linux-Pakete aktualisierten sich in der App von der Beta auf 2.0.0, alle Signaturen passen.
 
 ## Leistung alt gegen neu
 
@@ -74,7 +74,7 @@ Der Speicher ist rund ein Drittel (Windows) bzw. ein Viertel (Linux) kleiner. Me
 - ✅ Windows: Installer und MSI, Brücken-Update von einer echten 1.1.0 (alte App weg, neue startet von selbst, Daten da)
 - ✅ Debian 13: `.deb` und AppImage installiert und gestartet, Entfernen lässt die Daten stehen
 - 🟡 Signierte Paketquelle: mit einem Wegwerf-Schlüssel gebaut und mit `apt` benutzt
-- 🟡 Update-Ablauf (suchen, laden, Server stoppen, installieren, zurück zur letzten guten Version): getestet mit nachgebauten Veröffentlichungen. Echt geht es erst nach 2.0.0 👤
+- 🟡 Update-Ablauf (suchen, laden, Server stoppen, installieren, zurück zur letzten guten Version): getestet mit nachgebauten Veröffentlichungen. Unter Linux mit der echten Veröffentlichung geprüft, unter Windows das Umsteigen von 1.1.0 👤
 - ✅ Veröffentlichung nur, wenn alle Tests grün sind
 
 ## Echte Downloads

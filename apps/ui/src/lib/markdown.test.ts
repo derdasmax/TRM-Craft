@@ -14,3 +14,9 @@ describe('parseChangelog', () => {
   })
   it('entfernt Link-Ziele', () => expect(parseChangelog('- [a](http://x)')[0]).toEqual({ type: 'li', text: 'a' }))
 })
+
+it('lässt Tabellen weg und erkennt fett geschriebene Überschriften', () => {
+  expect(parseChangelog('| A | B |\n|---|---|\n| x | y |\n**Neu**\n- eins\n**Fett** im Satz')).toEqual([
+    { type: 'h', text: 'Neu' }, { type: 'li', text: 'eins' }, { type: 'p', text: 'Fett im Satz' },
+  ])
+})
