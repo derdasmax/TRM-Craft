@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { changelog, label, markedVersion, nextVersion, parseCommit } from './version.mjs'
+import { changelog, label, markedVersion, nextVersion, notes, parseCommit } from './version.mjs'
 
 describe('parseCommit', () => {
   it('liest Typ, Scope und Breaking', () => {
@@ -52,5 +52,13 @@ describe('Name und Changelog', () => {
     expect(c).toContain('- **ui:** Dark Mode')
     expect(c).toContain('### Fehlerbehebungen')
     expect(c).not.toContain('chore')
+  })
+})
+
+describe('notes', () => {
+  it('hängt an einen eigenen Text keinen Lückenfüller an', () => {
+    expect(notes('**Neu**\n', ['Logo getauscht'])).toBe('**Neu**')
+    expect(notes('', ['Logo getauscht'])).toBe('Kleinere Verbesserungen.')
+    expect(notes('**Neu**', ['fix: Absturz'])).toBe('**Neu**\n\n### Fehlerbehebungen\n- Absturz')
   })
 })

@@ -68,6 +68,8 @@ Beide Versionen liefen abwechselnd auf demselben Rechner. Der schnellere Start k
 - Zweites Backup-Ziel gegen einen echten S3- und WebDAV-Speicher.
 - Update von Version zu Version samt kaputtem Update auf Windows und in Debian 13. Dabei sucht der Test alle paar Millisekunden nach fremden Fenstern.
 
+Nach der Veröffentlichung mit den echten Dateien geprüft (Linux): Die veröffentlichte 2.1.0 findet 2.2.0 von selbst, lädt sie und bietet den Neustart an. Alle Signaturen passen zum Schlüssel in 2.1.0. Das `.deb` zieht beim ersten Start in den Benutzerordner um, Menüeintrag und Symbole zeigen das neue Logo, „Neu in 2.2“ steht im Update-Center.
+
 **Ungeklärt:** Den Update-Test für Windows habe ich rund 50-mal laufen lassen. Zweimal blieb dabei der ganze GitHub-Rechner stehen; selbst das Zeitlimit von GitHub griff nicht mehr, und es gibt kein Protokoll. In den letzten 32 Läufen kam das nicht mehr vor. Ob es am Testrechner oder an der App lag, ist offen. Der Test läuft jetzt in vier Schritten, damit beim nächsten Mal die Stelle bekannt ist. Bleibt er bei einem Release hängen, wird nichts veröffentlicht.
 
 **Nicht geprüft**, weil es hier nicht geht: echtes WildOS mit KDE und Wayland am Bildschirm, ein echter Discord-Server, ein echtes Handy, ein echter Minecraft-Client mit Prism Launcher.

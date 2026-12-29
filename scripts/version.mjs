@@ -69,5 +69,10 @@ export function changelog(messages) {
     const items = commits.filter((c) => c.type === type && !c.breaking)
     if (items.length) out.push(`### ${title}`, ...items.map((c) => `- ${c.scope ? `**${c.scope}:** ` : ''}${c.subject}`), '')
   }
-  return out.join('\n').trim() || 'Kleinere Verbesserungen.'
+  return out.join('\n').trim()
+}
+
+/** Der fertige Text: von Hand geschrieben, dahinter die Liste. Nur wenn beides fehlt, ein kurzer Satz. */
+export function notes(own, messages) {
+  return [own.trim(), changelog(messages)].filter(Boolean).join('\n\n') || 'Kleinere Verbesserungen.'
 }

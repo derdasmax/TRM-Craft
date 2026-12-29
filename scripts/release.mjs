@@ -3,7 +3,7 @@
 // Schreibt `version`, `skip` und `tag` nach $GITHUB_OUTPUT und die Notes nach release-notes.md.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { changelog, compare, label, markedVersion, nextVersion } from './version.mjs'
+import { notes, compare, label, markedVersion, nextVersion } from './version.mjs'
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const channel = process.argv.includes('--channel') ? process.argv[process.argv.indexOf('--channel') + 1] : 'stable'
@@ -26,7 +26,7 @@ if (!version) {
 } else {
   // Große Versionen haben einen von Hand geschriebenen Text (auch für ihre Betas); er steht vor der Liste der Änderungen.
   const own = `docs/releases/${version.split('-')[0]}.md`
-  writeFileSync('release-notes.md', `${existsSync(own) ? `${readFileSync(own, 'utf8').trim()}\n\n` : ''}${changelog(messages)}\n`)
+  writeFileSync('release-notes.md', `${notes(existsSync(own) ? readFileSync(own, 'utf8') : '', messages)}\n`)
   emit('skip', 'false')
   emit('version', version)
   emit('tag', `v${version}`)

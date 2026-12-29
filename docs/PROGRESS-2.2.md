@@ -33,7 +33,7 @@ Auftrag: neues Logo unter Linux, stille Updates, acht neue Funktionen. Abgehakt 
 
 ## 5. Abschluss
 - [x] Leistung vorher/nachher
-- [ ] Veröffentlicht
+- [x] Veröffentlicht
 - [x] ABSCHLUSS-2.2.md
 
 ## Entscheidungen
