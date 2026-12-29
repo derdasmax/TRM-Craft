@@ -21,3 +21,9 @@ export function useEscape(onClose: () => void, enabled = true): void {
     return () => { const i = layers.indexOf(layer); if (i >= 0) layers.splice(i, 1) }
   }, [enabled])
 }
+
+/** Platzhalter, solange der Code eines Dialogs lädt: zeigt nichts, nimmt aber Esc schon an. */
+export function EscapeWhileLoading({ onClose }: { onClose: () => void }): null {
+  useEscape(onClose)
+  return null
+}

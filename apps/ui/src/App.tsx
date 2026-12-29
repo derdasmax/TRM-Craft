@@ -15,6 +15,7 @@ import { usePoll } from './lib/poll'
 import { RenderDebugOverlay } from './lib/renderDebug'
 import { toggleShell, useShell } from './lib/shell'
 import { useStore, type Page } from './lib/store'
+import { EscapeWhileLoading } from './lib/useEscape'
 
 // Das Dashboard ist sofort da, alles andere kommt erst bei Bedarf dazu (und im Leerlauf nach dem Start schon einmal vorab).
 const PAGES: Record<Exclude<Page, 'dashboard'>, ReturnType<typeof lazyRetry>> = {
@@ -111,6 +112,9 @@ function BootScreen() {
 
 const Later = ({ children, wait = null }: { children: ReactNode; wait?: ReactNode }) => <Suspense fallback={wait}>{children}</Suspense>
 
+/** Dialog, dessen Code erst geladen wird. Esc gilt schon währenddessen, sonst ginge er danach trotzdem auf. */
+const LaterDialog = ({ children, onClose }: { children: ReactNode; onClose: () => void }) => <Suspense fallback={<EscapeWhileLoading onClose={onClose} />}>{children}</Suspense>
+
 export default function App() {
   const ready = useStore((s) => s.ready)
   const init = useStore((s) => s.init)
@@ -185,10 +189,10 @@ export default function App() {
       </div>
       {!onboardingDone && <Later><LazyHost of={Onboarding} /></Later>}
       {onboardingDone && <ErrorBoundary variant="inline"><Later><LazyHost of={Notices} /></Later></ErrorBoundary>}
-      <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}>{wizardOpen && <Later><LazyHost of={Wizard} /></Later>}</ErrorBoundary>
-      <ErrorBoundary onClose={() => useStore.getState().setImport(false)}>{importOpen && <Later><LazyHost of={ImportDialog} onClose={() => useStore.getState().setImport(false)} /></Later>}</ErrorBoundary>
-      <ErrorBoundary onClose={() => useStore.getState().setPack(false)}>{packOpen && <Later><LazyHost of={ModpackDialog} onClose={() => useStore.getState().setPack(false)} /></Later>}</ErrorBoundary>
-      <ErrorBoundary onClose={() => useStore.getState().setPalette(false)}>{paletteOpen && <Later><LazyHost of={Palette} /></Later>}</ErrorBoundary>
+      <ErrorBoundary onClose={() => useStore.getState().setWizard(false)}>{wizardOpen && <LaterDialog onClose={() => useStore.getState().setWizard(false)}><LazyHost of={Wizard} /></LaterDialog>}</ErrorBoundary>
+      <ErrorBoundary onClose={() => useStore.getState().setImport(false)}>{importOpen && <LaterDialog onClose={() => useStore.getState().setImport(false)}><LazyHost of={ImportDialog} onClose={() => useStore.getState().setImport(false)} /></LaterDialog>}</ErrorBoundary>
+      <ErrorBoundary onClose={() => useStore.getState().setPack(false)}>{packOpen && <LaterDialog onClose={() => useStore.getState().setPack(false)}><LazyHost of={ModpackDialog} onClose={() => useStore.getState().setPack(false)} /></LaterDialog>}</ErrorBoundary>
+      <ErrorBoundary onClose={() => useStore.getState().setPalette(false)}>{paletteOpen && <LaterDialog onClose={() => useStore.getState().setPalette(false)}><LazyHost of={Palette} /></LaterDialog>}</ErrorBoundary>
       <AskDialog />
       <RenderDebugOverlay />
       <Toast />

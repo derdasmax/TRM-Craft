@@ -27,17 +27,18 @@ In bestehenden Teilen:
 3. Der Fernzugriff ließ sich aus der Ferne umstellen
 4. Nach einem Umzug der App zeigte der Autostart auf die alte Stelle
 5. Unter Linux meldete die App nach einem harten Ende bis zu 90 Sekunden lang „läuft bereits“
+6. Wer Strg+K und sofort Esc drückte, hatte die Suche danach trotzdem offen
 
 In den neuen Teilen, vor der Veröffentlichung gefunden:
 
-6. Wer vom MSI kam, hatte danach eine Verknüpfung auf die alte Version
-7. Zweites Backup: Eine große Datei, die während der Sicherung schrumpfte, fehlte ohne Hinweis
-8. Vorgenerieren sprang nach einer Pause durch eine späte Meldung wieder auf „läuft“
-9. Test-Server erschienen im Discord-Kanal für die Freunde
-10. Chunky und andere Server-Werkzeuge landeten im Modpack für Freunde
-11. Interne Ablage-Dateien von Plugins standen in der Liste der Einstellungen
-12. Die neuen Funktionen kosteten zuerst 5 MB mehr RAM
-13. Das Gebiet des Vorgenerierens ragte aus der Karte
+7. Wer vom MSI kam, hatte danach eine Verknüpfung auf die alte Version
+8. Zweites Backup: Eine große Datei, die während der Sicherung schrumpfte, fehlte ohne Hinweis
+9. Vorgenerieren sprang nach einer Pause durch eine späte Meldung wieder auf „läuft“
+10. Test-Server erschienen im Discord-Kanal für die Freunde
+11. Chunky und andere Server-Werkzeuge landeten im Modpack für Freunde
+12. Interne Ablage-Dateien von Plugins standen in der Liste der Einstellungen
+13. Die neuen Funktionen kosteten zuerst 5 MB mehr RAM
+14. Das Gebiet des Vorgenerierens ragte aus der Karte
 
 ## Leistung vorher und nachher
 
@@ -59,7 +60,7 @@ Beide Versionen liefen abwechselnd auf demselben Rechner. Der schnellere Start k
 
 ## Geprüft
 
-- 384 Rust-Tests, 74 Tests der Oberfläche und Skripte, `clippy` und ESLint ohne Warnung.
+- 384 Rust-Tests, 76 Tests der Oberfläche und Skripte, `clippy` und ESLint ohne Warnung.
 - 975 Layout-Prüfungen, 80 Klick-Prüfungen über alle Seiten (groß und kompakt), 148 Abläufe.
 - Das echte Programm mit echtem Minecraft-Server auf Windows und Linux (GitHub-Rechner).
 - 14 Server-Arten mit echten Downloads erstellt, gestartet und gestoppt, auf beiden Systemen.
