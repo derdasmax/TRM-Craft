@@ -67,7 +67,7 @@ Beide Versionen liefen abwechselnd auf demselben Rechner. Der schnellere Start k
 - Zweites Backup-Ziel gegen einen echten S3- und WebDAV-Speicher.
 - Update von Version zu Version samt kaputtem Update auf Windows und in Debian 13. Dabei sucht der Test alle paar Millisekunden nach fremden Fenstern.
 
-UPDATEHINWEIS
+**Ungeklärt:** Den Update-Test für Windows habe ich rund 50-mal laufen lassen. Zweimal blieb dabei der ganze GitHub-Rechner stehen; selbst das Zeitlimit von GitHub griff nicht mehr, und es gibt kein Protokoll. In den letzten 32 Läufen kam das nicht mehr vor. Ob es am Testrechner oder an der App lag, ist offen. Der Test läuft jetzt in vier Schritten, damit beim nächsten Mal die Stelle bekannt ist. Bleibt er bei einem Release hängen, wird nichts veröffentlicht.
 
 **Nicht geprüft**, weil es hier nicht geht: echtes WildOS mit KDE und Wayland am Bildschirm, ein echter Discord-Server, ein echtes Handy, ein echter Minecraft-Client mit Prism Launcher.
 

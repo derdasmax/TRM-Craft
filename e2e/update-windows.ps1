@@ -25,11 +25,14 @@ public static class Fenster {
   struct R { public int L, T, Ri, B; }
   static volatile bool on; static Thread t;
   public static ConcurrentDictionary<string, DateTime> Seen = new ConcurrentDictionary<string, DateTime>();
+  // Wem ein Fenster gehörte: Im Augenblick des Schließens ist das Programm schon weg, das Fenster aber noch zu sehen.
+  static ConcurrentDictionary<IntPtr, string> owner = new ConcurrentDictionary<IntPtr, string>();
   static bool One(IntPtr h, IntPtr l) {
     if (!IsWindowVisible(h)) return true;
     R r; GetWindowRect(h, out r); int c = 0; DwmGetWindowAttribute(h, 14, out c, 4);
     if (r.Ri - r.L < 2 || r.B - r.T < 2 || c != 0) return true;
-    uint p; GetWindowThreadProcessId(h, out p); string name = "?"; try { name = Process.GetProcessById((int)p).ProcessName; } catch {}
+    uint p; GetWindowThreadProcessId(h, out p); if (p == 0) return true; string name = "?"; try { name = Process.GetProcessById((int)p).ProcessName; owner[h] = p + name; }
+    catch { string known; if (owner.TryGetValue(h, out known) && known.StartsWith(p.ToString())) return true; }  // schon notiert
     var a = new StringBuilder(200); var b = new StringBuilder(200); GetWindowText(h, a, 200); GetClassName(h, b, 200);
     Seen.TryAdd(name + " | " + a + " | " + b, DateTime.Now); return true;
   }
